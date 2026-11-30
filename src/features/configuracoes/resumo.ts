@@ -7,6 +7,8 @@ import { situacaoWhatsapp } from '@/features/atendimento/components/cartao-whats
 import { configAtendimento, listarEtiquetas, statusWhatsapp } from '@/features/atendimento/queries'
 import { situacaoMeta } from '@/features/campanhas/components/cartao-conexao'
 import { conexaoMeta } from '@/features/campanhas/queries'
+import { configEmail, segredosEmail } from '@/features/email/queries'
+import { situacaoConexaoEmail } from '@/features/email/situacao'
 import { resumoCepsVip } from '@/features/frete/queries'
 import { situacaoMarketplace } from '@/features/marketplaces/components/cartao-marketplace'
 import { statusMarketplaces } from '@/features/marketplaces/queries'
@@ -133,6 +135,11 @@ const SITUACOES: Record<ChaveSecao, () => Promise<SituacaoSecao | null>> = {
   'whatsapp-oficial': async () => {
     const conexao = await lerMeta()
     return deConexao(situacaoMeta(conexao), Boolean(conexao.ultimo_erro) && 'A Meta recusou a conexão do WhatsApp oficial: as campanhas não saem.')
+  },
+  email: async () => {
+    const [config, segredos] = await Promise.all([configEmail(), segredosEmail()])
+    const quebrada = Boolean(config.resend_conectado_em && config.resend_erro) && 'O Resend recusou a última conferência: os e-mails podem não estar saindo.'
+    return deConexao(situacaoConexaoEmail(config, segredos), quebrada)
   },
   webhooks: async () => {
     const [webhooks, eventos] = await Promise.all([lerWebhooks(), lerEventos()])

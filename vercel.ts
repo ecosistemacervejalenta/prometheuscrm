@@ -44,5 +44,8 @@ export const config: VercelConfig = {
     { path: '/api/cron/influenciadores', schedule: '*/15 * * * *' },
     // Clientes por estilo: lê na Shopify os pedidos (itens e comprador) e as collections (a cada 30 min).
     { path: '/api/cron/clientes-por-estilo', schedule: '7,37 * * * *' },
+    // E-mail marketing (Resend): campanhas (Broadcast), fila das rotinas, limpeza de contatos e
+    // consentimento da Shopify. A cada 5 min; cada rodada trabalha por até 4 min.
+    { path: '/api/cron/email', schedule: '*/5 * * * *' },
   ],
 }

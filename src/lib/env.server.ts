@@ -19,4 +19,6 @@ export const envServidor = {
   /** WhatsApp da loja (uazapi): Server URL e token da instância (não o admin token). */
   uazapiUrl: process.env.UAZAPI_URL?.trim().replace(/\/+$/, '') || undefined,
   uazapiToken: process.env.UAZAPI_TOKEN?.trim() || undefined,
+  /** Remetente do e-mail marketing (Resend), ex.: "Cerveja Lenta <novidades@news.cervejalentamarket.com.br>". */
+  emailRemetente: process.env.EMAIL_REMETENTE?.trim() || undefined,
 }

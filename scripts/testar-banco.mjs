@@ -1928,6 +1928,336 @@ await db.exec(`reset role;`)
   expectEq('usuário comum continua ganhando perfil (inativo)', (await um(`select ativo from perfis where id = $1`, [comum]))?.ativo, false)
 }
 
+// -----------------------------------------------------------------------------
+// E-mail marketing (Resend): travas, público, consentimento, campanhas, rotinas e eventos
+// -----------------------------------------------------------------------------
+{
+  const como = (id) => `reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false);`
+  const servidor = `reset role; set role service_role;`
+  const um = async (sql, params) => (await q(sql, params))[0]
+  await db.exec(`reset role; update perfis set ativo = true, papel = 'admin', trocar_senha = false where id = '${uid}';
+    update perfis set ativo = true, papel = 'equipe', trocar_senha = false where id = '${uid2}';`)
+
+  // Clientes: Eva (mais antiga) e Ana dividem o e-mail; Bruno vai dar bounce; Carla recusou na Shopify.
+  const novoCliente = async (nome, email, extra = {}) =>
+    (await um(`insert into clientes (nome, email, uf, vip, origem, shopify_customer_id) values ($1, $2, $3, $4, 'shopify', $5) returning id`,
+      [nome, email, extra.uf ?? 'SP', extra.vip ?? false, extra.shopify ?? null])).id
+  const eva = await novoCliente('Eva Repetida', 'ana.mail@exemplo.com', { shopify: 'em-eva' })
+  const ana = await novoCliente('Ana Maria Email', 'ANA.MAIL@exemplo.com', { vip: true, shopify: 'em-ana' })
+  const bruno = await novoCliente('Bruno Bounce', 'bruno@exemplo.com', { uf: 'RJ', shopify: 'em-bruno' })
+  const carla = await novoCliente('Carla Recusou', 'carla@exemplo.com', { shopify: 'em-carla' })
+  const davi = await novoCliente('Davi Sem Email', null)
+  const todos = [eva, ana, bruno, carla, davi]
+  await q(`update clientes set criado_em = now() - interval '1 day' where id = $1`, [eva])
+  await q(`insert into shopify_compras (id, cliente_id, comprado_em, atualizado_em, status_financeiro, valor) values
+    ('em-1', $1, now() - interval '100 days', now(), 'paid', 150), ('em-2', $1, now() - interval '10 days', now(), 'paid', 250),
+    ('em-3', $2, now() - interval '200 days', now(), 'paid', 90)`, [ana, bruno])
+
+  expectEq('e-mail: chave geral nasce desligada e modo de teste ligado',
+    await um(`select automacoes_ligadas, modo_teste, quem_recebe from email_config`), { automacoes_ligadas: false, modo_teste: true, quem_recebe: 'nao_recusaram' })
+
+  // Travas: só admin, e nem o admin muda as travas sem passar pelas funções.
+  await db.exec(como(uid2))
+  await expectError('e-mail: equipe não liga a chave geral', `select ligar_automacoes_email(true)`)
+  await expectError('e-mail: equipe não sai do modo de teste', `select definir_modo_teste_email(false)`)
+  await expectError('e-mail: equipe não lê os segredos', `select * from credenciais_email()`)
+  await expectError('e-mail: equipe não mexe na chave geral direto', `update email_config set automacoes_ligadas = true`)
+  await expectError('e-mail: equipe não grava evento', `select registrar_evento_email('{"evento_id":"x","tipo":"entregue"}'::jsonb)`)
+  await expectError('e-mail: equipe não descadastra pela função do servidor', `select descadastrar_email(null, 'ana.mail@exemplo.com', 'link')`)
+  await db.exec(como(uid))
+  await expectError('e-mail: nem o admin muda a chave geral sem a função', `update email_config set automacoes_ligadas = true`)
+  await expectError('e-mail: chave do Resend precisa começar com re_', `select salvar_chave_resend('abc')`)
+
+  // Situação de e-mail (servidor): bounce do Bruno, recusa da Carla na Shopify.
+  await db.exec(servidor)
+  await q(`select registrar_evento_email($1::jsonb)`, [JSON.stringify({ evento_id: 'msg_b1', tipo: 'bounce', email: 'bruno@exemplo.com', bounce_tipo: 'Permanent' })])
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-carla', estado: 'UNSUBSCRIBED', atualizado_em: new Date().toISOString() }])])
+
+  const motivos = async (filtro = {}) => Object.fromEntries((await q(`select nome, motivo from email_publico($1::jsonb)`,
+    [JSON.stringify({ clientes: todos, ...filtro })])).map((r) => [r.nome, r.motivo]))
+  await db.exec(como(uid2))
+  expectEq('e-mail: público com os motivos de quem não recebe', await motivos(), {
+    'Ana Maria Email': null, 'Bruno Bounce': 'E-mail não existe (bounce)', 'Carla Recusou': 'Recusou e-mail na Shopify',
+    'Davi Sem Email': 'Sem e-mail', 'Eva Repetida': 'E-mail repetido em outro cliente',
+  })
+  expectEq('e-mail: filtros de frequência, valor, VIP e UF',
+    (await q(`select nome from email_publico($1::jsonb) where motivo is null`, [JSON.stringify({ clientes: todos, min_pedidos: 2, min_gasto: 300, vip: true, ufs: ['sp'] })])).map((r) => r.nome),
+    ['Ana Maria Email'])
+  expectEq('e-mail: sem comprar há 60 dias e clientes novos',
+    { sem: (await q(`select nome from email_publico($1::jsonb)`, [JSON.stringify({ clientes: todos, sem_compra_dias: 60 })])).map((r) => r.nome),
+      novos: (await q(`select nome from email_publico($1::jsonb)`, [JSON.stringify({ clientes: todos, novos_dias: 150 })])).map((r) => r.nome) },
+    { sem: ['Bruno Bounce'], novos: ['Ana Maria Email'] })
+  await q(`update clientes set email = 'bruno.novo@exemplo.com' where id = $1`, [bruno])
+  expectEq('e-mail: bounce vale só para o endereço que voltou', (await motivos())['Bruno Bounce'], null)
+  expectEq('e-mail: contagem ao vivo', (await um(`select contar_publico_email($1::jsonb) r`, [JSON.stringify({ clientes: todos })])).r,
+    { total: 5, elegiveis: 2, inscritos: 0, bloqueados: { 'Sem e-mail': 1, 'Recusou e-mail na Shopify': 1, 'E-mail repetido em outro cliente': 1 } })
+
+  // Só inscritos: o registro manual (com como o cliente aceitou) libera.
+  await db.exec(como(uid))
+  await q(`update email_config set quem_recebe = 'inscritos'`)
+  expectEq('e-mail: só inscritos bloqueia quem não aceitou', (await motivos())['Ana Maria Email'], 'Não aceitou receber e-mail')
+  await db.exec(como(uid2))
+  await expectError('e-mail: aceite manual exige contar como foi', `select registrar_consentimento_email($1, true, 'ok')`, [ana])
+  await q(`select registrar_consentimento_email($1, true, 'Pediu pelo WhatsApp em 27/11')`, [ana])
+  expectEq('e-mail: aceite manual libera', (await motivos())['Ana Maria Email'], null)
+  await db.exec(servidor)
+  const depois = (min) => new Date(Date.now() + min * 60_000).toISOString()
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-ana', estado: 'NOT_SUBSCRIBED', atualizado_em: depois(1) }])])
+  expectEq('e-mail: "não inscrito" da Shopify não desfaz o aceite manual', (await um(`select consentimento from email_contatos where cliente_id = $1`, [ana])).consentimento, 'inscrito')
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-ana', estado: 'UNSUBSCRIBED', atualizado_em: depois(2) }])])
+  expectEq('e-mail: recusa mais nova na Shopify vence o aceite manual', (await um(`select consentimento from email_contatos where cliente_id = $1`, [ana])).consentimento, 'recusou')
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-ana', estado: 'SUBSCRIBED', atualizado_em: depois(3) }])])
+  await q(`select descadastrar_email(null, 'ana.mail@exemplo.com', 'link')`)
+  expectEq('e-mail: descadastro pelo link tira todos os cadastros do e-mail',
+    await q(`select c.nome, e.descadastro_origem from email_contatos e join clientes c on c.id = e.cliente_id where e.descadastrado_em is not null order by c.nome`),
+    [{ nome: 'Ana Maria Email', descadastro_origem: 'link' }, { nome: 'Eva Repetida', descadastro_origem: 'link' }])
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-ana', estado: 'SUBSCRIBED', atualizado_em: depois(-5) }])])
+  expectEq('e-mail: inscrição ANTIGA da Shopify não desfaz o descadastro', (await motivos())['Ana Maria Email'], 'Descadastrou')
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-ana', estado: 'SUBSCRIBED', atualizado_em: depois(10) }])])
+  expectEq('e-mail: inscrição nova na Shopify desfaz o descadastro', (await motivos())['Ana Maria Email'], null)
+  await db.exec(como(uid))
+  await q(`update email_config set quem_recebe = 'nao_recusaram'`)
+
+  // Campanhas: rascunho pela equipe; enviar só admin e só com o link de descadastro.
+  await db.exec(como(uid2))
+  const campCriada = await um(`insert into email_campanhas (nome, assunto, html, filtro) values ('Teste', 'Oi', '<p>Oi {{primeiro_nome}}</p>', $1::jsonb) returning id, criado_por`,
+    [JSON.stringify({ clientes: todos })])
+  const camp = campCriada.id
+  expectEq('e-mail: autoria da campanha vem do login (não da tela)', campCriada.criado_por, uid2)
+  await expectError('e-mail: equipe não envia campanha', `select agendar_campanha_email($1, versao_campanha_email($1), (select modo_teste from email_config))`, [camp])
+  await expectError('e-mail: equipe não muda o status direto', `update email_campanhas set status = 'enviando' where id = $1`, [camp])
+  await db.exec(como(uid))
+  await expectError('e-mail: sem link de descadastro o envio fica bloqueado', `select agendar_campanha_email($1, versao_campanha_email($1), (select modo_teste from email_config))`, [camp])
+  await q(`update email_campanhas set html = '<p>Oi {{primeiro_nome}}</p><a href="{{link_descadastro}}">Sair</a>' where id = $1`, [camp])
+  const versaoRevisada = (await um(`select versao_campanha_email($1) v`, [camp])).v
+  await q(`update email_campanhas set assunto = 'Oi de novo' where id = $1`, [camp])
+  await expectError('e-mail: rascunho mudou depois da revisão → envio recusado', `select agendar_campanha_email($1, $2, (select modo_teste from email_config))`, [camp, versaoRevisada])
+  await q(`update email_campanhas set assunto = 'Oi' where id = $1`, [camp])
+  await expectError('e-mail: modo de teste diferente do que a tela mostrou → envio recusado', `select agendar_campanha_email($1, versao_campanha_email($1), not (select modo_teste from email_config))`, [camp])
+  await q(`select agendar_campanha_email($1, versao_campanha_email($1), (select modo_teste from email_config))`, [camp])
+  await q(`update email_campanhas set assunto = 'Outro' where id = $1`, [camp])
+  expectEq('e-mail: campanha confirmada não volta a ser editada', (await um(`select assunto from email_campanhas where id = $1`, [camp])).assunto, 'Oi')
+  expectEq('e-mail: admin agenda (enviar agora)', (await um(`select status from email_campanhas where id = $1`, [camp])).status, 'agendada')
+  await q(`update email_config set emails_teste = '{Teste@Cerveja.com}'`)
+  await db.exec(servidor)
+  expectEq('e-mail: rotina pega a campanha vencida', (await q(`select id, status from campanhas_email_para_processar()`)).map((c) => c.status), ['enviando'])
+  expectEq('e-mail: modo de teste manda só para os e-mails de teste', (await um(`select preparar_destinatarios_campanha_email($1) r`, [camp])).r, { total: 1, modo_teste: true })
+  expectEq('e-mail: destinatário do teste', await q(`select email, cliente_id from email_campanha_destinatarios where campanha_id = $1`, [camp]), [{ email: 'teste@cerveja.com', cliente_id: null }])
+  expectEq('e-mail: preparar de novo não duplica', (await um(`select preparar_destinatarios_campanha_email($1) r`, [camp])).r.total, 1)
+
+  await db.exec(como(uid))
+  await expectError('e-mail: não sai do modo de teste sem o Resend conferido', `select definir_modo_teste_email(false)`)
+  await db.exec(servidor)
+  await q(`update email_config set resend_verificado_em = now()`)
+  await db.exec(como(uid))
+  await expectError('e-mail: não sai do modo de teste sem o rodapé da empresa', `select definir_modo_teste_email(false)`)
+  await q(`update email_config set rodape_empresa = 'Cerveja Lenta Ltda · Rua Exemplo, 1 · São Paulo/SP'`)
+  await q(`select definir_modo_teste_email(false)`)
+  const camp2 = (await um(`insert into email_campanhas (nome, assunto, html, filtro) values ('Real', 'Oi', '<a href="{{link_descadastro}}">Sair</a>', $1::jsonb) returning id`,
+    [JSON.stringify({ clientes: todos })])).id
+  await q(`select agendar_campanha_email($1, versao_campanha_email($1), (select modo_teste from email_config))`, [camp2])
+  await db.exec(servidor)
+  await q(`select * from campanhas_email_para_processar()`)
+  await q(`select preparar_destinatarios_campanha_email($1)`, [camp2])
+  expectEq('e-mail: fora do teste vai só para quem pode receber', (await q(`select email from email_campanha_destinatarios where campanha_id = $1 order by email`, [camp2])).map((r) => r.email),
+    ['ana.mail@exemplo.com', 'bruno.novo@exemplo.com'])
+
+  // Eventos do webhook: idempotentes e com efeito no cliente.
+  await q(`update email_campanhas set resend_broadcast_id = 'bc_1', status = 'enviada', enviada_em = now() where id = $1`, [camp2])
+  const evento = (id, tipo, extra = {}) => q(`select registrar_evento_email($1::jsonb) novo`, [JSON.stringify({ evento_id: id, tipo, broadcast_id: 'bc_1', email: 'ana.mail@exemplo.com', ...extra })])
+  expectEq('e-mail: evento novo grava', (await evento('msg_1', 'entregue'))[0].novo, true)
+  expectEq('e-mail: o mesmo evento de novo (reenvio) não duplica', (await evento('msg_1', 'entregue'))[0].novo, false)
+  await evento('msg_2', 'aberto')
+  await evento('msg_3', 'clicado', { link: 'https://loja.exemplo/ipa' })
+  expectEq('e-mail: métricas da campanha', await um(`select entregues::int, aberturas::int, cliques::int from vw_email_campanhas where id = $1`, [camp2]), { entregues: 1, aberturas: 1, cliques: 1 })
+  expectEq('e-mail: evento ligado ao cliente pelo destinatário', (await um(`select cliente_id from email_eventos where evento_id = 'msg_3'`)).cliente_id, ana)
+  await q(`select registrar_evento_email($1::jsonb)`, [JSON.stringify({ evento_id: 'msg_4', tipo: 'descadastro', email: 'bruno.novo@exemplo.com' })])
+  expectEq('e-mail: descadastro do Resend fica com a última campanha e tira o cliente',
+    { campanha: (await um(`select campanha_id from email_eventos where evento_id = 'msg_4'`)).campanha_id, motivo: (await motivos())['Bruno Bounce'] },
+    { campanha: camp2, motivo: 'Descadastrou' })
+  await evento('msg_5', 'spam')
+  expectEq('e-mail: reclamação de spam bloqueia o cliente', (await motivos())['Ana Maria Email'], 'Marcou como spam')
+  await q(`select anotar_contato_resend_email(null, 'ana.mail@exemplo.com', $1, 'ct_ana')`, [ana])
+  expectEq('e-mail: quem não pode mais receber sai do Resend', (await q(`select resend_contato_id from contatos_resend_para_remover()`)).map((r) => r.resend_contato_id), ['ct_ana'])
+
+  // Rotinas: nascem desligadas; nada entra na fila sem a chave geral E a rotina ligadas.
+  await db.exec(`reset role; delete from email_contatos where cliente_id = '${ana}';`)
+  await db.exec(como(uid2))
+  const tpl = (await um(`insert into email_templates (nome, html) values ('Boas-vindas', '<p>Oi {{primeiro_nome}}</p><a href="{{link_descadastro}}">Sair</a>') returning id`)).id
+  await expectError('e-mail: equipe não cria rotina já ligada', `insert into email_rotinas (nome, gatilho, template_id, assunto, ativa) values ('x', 'novo_cliente', $1, 'Oi', true)`, [tpl])
+  const rotina = (await um(`insert into email_rotinas (nome, gatilho, template_id, assunto, janela_inicio, janela_fim) values ('Boas-vindas', 'novo_cliente', $1, 'Bem-vindo', '00:00', '23:59:59') returning id, ativa`, [tpl]))
+  expectEq('e-mail: rotina nasce desligada', rotina.ativa, false)
+  await expectError('e-mail: equipe não liga rotina', `select ligar_rotina_email($1, true)`, [rotina.id])
+  await db.exec(servidor)
+  expectEq('e-mail: varredura com tudo desligado não faz nada', (await um(`select varrer_rotinas_email() n`)).n, 0)
+  await db.exec(como(uid))
+  const tplSemLink = (await um(`insert into email_templates (nome, html) values ('Sem link', '<p>Oi</p>') returning id`)).id
+  const rotinaSemLink = (await um(`insert into email_rotinas (nome, gatilho, template_id, assunto) values ('Sem link', 'novo_cliente', $1, 'Oi') returning id`, [tplSemLink])).id
+  await expectError('e-mail: rotina com layout sem link de descadastro não liga', `select ligar_rotina_email($1, true)`, [rotinaSemLink])
+  await q(`select ligar_rotina_email($1, true)`, [rotina.id])
+  expectEq('e-mail: ligar a rotina congela o HTML do layout', (await um(`select html_congelado is not null c from email_rotinas where id = $1`, [rotina.id])).c, true)
+  expectEq('e-mail: ligar a rotina não puxa clientes antigos', (await q(`select * from candidatos_rotina_email($1, 'ao_ligar')`, [rotina.id])).length, 0)
+  await db.exec(servidor)
+  expectEq('e-mail: rotina ligada sem a chave geral não faz nada', (await um(`select varrer_rotinas_email() n`)).n, 0)
+  await db.exec(`reset role;`)
+  const desligada = await novoCliente('Enquanto Desligada', 'desligada@exemplo.com')
+  await q(`update clientes set criado_em = now() - interval '1 minute' where id = $1`, [desligada])
+  await db.exec(servidor)
+  expectEq('e-mail: com a chave geral desligada, nem o cliente novo entra', (await um(`select varrer_rotinas_email() n`)).n, 0)
+  await db.exec(como(uid))
+  await q(`select ligar_automacoes_email(true)`)
+  await db.exec(servidor)
+  expectEq('e-mail: religar a chave geral não solta o que aconteceu enquanto ela estava desligada', (await um(`select varrer_rotinas_email() n`)).n, 0)
+  await db.exec(`reset role;`)
+  const fabio = await novoCliente('Fábio Novo', 'fabio@exemplo.com')
+  await db.exec(servidor)
+  expectEq('e-mail: chave geral + rotina ligadas → só o cliente novo entra', (await um(`select varrer_rotinas_email() n`)).n, 1)
+  expectEq('e-mail: varrer de novo não repete', (await um(`select varrer_rotinas_email() n`)).n, 0)
+  await db.exec(como(uid2))
+  await q(`update email_templates set html = '<p>Trocado pela equipe {{link_descadastro}}</p>' where id = $1`, [tpl])
+  await db.exec(servidor)
+  const vencidos = await q(`select fila_id, cliente_id, acao, html from itens_fila_email_para_enviar()`)
+  expectEq('e-mail: item vencido sai', vencidos.map((r) => [r.cliente_id, r.acao]), [[fabio, 'enviar']])
+  expectEq('e-mail: editar o layout não muda a rotina ligada (sai o HTML congelado)', vencidos[0]?.html.includes('Trocado'), false)
+  expectEq('e-mail: item reservado por uma rodada não sai em outra ao mesmo tempo', (await q(`select fila_id from itens_fila_email_para_enviar()`)).length, 0)
+  const item = vencidos[0].fila_id
+  await q(`select marcar_item_fila_email($1, 'enviado', null, 'em_1')`, [item])
+  await q(`select marcar_item_fila_email($1, 'falhou', 'atrasado')`, [item])
+  expectEq('e-mail: um "falhou" atrasado não desfaz o "enviado"', (await um(`select status from email_rotina_fila where id = $1`, [item])).status, 'enviado')
+
+  // Limite de frequência: outra rotina para o mesmo cliente no mesmo período é pulada.
+  await db.exec(como(uid))
+  const rotina2 = (await um(`insert into email_rotinas (nome, gatilho, template_id, assunto, janela_inicio, janela_fim) values ('Pós-compra', 'compra_concluida', $1, 'Valeu', '00:00', '23:59:59') returning id`, [tpl])).id
+  await q(`select ligar_rotina_email($1, true)`, [rotina2])
+  await db.exec(`reset role;`)
+  await q(`insert into shopify_compras (id, cliente_id, comprado_em, atualizado_em, status_financeiro, valor) values ('em-4', $1, now(), now(), 'paid', 80)`, [fabio])
+  await db.exec(servidor)
+  await q(`select varrer_rotinas_email()`)
+  expectEq('e-mail: limite de frequência pula o 2º e-mail automático', (await q(`select acao, motivo from itens_fila_email_para_enviar()`)).map((r) => [r.acao, r.motivo]),
+    [['pular', 'Limite de frequência (1 e-mail automático a cada 3 dias)']])
+
+  // Desligar a chave geral para tudo que é automático; "Executar agora" (manual) é só admin.
+  await db.exec(como(uid))
+  await q(`select ligar_automacoes_email(false)`)
+  await db.exec(servidor)
+  expectEq('e-mail: chave geral desligada segura a fila automática', (await q(`select * from itens_fila_email_para_enviar()`)).length, 0)
+  await db.exec(como(uid2))
+  await expectError('e-mail: equipe não dispara rotina na mão', `select executar_rotina_email_agora($1)`, [rotina.id])
+
+  // Regressões da revisão crítica.
+  await db.exec(servidor)
+  expectEq('e-mail: evento com tag de fila que não existe mais não quebra (sem erro de FK)',
+    (await um(`select registrar_evento_email($1::jsonb) novo`, [JSON.stringify({ evento_id: 'msg_orfa', tipo: 'spam', email: 'orfa@exemplo.com',
+      tags: { fila_id: '00000000-0000-0000-0000-000000000001', rotina_id: '00000000-0000-0000-0000-000000000002', cliente_id: '00000000-0000-0000-0000-000000000003' } })])).novo, true)
+  expectEq('e-mail: spam de quem não é cliente fica na lista de supressão', (await um(`select motivo from email_supressoes where email = 'orfa@exemplo.com'`)).motivo, 'spam')
+  await q(`select registrar_consentimento_shopify($1::jsonb)`, [JSON.stringify([{ shopify_customer_id: 'em-carla', estado: 'SUBSCRIBED', atualizado_em: new Date(Date.now() - 3_600_000).toISOString() }])])
+  expectEq('e-mail: aviso ANTIGO da Shopify não desfaz uma recusa mais nova', (await motivos())['Carla Recusou'], 'Recusou e-mail na Shopify')
+  await db.exec(`reset role;`)
+  const hugo = await novoCliente('Hugo Saiu', 'hugo@exemplo.com')
+  await db.exec(servidor)
+  await q(`select descadastrar_email(null, 'hugo@exemplo.com', 'link')`)
+  await db.exec(`reset role; delete from clientes where id = '${hugo}';`)
+  const hugo2 = await novoCliente('Hugo Voltou', 'hugo@exemplo.com')
+  await db.exec(como(uid2))
+  expectEq('e-mail: descadastro vale para o e-mail mesmo se o cliente for excluído e recriado',
+    (await um(`select motivo from email_publico($1::jsonb)`, [JSON.stringify({ clientes: [hugo2] })])).motivo, 'Descadastrou')
+  await db.exec(servidor)
+  const chave1 = (await um(`select garantir_chave_descadastro_email(repeat('a', 64)) k`)).k
+  const chave2 = (await um(`select garantir_chave_descadastro_email(repeat('b', 64)) k`)).k
+  expectEq('e-mail: a chave do link de descadastro nunca é trocada depois de criada', chave2, chave1)
+
+  // Modo de teste com tudo ligado: cliente real não entra (fica livre para depois); e-mail de teste entra.
+  await db.exec(como(uid))
+  await q(`select definir_modo_teste_email(true)`)
+  await q(`select ligar_automacoes_email(true)`)
+  await db.exec(`reset role;`)
+  const gil = await novoCliente('Gil Real', 'gil@exemplo.com')
+  const tina = await novoCliente('Tina Teste', 'teste@cerveja.com')
+  await db.exec(servidor)
+  await q(`select varrer_rotinas_email()`)
+  expectEq('e-mail: no modo de teste a rotina só põe na fila os e-mails de teste',
+    (await q(`select cliente_id from email_rotina_fila where rotina_id = $1 and cliente_id = any ($2::uuid[])`, [rotina.id, [gil, tina]])).map((r) => r.cliente_id), [tina])
+  await db.exec(como(uid))
+  await q(`select ligar_automacoes_email(false)`)
+
+  // Campanha de rotina (agenda / acima da cota): reserva os itens e acompanha o resultado.
+  await q(`select definir_modo_teste_email(false)`)
+  await q(`select ligar_automacoes_email(true)`)
+  await db.exec(`reset role;`)
+  const ivo = await novoCliente('Ivo Agenda', 'ivo@exemplo.com')
+  await db.exec(servidor)
+  const itemIvo = (await um(`insert into email_rotina_fila (rotina_id, cliente_id, referencia, disparado_em, agendado_para, email)
+    values ($1, $2, 'teste-campanha', now(), now(), 'ivo@exemplo.com') returning id`, [rotina.id, ivo])).id
+  const campRot = (await um(`select criar_campanha_da_rotina_email($1, $2::uuid[], false) id`, [rotina.id, [itemIvo]])).id
+  expectEq('e-mail: campanha de rotina reserva o item ("em campanha", não "enviado")', (await um(`select status from email_rotina_fila where id = $1`, [itemIvo])).status, 'em_campanha')
+  expectEq('e-mail: o mesmo item não entra numa segunda campanha', (await um(`select criar_campanha_da_rotina_email($1, $2::uuid[], false) id`, [rotina.id, [itemIvo]])).id, null)
+  await db.exec(como(uid))
+  await q(`select ligar_automacoes_email(false)`)
+  await db.exec(servidor)
+  await q(`select * from campanhas_email_para_processar()`)
+  expectEq('e-mail: chave geral desligada antes do Broadcast derruba a campanha da rotina e o item fica pulado',
+    { campanha: (await um(`select status from email_campanhas where id = $1`, [campRot])).status, item: (await um(`select status from email_rotina_fila where id = $1`, [itemIvo])).status },
+    { campanha: 'falhou', item: 'pulado' })
+  await db.exec(como(uid))
+  await q(`select definir_modo_teste_email(true)`)
+  const campT = (await um(`insert into email_campanhas (nome, assunto, html, filtro) values ('Teste modo', 'Oi', '<a href="{{link_descadastro}}">x</a>', '{}') returning id`)).id
+  await q(`select agendar_campanha_email($1, versao_campanha_email($1), (select modo_teste from email_config), now() + interval '1 day')`, [campT])
+  await q(`select definir_modo_teste_email(false)`)
+  expectEq('e-mail: campanha confirmada em modo de teste continua em teste', (await um(`select modo_teste from email_campanhas where id = $1`, [campT])).modo_teste, true)
+
+  // 2ª rodada: descadastro do próprio cliente vale mais que o registro da equipe.
+  await db.exec(`reset role;`)
+  const jade = await novoCliente('Jade Saiu', 'jade@exemplo.com')
+  await db.exec(como(uid2))
+  await q(`select registrar_consentimento_email($1, false, 'pediu pelo WhatsApp')`, [jade])
+  await db.exec(servidor)
+  await q(`select descadastrar_email(null, 'jade@exemplo.com', 'link')`)
+  await db.exec(como(uid2))
+  await expectError('e-mail: equipe não desfaz a saída que o próprio cliente fez (mesmo depois do registro da equipe)',
+    `select registrar_consentimento_email($1, true, 'voltou a querer')`, [jade])
+
+  // Desligar a chave geral para também as sobras manuais.
+  await db.exec(servidor)
+  const itemManual = (await um(`insert into email_rotina_fila (rotina_id, cliente_id, referencia, manual, disparado_em, agendado_para, email)
+    values ($1, $2, 'sobra-manual', true, now(), now() + interval '1 day', 'jade@exemplo.com') returning id`, [rotina.id, jade])).id
+  await db.exec(como(uid))
+  await q(`select ligar_automacoes_email(true)`)
+  await q(`select ligar_automacoes_email(false)`)
+  expectEq('e-mail: desligar a chave geral para as sobras do "Executar agora"', (await um(`select status from email_rotina_fila where id = $1`, [itemManual])).status, 'pulado')
+
+  // Trava final do Broadcast: modo de teste ligado depois → a gravação do id é ignorada.
+  await q(`select definir_modo_teste_email(false)`)
+  const campReal = (await um(`insert into email_campanhas (nome, assunto, html, filtro) values ('Real 2', 'Oi', '<a href="{{link_descadastro}}">x</a>', '{}') returning id`)).id
+  await q(`select agendar_campanha_email($1, versao_campanha_email($1), (select modo_teste from email_config))`, [campReal])
+  await db.exec(servidor)
+  await q(`select * from campanhas_email_para_processar()`)
+  await db.exec(como(uid))
+  await q(`select definir_modo_teste_email(true)`)
+  await db.exec(servidor)
+  expectEq('e-mail: trava final — campanha para clientes reais não grava o Broadcast com o teste ligado',
+    { pode: (await um(`select campanha_pode_sair_email($1) m`, [campReal])).m !== null,
+      gravou: (await q(`update email_campanhas set resend_broadcast_id = 'bc_x' where id = $1 returning id`, [campReal])).length },
+    { pode: true, gravou: 0 })
+
+  // Salvar rascunho com a versão que a tela tinha: outra aba salvou depois → recusa.
+  await db.exec(como(uid2))
+  const r1 = (await um(`select salvar_rascunho_campanha_email(null, null, $1::jsonb) r`, [JSON.stringify({ nome: 'Aba A', assunto: 'A', filtro: {} })])).r
+  await q(`select salvar_rascunho_campanha_email($1, $2, $3::jsonb)`, [r1.id, r1.versao, JSON.stringify({ nome: 'Aba B', assunto: 'B', filtro: {} })])
+  await expectError('e-mail: salvar por cima do que outra aba salvou é recusado',
+    `select salvar_rascunho_campanha_email($1, $2, $3::jsonb)`, [r1.id, r1.versao, JSON.stringify({ nome: 'Aba A de novo', assunto: 'A2', filtro: {} })])
+
+  // 3ª rodada: clique repetido em "Ligar" não descarta a fila; layout novo sem link é recusado em rotina ligada.
+  await db.exec(como(uid))
+  await q(`select ligar_automacoes_email(true)`)
+  const antesRepetido = (await um(`select automacoes_alterado_em::text t from email_config`)).t
+  await q(`select ligar_automacoes_email(true)`)
+  expectEq('e-mail: clicar "Ligar" de novo não muda a data da chave geral (não descarta a fila)', (await um(`select automacoes_alterado_em::text t from email_config`)).t, antesRepetido)
+  await q(`select ligar_automacoes_email(false)`)
+  await expectError('e-mail: rotina ligada não troca para layout sem link de descadastro',
+    `update email_rotinas set template_id = $1 where id = $2`, [tplSemLink, rotina.id])
+  await db.exec(`reset role;`)
+}
+
 if (falhas > 0) {
   console.error(`\n✗ ${falhas} verificação(ões) falharam`)
   process.exit(1)

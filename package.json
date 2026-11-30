@@ -18,6 +18,7 @@
     "db:types": "supabase gen types typescript --linked --schema public > src/types/database.types.ts",
     "db:types:local": "supabase gen types typescript --local --schema public > src/types/database.types.ts",
     "db:test": "node scripts/testar-banco.mjs",
+    "test:email": "node --no-warnings scripts/testar-email.mjs",
     "test:frete": "node --no-warnings scripts/testar-frete.mjs",
     "test:simulacao": "node --no-warnings scripts/testar-simulacao.mjs",
     "test:conferencia": "node --no-warnings scripts/testar-conferencia-ml.mjs"
@@ -25,6 +26,8 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
+    "grapesjs": "0.23.9",
+    "grapesjs-mjml": "1.0.8",
     "lucide-react": "^1.49.0",
     "next": "16.3.8",
     "react": "19.2.8",

@@ -12,6 +12,7 @@ import { Kpi } from '@/components/ui/kpi'
 import { HistoricoDePedidos } from '@/features/clientes/components/historico-pedidos'
 import { atividadesDoCliente, historicoDoCliente, obterCliente } from '@/features/clientes/queries'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
+import { CartaoEmailsCliente } from '@/features/email/components/cartao-emails-cliente'
 import { ComprasNaLoja } from '@/features/estilos/components/compras-na-loja'
 import { comprasNaLoja } from '@/features/estilos/queries'
 import { listarPreVendasAtivas } from '@/features/pre-vendas/queries'
@@ -161,6 +162,8 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
               {cliente.observacoes && <p className="rounded-xl bg-papel p-3 text-[13px] text-suave">{cliente.observacoes}</p>}
             </CardContent>
           </Card>
+
+          <CartaoEmailsCliente clienteId={id} email={cliente.email} />
 
           {cliente.whatsapp && links.length > 0 && (
             <Card>

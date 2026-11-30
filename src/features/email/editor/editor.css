@@ -1,0 +1,225 @@
+/* =============================================================================
+   Editor de layouts de e-mail (GrapesJS + grapesjs-mjml)
+   Carregado só na rota do editor (importado por editor-email.tsx). Tudo dentro de
+   .editor-email: cores do Prometheus (ink/volt) nos painéis do GrapesJS e ajustes
+   para o reset (preflight) do Tailwind 4, que zera bordas, margens e o display dos SVGs.
+   O e-mail em si é desenhado dentro do iframe do canvas e não recebe nada daqui.
+   ============================================================================= */
+
+.editor-email {
+  --gjs-primary-color: #161c26;
+  --gjs-main-color: #161c26;
+  --gjs-secondary-color: #d5d9df;
+  --gjs-font-color: #d5d9df;
+  --gjs-font-color-active: #ffffff;
+  --gjs-tertiary-color: #149a66;
+  --gjs-quaternary-color: #2bde94;
+  --gjs-main-dark-color: rgba(0, 0, 0, 0.28);
+  --gjs-secondary-dark-color: rgba(0, 0, 0, 0.16);
+  --gjs-main-light-color: rgba(255, 255, 255, 0.08);
+  --gjs-light-border: rgba(255, 255, 255, 0.06);
+  --gjs-color-highlight: #2bde94;
+  --gjs-main-font: var(--font-sans), Helvetica, Arial, sans-serif;
+  --gjs-font-size: 0.8125rem;
+  /* Sem os painéis padrão do GrapesJS: o canvas ocupa a área toda. */
+  --gjs-left-width: 0px;
+  --gjs-canvas-top: 0px;
+}
+
+.editor-email .gjs-editor {
+  background: transparent;
+  color: var(--gjs-font-color);
+}
+
+/* Painéis laterais (blocos, estilo, configurações, camadas) ----------------------------- */
+
+.editor-email .painel-gjs {
+  color: var(--gjs-font-color);
+  font-family: var(--gjs-main-font);
+  font-size: var(--gjs-font-size);
+}
+
+.editor-email .painel-gjs svg {
+  display: inline-block;
+}
+
+.editor-email .gjs-block-categories,
+.editor-email .gjs-blocks-cs {
+  background: transparent;
+}
+
+.editor-email .gjs-block-category .gjs-title,
+.editor-email .gjs-sm-sector-title,
+.editor-email .gjs-trait-category .gjs-title {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-size: 12px;
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.editor-email .gjs-block-category.gjs-open,
+.editor-email .gjs-sm-sector.gjs-sm-open {
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.editor-email .gjs-blocks-c {
+  padding: 6px 4px 10px;
+}
+
+.editor-email .gjs-block {
+  width: calc(50% - 10px);
+  min-height: 86px;
+  margin: 5px;
+  padding: 10px 6px 8px;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: none;
+  cursor: grab;
+}
+
+.editor-email .gjs-block:hover {
+  border-color: #2bde94;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.editor-email .gjs-block__media {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+}
+
+.editor-email .gjs-block__media svg,
+.editor-email .gjs-block > svg {
+  width: 34px;
+  height: 34px;
+}
+
+.editor-email .gjs-block-label {
+  font-family: var(--gjs-main-font);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: normal;
+}
+
+.editor-email .gjs-sm-sectors,
+.editor-email .gjs-trt-traits,
+.editor-email .gjs-layers {
+  background: transparent;
+}
+
+.editor-email .gjs-sm-property {
+  margin-bottom: 8px;
+}
+
+.editor-email .gjs-sm-label,
+.editor-email .gjs-label {
+  color: rgba(213, 217, 223, 0.8);
+}
+
+.editor-email .gjs-field {
+  border-radius: 6px;
+}
+
+.editor-email .gjs-field input,
+.editor-email .gjs-field select,
+.editor-email .gjs-field textarea {
+  font-size: 12px;
+}
+
+.editor-email .gjs-trt-trait {
+  padding: 6px 12px;
+}
+
+.editor-email .gjs-layer-item {
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Canvas ------------------------------------------------------------------------------ */
+
+.editor-email .gjs-cv-canvas {
+  background: transparent;
+}
+
+.editor-email .gjs-toolbar,
+.editor-email .gjs-badge {
+  border-radius: 4px;
+}
+
+.editor-email .gjs-rte-toolbar {
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: #161c26;
+  color: #ffffff;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.5);
+}
+
+/* Modais (imagens, código): na tela toda, não só sobre o canvas. */
+.editor-email .gjs-mdl-container {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+.editor-email .gjs-mdl-dialog {
+  background-color: #161c26;
+  color: #e6e8ec;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.editor-email .gjs-mdl-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.editor-email .gjs-mdl-title {
+  font-family: var(--gjs-main-font);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.editor-email .gjs-am-file-uploader > form {
+  border-radius: 10px;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/*
+ * O "×" de cada imagem do gerenciador só tira a imagem da lista desta aba (não apaga do Storage) e
+ * apagar imagem de e-mail é só do administrador (a imagem pode estar em e-mails já enviados e em
+ * rotinas ligadas). Escondido para ninguém achar que apagou.
+ */
+.editor-email .gjs-am-assets .gjs-am-close {
+  display: none;
+}
+
+.editor-email .gjs-am-assets-header input {
+  color: #ffffff;
+}
+
+.editor-email .gjs-am-add-asset {
+  display: flex;
+  gap: 8px;
+}
+
+.editor-email .gjs-am-add-asset .gjs-am-add-field {
+  float: none;
+  width: auto;
+  flex: 1;
+}
+
+.editor-email .gjs-am-add-asset button {
+  float: none;
+  width: auto;
+  white-space: nowrap;
+}
+
+.editor-email .gjs-btn-prim {
+  background-color: #2bde94;
+  color: #0a0e14;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 6px 12px;
+}

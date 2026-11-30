@@ -14,6 +14,667 @@ export type Database = {
   }
   public: {
     Tables: {
+      email_config: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          automacoes_alterado_em: string | null
+          automacoes_alterado_por: string | null
+          automacoes_ligadas: boolean
+          cota_diaria: number
+          cota_mensal: number
+          dominio: string | null
+          dominio_status: string | null
+          emails_teste: string[]
+          id: number
+          limite_contatos: number
+          limite_frequencia_dias: number
+          limite_segments: number
+          modo_teste: boolean
+          modo_teste_alterado_em: string | null
+          modo_teste_alterado_por: string | null
+          quem_recebe: string
+          resend_conectado_em: string | null
+          resend_erro: string | null
+          resend_verificado_em: string | null
+          reserva_testes: number
+          responder_para: string | null
+          rodape_empresa: string | null
+          rotina_rodou_em: string | null
+          rotina_trava_ate: string | null
+          shopify_consentimento_ate: string | null
+          shopify_consentimento_em: string | null
+          shopify_conferido_em: string | null
+          shopify_consentimento_erro: string | null
+          shopify_webhook_id: string | null
+          ultimo_webhook_em: string | null
+          uso: Json | null
+          uso_lido_em: string | null
+          webhook_criado_em: string | null
+          webhook_id: string | null
+          webhook_url: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          automacoes_alterado_em?: string | null
+          automacoes_alterado_por?: string | null
+          automacoes_ligadas?: boolean
+          cota_diaria?: number
+          cota_mensal?: number
+          dominio?: string | null
+          dominio_status?: string | null
+          emails_teste?: string[]
+          id?: number
+          limite_contatos?: number
+          limite_frequencia_dias?: number
+          limite_segments?: number
+          modo_teste?: boolean
+          modo_teste_alterado_em?: string | null
+          modo_teste_alterado_por?: string | null
+          quem_recebe?: string
+          resend_conectado_em?: string | null
+          resend_erro?: string | null
+          resend_verificado_em?: string | null
+          reserva_testes?: number
+          responder_para?: string | null
+          rodape_empresa?: string | null
+          rotina_rodou_em?: string | null
+          rotina_trava_ate?: string | null
+          shopify_consentimento_ate?: string | null
+          shopify_consentimento_em?: string | null
+          shopify_conferido_em?: string | null
+          shopify_consentimento_erro?: string | null
+          shopify_webhook_id?: string | null
+          ultimo_webhook_em?: string | null
+          uso?: Json | null
+          uso_lido_em?: string | null
+          webhook_criado_em?: string | null
+          webhook_id?: string | null
+          webhook_url?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          automacoes_alterado_em?: string | null
+          automacoes_alterado_por?: string | null
+          automacoes_ligadas?: boolean
+          cota_diaria?: number
+          cota_mensal?: number
+          dominio?: string | null
+          dominio_status?: string | null
+          emails_teste?: string[]
+          id?: number
+          limite_contatos?: number
+          limite_frequencia_dias?: number
+          limite_segments?: number
+          modo_teste?: boolean
+          modo_teste_alterado_em?: string | null
+          modo_teste_alterado_por?: string | null
+          quem_recebe?: string
+          resend_conectado_em?: string | null
+          resend_erro?: string | null
+          resend_verificado_em?: string | null
+          reserva_testes?: number
+          responder_para?: string | null
+          rodape_empresa?: string | null
+          rotina_rodou_em?: string | null
+          rotina_trava_ate?: string | null
+          shopify_consentimento_ate?: string | null
+          shopify_consentimento_em?: string | null
+          shopify_conferido_em?: string | null
+          shopify_consentimento_erro?: string | null
+          shopify_webhook_id?: string | null
+          ultimo_webhook_em?: string | null
+          uso?: Json | null
+          uso_lido_em?: string | null
+          webhook_criado_em?: string | null
+          webhook_id?: string | null
+          webhook_url?: string | null
+        }
+        Relationships: []
+      }
+      email_contatos: {
+        Row: {
+          atualizado_em: string
+          cliente_id: string
+          consentimento: Database["public"]["Enums"]["email_consentimento"]
+          consentimento_em: string | null
+          consentimento_nota: string | null
+          consentimento_origem: string | null
+          consentimento_por: string | null
+          descadastrado_em: string | null
+          descadastro_origem: string | null
+          resend_contato_id: string | null
+          resend_criado_pelo_crm: boolean
+          resend_email: string | null
+          shopify_atualizado_em: string | null
+          shopify_estado: string | null
+          status: Database["public"]["Enums"]["email_status"]
+          status_em: string | null
+          status_email: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          cliente_id: string
+          consentimento?: Database["public"]["Enums"]["email_consentimento"]
+          consentimento_em?: string | null
+          consentimento_nota?: string | null
+          consentimento_origem?: string | null
+          consentimento_por?: string | null
+          descadastrado_em?: string | null
+          descadastro_origem?: string | null
+          resend_contato_id?: string | null
+          resend_criado_pelo_crm?: boolean
+          resend_email?: string | null
+          shopify_atualizado_em?: string | null
+          shopify_estado?: string | null
+          status?: Database["public"]["Enums"]["email_status"]
+          status_em?: string | null
+          status_email?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          cliente_id?: string
+          consentimento?: Database["public"]["Enums"]["email_consentimento"]
+          consentimento_em?: string | null
+          consentimento_nota?: string | null
+          consentimento_origem?: string | null
+          consentimento_por?: string | null
+          descadastrado_em?: string | null
+          descadastro_origem?: string | null
+          resend_contato_id?: string | null
+          resend_criado_pelo_crm?: boolean
+          resend_email?: string | null
+          shopify_atualizado_em?: string | null
+          shopify_estado?: string | null
+          status?: Database["public"]["Enums"]["email_status"]
+          status_em?: string | null
+          status_email?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_contatos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: true
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_supressoes: {
+        Row: {
+          criado_em: string
+          email: string
+          motivo: string
+          origem: string | null
+        }
+        Insert: {
+          criado_em?: string
+          email: string
+          motivo: string
+          origem?: string | null
+        }
+        Update: {
+          criado_em?: string
+          email?: string
+          motivo?: string
+          origem?: string | null
+        }
+        Relationships: []
+      }
+      email_templates: {
+        Row: {
+          assunto: string | null
+          atualizado_em: string
+          atualizado_por: string | null
+          base: boolean
+          criado_em: string
+          criado_por: string | null
+          design: Json
+          html: string
+          id: string
+          nome: string
+        }
+        Insert: {
+          assunto?: string | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          base?: boolean
+          criado_em?: string
+          criado_por?: string | null
+          design?: Json
+          html?: string
+          id?: string
+          nome: string
+        }
+        Update: {
+          assunto?: string | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          base?: boolean
+          criado_em?: string
+          criado_por?: string | null
+          design?: Json
+          html?: string
+          id?: string
+          nome?: string
+        }
+        Relationships: []
+      }
+      email_rotinas: {
+        Row: {
+          agenda_dias: number[]
+          agenda_hora: string | null
+          assunto: string
+          ativa: boolean
+          ativada_em: string | null
+          ativada_por: string | null
+          atraso_minutos: number
+          atualizado_em: string
+          condicoes: Json
+          criado_em: string
+          criado_por: string | null
+          gatilho: Database["public"]["Enums"]["email_gatilho"]
+          html_congelado: string | null
+          id: string
+          janela_fim: string
+          janela_inicio: string
+          nome: string
+          preview_texto: string | null
+          template_id: string
+          ultima_execucao_em: string | null
+          ultima_varredura_em: string | null
+        }
+        Insert: {
+          agenda_dias?: number[]
+          agenda_hora?: string | null
+          assunto: string
+          ativa?: boolean
+          ativada_em?: string | null
+          ativada_por?: string | null
+          atraso_minutos?: number
+          atualizado_em?: string
+          condicoes?: Json
+          criado_em?: string
+          criado_por?: string | null
+          gatilho: Database["public"]["Enums"]["email_gatilho"]
+          html_congelado?: string | null
+          id?: string
+          janela_fim?: string
+          janela_inicio?: string
+          nome: string
+          preview_texto?: string | null
+          template_id: string
+          ultima_execucao_em?: string | null
+          ultima_varredura_em?: string | null
+        }
+        Update: {
+          agenda_dias?: number[]
+          agenda_hora?: string | null
+          assunto?: string
+          ativa?: boolean
+          ativada_em?: string | null
+          ativada_por?: string | null
+          atraso_minutos?: number
+          atualizado_em?: string
+          condicoes?: Json
+          criado_em?: string
+          criado_por?: string | null
+          gatilho?: Database["public"]["Enums"]["email_gatilho"]
+          html_congelado?: string | null
+          id?: string
+          janela_fim?: string
+          janela_inicio?: string
+          nome?: string
+          preview_texto?: string | null
+          template_id?: string
+          ultima_execucao_em?: string | null
+          ultima_varredura_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_rotinas_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "email_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_campanhas: {
+        Row: {
+          agendada_para: string | null
+          assunto: string | null
+          broadcast_conferido_em: string | null
+          atualizado_em: string
+          confirmada_em: string | null
+          confirmada_por: string | null
+          criado_em: string
+          criado_por: string | null
+          enviada_em: string | null
+          erro: string | null
+          filtro: Json
+          html: string | null
+          html_snapshot: string | null
+          id: string
+          iniciada_em: string | null
+          modo_teste: boolean | null
+          nome: string
+          origem: Database["public"]["Enums"]["email_origem"]
+          preview_texto: string | null
+          publico_descricao: string | null
+          remetente_email: string | null
+          remetente_nome: string | null
+          resend_broadcast_id: string | null
+          resend_segment_id: string | null
+          responder_para: string | null
+          rotina_id: string | null
+          rotina_manual: boolean
+          segment_apagado_em: string | null
+          status: Database["public"]["Enums"]["email_campanha_status"]
+          template_id: string | null
+          tentativas: number
+          teste_enviado_em: string | null
+          teste_enviado_para: string | null
+          total_destinatarios: number | null
+        }
+        Insert: {
+          agendada_para?: string | null
+          assunto?: string | null
+          broadcast_conferido_em?: string | null
+          atualizado_em?: string
+          confirmada_em?: string | null
+          confirmada_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          enviada_em?: string | null
+          erro?: string | null
+          filtro?: Json
+          html?: string | null
+          html_snapshot?: string | null
+          id?: string
+          iniciada_em?: string | null
+          modo_teste?: boolean | null
+          nome: string
+          origem?: Database["public"]["Enums"]["email_origem"]
+          preview_texto?: string | null
+          publico_descricao?: string | null
+          remetente_email?: string | null
+          remetente_nome?: string | null
+          resend_broadcast_id?: string | null
+          resend_segment_id?: string | null
+          responder_para?: string | null
+          rotina_id?: string | null
+          rotina_manual?: boolean
+          segment_apagado_em?: string | null
+          status?: Database["public"]["Enums"]["email_campanha_status"]
+          template_id?: string | null
+          tentativas?: number
+          teste_enviado_em?: string | null
+          teste_enviado_para?: string | null
+          total_destinatarios?: number | null
+        }
+        Update: {
+          agendada_para?: string | null
+          assunto?: string | null
+          broadcast_conferido_em?: string | null
+          atualizado_em?: string
+          confirmada_em?: string | null
+          confirmada_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          enviada_em?: string | null
+          erro?: string | null
+          filtro?: Json
+          html?: string | null
+          html_snapshot?: string | null
+          id?: string
+          iniciada_em?: string | null
+          modo_teste?: boolean | null
+          nome?: string
+          origem?: Database["public"]["Enums"]["email_origem"]
+          preview_texto?: string | null
+          publico_descricao?: string | null
+          remetente_email?: string | null
+          remetente_nome?: string | null
+          resend_broadcast_id?: string | null
+          resend_segment_id?: string | null
+          responder_para?: string | null
+          rotina_id?: string | null
+          rotina_manual?: boolean
+          segment_apagado_em?: string | null
+          status?: Database["public"]["Enums"]["email_campanha_status"]
+          template_id?: string | null
+          tentativas?: number
+          teste_enviado_em?: string | null
+          teste_enviado_para?: string | null
+          total_destinatarios?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_campanhas_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "email_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_campanhas_rotina_id_fkey"
+            columns: ["rotina_id"]
+            isOneToOne: false
+            referencedRelation: "email_rotinas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_campanha_destinatarios: {
+        Row: {
+          campanha_id: string
+          cliente_id: string | null
+          email: string
+          primeiro_nome: string | null
+          resend_contato_id: string | null
+          sincronizado_em: string | null
+        }
+        Insert: {
+          campanha_id: string
+          cliente_id?: string | null
+          email: string
+          primeiro_nome?: string | null
+          resend_contato_id?: string | null
+          sincronizado_em?: string | null
+        }
+        Update: {
+          campanha_id?: string
+          cliente_id?: string | null
+          email?: string
+          primeiro_nome?: string | null
+          resend_contato_id?: string | null
+          sincronizado_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_campanha_destinatarios_campanha_id_fkey"
+            columns: ["campanha_id"]
+            isOneToOne: false
+            referencedRelation: "email_campanhas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_campanha_destinatarios_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_rotina_fila: {
+        Row: {
+          agendado_para: string
+          atualizado_em: string
+          campanha_id: string | null
+          cliente_id: string
+          criado_em: string
+          disparado_em: string
+          email: string | null
+          enviado_em: string | null
+          id: string
+          manual: boolean
+          motivo: string | null
+          referencia: string
+          resend_email_id: string | null
+          primeira_tentativa_em: string | null
+          reservado_ate: string | null
+          rotina_id: string
+          status: Database["public"]["Enums"]["email_fila_status"]
+          tentativas: number
+        }
+        Insert: {
+          agendado_para: string
+          atualizado_em?: string
+          campanha_id?: string | null
+          cliente_id: string
+          criado_em?: string
+          disparado_em: string
+          email?: string | null
+          enviado_em?: string | null
+          id?: string
+          manual?: boolean
+          motivo?: string | null
+          referencia?: string
+          resend_email_id?: string | null
+          primeira_tentativa_em?: string | null
+          reservado_ate?: string | null
+          rotina_id: string
+          status?: Database["public"]["Enums"]["email_fila_status"]
+          tentativas?: number
+        }
+        Update: {
+          agendado_para?: string
+          atualizado_em?: string
+          campanha_id?: string | null
+          cliente_id?: string
+          criado_em?: string
+          disparado_em?: string
+          email?: string | null
+          enviado_em?: string | null
+          id?: string
+          manual?: boolean
+          motivo?: string | null
+          referencia?: string
+          resend_email_id?: string | null
+          primeira_tentativa_em?: string | null
+          reservado_ate?: string | null
+          rotina_id?: string
+          status?: Database["public"]["Enums"]["email_fila_status"]
+          tentativas?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_rotina_fila_rotina_id_fkey"
+            columns: ["rotina_id"]
+            isOneToOne: false
+            referencedRelation: "email_rotinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_rotina_fila_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_rotina_fila_campanha_id_fkey"
+            columns: ["campanha_id"]
+            isOneToOne: false
+            referencedRelation: "email_campanhas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_eventos: {
+        Row: {
+          campanha_id: string | null
+          cliente_id: string | null
+          criado_em: string
+          email: string | null
+          evento_id: string
+          fila_id: string | null
+          id: string
+          link: string | null
+          ocorrido_em: string
+          payload: Json | null
+          resend_email_id: string | null
+          rotina_id: string | null
+          teste: boolean
+          tipo: Database["public"]["Enums"]["email_evento_tipo"]
+        }
+        Insert: {
+          campanha_id?: string | null
+          cliente_id?: string | null
+          criado_em?: string
+          email?: string | null
+          evento_id: string
+          fila_id?: string | null
+          id?: string
+          link?: string | null
+          ocorrido_em: string
+          payload?: Json | null
+          resend_email_id?: string | null
+          rotina_id?: string | null
+          teste?: boolean
+          tipo: Database["public"]["Enums"]["email_evento_tipo"]
+        }
+        Update: {
+          campanha_id?: string | null
+          cliente_id?: string | null
+          criado_em?: string
+          email?: string | null
+          evento_id?: string
+          fila_id?: string | null
+          id?: string
+          link?: string | null
+          ocorrido_em?: string
+          payload?: Json | null
+          resend_email_id?: string | null
+          rotina_id?: string | null
+          teste?: boolean
+          tipo?: Database["public"]["Enums"]["email_evento_tipo"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_eventos_campanha_id_fkey"
+            columns: ["campanha_id"]
+            isOneToOne: false
+            referencedRelation: "email_campanhas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_eventos_rotina_id_fkey"
+            columns: ["rotina_id"]
+            isOneToOne: false
+            referencedRelation: "email_rotinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_eventos_fila_id_fkey"
+            columns: ["fila_id"]
+            isOneToOne: false
+            referencedRelation: "email_rotina_fila"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_eventos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       atendimento_eventos: {
         Row: {
           atendimento_id: string
@@ -4355,6 +5016,65 @@ export type Database = {
       }
     }
     Views: {
+      vw_email_campanhas: {
+        Row: {
+          aberturas: number | null
+          agendada_para: string | null
+          assunto: string | null
+          bounces: number | null
+          cliques: number | null
+          criado_em: string | null
+          criado_por: string | null
+          descadastros: number | null
+          entregues: number | null
+          enviada_em: string | null
+          erro: string | null
+          id: string | null
+          iniciada_em: string | null
+          modo_teste: boolean | null
+          nome: string | null
+          origem: Database["public"]["Enums"]["email_origem"] | null
+          publico_descricao: string | null
+          rotina_id: string | null
+          spam: number | null
+          status: Database["public"]["Enums"]["email_campanha_status"] | null
+          template_id: string | null
+          total_destinatarios: number | null
+        }
+        Relationships: []
+      }
+      vw_email_rotinas: {
+        Row: {
+          aberturas: number | null
+          agenda_dias: number[] | null
+          agenda_hora: string | null
+          assunto: string | null
+          ativa: boolean | null
+          ativada_em: string | null
+          ativada_por: string | null
+          atraso_minutos: number | null
+          atualizado_em: string | null
+          cliques: number | null
+          condicoes: Json | null
+          criado_em: string | null
+          criado_por: string | null
+          enviados: number | null
+          falhas: number | null
+          gatilho: Database["public"]["Enums"]["email_gatilho"] | null
+          html_congelado: string | null
+          id: string | null
+          janela_fim: string | null
+          janela_inicio: string | null
+          nome: string | null
+          pendentes: number | null
+          preview_texto: string | null
+          pulados: number | null
+          template_id: string | null
+          ultima_execucao_em: string | null
+          ultima_varredura_em: string | null
+        }
+        Relationships: []
+      }
       vw_itens_comprados_loja: {
         Row: {
           cliente_id: string | null
@@ -5009,6 +5729,193 @@ export type Database = {
       }
     }
     Functions: {
+      guardar_segredo_email: {
+        Args: { p_nome: string; p_valor: string }
+        Returns: undefined
+      }
+      salvar_chave_resend: {
+        Args: { p_chave: string }
+        Returns: undefined
+      }
+      desconectar_resend: {
+        Args: never
+        Returns: undefined
+      }
+      estado_segredos_email: {
+        Args: never
+        Returns: Json
+      }
+      credenciais_email: {
+        Args: never
+        Returns: {
+          api_key: string
+          shopify_webhook_secret: string
+          token_descadastro: string
+          webhook_secret: string
+        }[]
+      }
+      ligar_automacoes_email: {
+        Args: { p_ligar: boolean }
+        Returns: undefined
+      }
+      definir_modo_teste_email: {
+        Args: { p_ligado: boolean }
+        Returns: undefined
+      }
+      ligar_rotina_email: {
+        Args: { p_ligar: boolean; p_rotina_id: string }
+        Returns: undefined
+      }
+      registrar_consentimento_email: {
+        Args: { p_aceitou: boolean; p_cliente_id: string; p_nota: string }
+        Returns: undefined
+      }
+      descadastrar_email: {
+        Args: { p_cliente_id: string; p_email: string; p_origem: string }
+        Returns: string
+      }
+      registrar_consentimento_shopify: {
+        Args: { p_itens: Json }
+        Returns: number
+      }
+      email_publico: {
+        Args: { p_filtro?: Json }
+        Returns: {
+          cliente_id: string
+          consentimento: Database["public"]["Enums"]["email_consentimento"]
+          email: string
+          gasto: number
+          motivo: string | null
+          nome: string
+          pedidos: number
+          primeira_compra: string
+          primeiro_nome: string
+          ultima_compra: string
+        }[]
+      }
+      contar_publico_email: {
+        Args: { p_filtro?: Json }
+        Returns: Json
+      }
+      agendar_campanha_email: {
+        Args: { p_campanha_id: string; p_modo_teste_esperado: boolean; p_quando?: string; p_versao: string }
+        Returns: undefined
+      }
+      garantir_chave_descadastro_email: {
+        Args: { p_valor: string }
+        Returns: string
+      }
+      criar_campanha_da_rotina_email: {
+        Args: { p_fila_ids: string[]; p_manual: boolean; p_rotina_id: string }
+        Returns: string | null
+      }
+      remover_bloqueados_campanha_email: {
+        Args: { p_campanha_id: string }
+        Returns: {
+          email: string
+          resend_contato_id: string | null
+        }[]
+      }
+      cancelar_fila_rotina_email: {
+        Args: { p_rotina_id?: string }
+        Returns: number
+      }
+      campanha_pode_sair_email: {
+        Args: { p_campanha_id: string }
+        Returns: string | null
+      }
+      salvar_rascunho_campanha_email: {
+        Args: { p_campanha_id: string | null; p_dados: Json; p_versao_base: string | null }
+        Returns: Json
+      }
+      versao_campanha_email: {
+        Args: { p_campanha_id: string }
+        Returns: string
+      }
+      cancelar_campanha_email: {
+        Args: { p_campanha_id: string }
+        Returns: undefined
+      }
+      campanhas_email_para_processar: {
+        Args: never
+        Returns: Database["public"]["Tables"]["email_campanhas"]["Row"][]
+      }
+      preparar_destinatarios_campanha_email: {
+        Args: { p_campanha_id: string }
+        Returns: Json
+      }
+      candidatos_rotina_email: {
+        Args: { p_modo?: string; p_rotina_id: string }
+        Returns: {
+          cliente_id: string
+          disparado_em: string
+          email: string
+          ja_na_fila: boolean
+          motivo: string | null
+          nome: string
+          primeiro_nome: string
+          referencia: string
+        }[]
+      }
+      varrer_rotinas_email: {
+        Args: never
+        Returns: number
+      }
+      executar_rotina_email_agora: {
+        Args: { p_rotina_id: string }
+        Returns: number
+      }
+      itens_fila_email_para_enviar: {
+        Args: { p_limite?: number }
+        Returns: {
+          acao: string
+          assunto: string
+          cliente_id: string
+          email: string
+          fila_id: string
+          gatilho: Database["public"]["Enums"]["email_gatilho"]
+          html: string
+          manual: boolean
+          motivo: string | null
+          preview_texto: string
+          primeira_tentativa_em: string | null
+          primeiro_nome: string
+          proximo: string | null
+          rotina_id: string
+        }[]
+      }
+      marcar_item_fila_email: {
+        Args: {
+          p_campanha_id?: string
+          p_fila_id: string
+          p_motivo?: string
+          p_proximo?: string
+          p_resend_email_id?: string
+          p_status: Database["public"]["Enums"]["email_fila_status"]
+        }
+        Returns: boolean
+      }
+      registrar_evento_email: {
+        Args: { p: Json }
+        Returns: boolean
+      }
+      anotar_contato_resend_email: {
+        Args: { p_campanha_id: string; p_cliente_id: string; p_contato_id: string; p_criado_pelo_crm?: boolean; p_email: string }
+        Returns: undefined
+      }
+      contatos_resend_para_remover: {
+        Args: { p_limite?: number }
+        Returns: {
+          cliente_id: string
+          criado_pelo_crm: boolean
+          resend_contato_id: string
+          resend_email: string
+        }[]
+      }
+      contato_resend_removido_email: {
+        Args: { p_cliente_id: string }
+        Returns: undefined
+      }
       cliente_da_compra_shopify: {
         Args: { p_cliente: Json }
         Returns: Json
@@ -5892,6 +6799,13 @@ export type Database = {
       whatsapp_canonico: { Args: { p_numero: string }; Returns: string }
     }
     Enums: {
+      email_campanha_status: "rascunho" | "agendada" | "enviando" | "enviada" | "falhou" | "cancelada"
+      email_consentimento: "inscrito" | "nao_inscrito" | "pendente" | "recusou"
+      email_evento_tipo: "enviado" | "entregue" | "atrasado" | "aberto" | "clicado" | "bounce" | "spam" | "descadastro" | "falhou" | "suprimido"
+      email_fila_status: "pendente" | "em_campanha" | "enviado" | "pulado" | "falhou"
+      email_gatilho: "novo_cliente" | "primeira_compra" | "compra_concluida" | "sem_comprar" | "agenda"
+      email_origem: "manual" | "rotina"
+      email_status: "ativo" | "bounce" | "spam"
       canal_venda: "grupo_vip" | "whatsapp" | "loja" | "shopify" | "app"
       direcao_mensagem: "entrada" | "saida"
       natureza_financeira: "pagar" | "receber"
@@ -6082,6 +6996,13 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      email_campanha_status: ["rascunho", "agendada", "enviando", "enviada", "falhou", "cancelada"],
+      email_consentimento: ["inscrito", "nao_inscrito", "pendente", "recusou"],
+      email_evento_tipo: ["enviado", "entregue", "atrasado", "aberto", "clicado", "bounce", "spam", "descadastro", "falhou", "suprimido"],
+      email_fila_status: ["pendente", "em_campanha", "enviado", "pulado", "falhou"],
+      email_gatilho: ["novo_cliente", "primeira_compra", "compra_concluida", "sem_comprar", "agenda"],
+      email_origem: ["manual", "rotina"],
+      email_status: ["ativo", "bounce", "spam"],
       canal_venda: ["grupo_vip", "whatsapp", "loja", "shopify", "app"],
       direcao_mensagem: ["entrada", "saida"],
       natureza_financeira: ["pagar", "receber"],

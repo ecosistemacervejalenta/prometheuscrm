@@ -3,6 +3,7 @@ import {
   Braces,
   CircleUserRound,
   CreditCard,
+  Mail,
   Megaphone,
   MessageSquareText,
   MessagesSquare,
@@ -40,6 +41,7 @@ export type ChaveSecao =
   | 'mercado-livre'
   | 'shopee'
   | 'whatsapp-oficial'
+  | 'email'
   | 'webhooks'
   | 'api'
   | 'perfil'
@@ -99,6 +101,7 @@ export const GRUPOS_CONFIGURACOES: GrupoSecoes[] = [
       secao('mercado-livre', 'Mercado Livre', 'Tarifas, frete e valor líquido de cada venda.', ShoppingCart),
       secao('shopee', 'Shopee', 'Comissão, taxas e repasse final de cada pedido.', ShoppingCart),
       secao('whatsapp-oficial', 'WhatsApp oficial', 'Número da Meta usado só para as Campanhas.', Megaphone),
+      secao('email', 'E-mail (Resend)', 'Conexão com o Resend, modo de teste e regras das campanhas e rotinas de e-mail.', Mail),
     ],
   },
   {
