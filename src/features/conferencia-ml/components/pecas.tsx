@@ -20,9 +20,32 @@ const ABAS = [
   { chave: 'ajustes', href: '/mercado-livre/ajustes', rotulo: 'Avisos e ajustes' },
 ] as const
 
-/** `casos`: quantos casos de devolução e estorno estão para acompanhar (aparece na aba). */
+/** `casos`: quantos casos de devolução e estorno dependem da equipe (aparece na aba). */
 export function AbasConferencia({ ativa, casos }: { ativa: (typeof ABAS)[number]['chave']; casos?: number | null }) {
   return <TabsLinks ativa={ativa} abas={ABAS.map((aba) => (aba.chave === 'casos' && casos ? { ...aba, contagem: casos } : { ...aba }))} />
+}
+
+/** Controle segmentado por links (cada opção é um endereço): troca a visão da lista. */
+export function Segmentos({ rotulo, opcoes }: { rotulo: string; opcoes: Array<{ href: string; rotulo: string; ativo: boolean; contagem?: number }> }) {
+  return (
+    <nav aria-label={rotulo} className="flex max-w-full overflow-x-auto rounded-xl border border-linha bg-papel p-1 [scrollbar-width:none] print:hidden">
+      {opcoes.map((o) => (
+        <Link
+          key={o.href}
+          href={o.href}
+          scroll={false}
+          aria-current={o.ativo ? 'page' : undefined}
+          className={cn(
+            'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors lg:flex-none',
+            o.ativo ? 'bg-superficie text-ink shadow-cartao ring-1 ring-linha' : 'text-suave hover:text-ink',
+          )}
+        >
+          {o.rotulo}
+          {o.contagem !== undefined && <span className={cn('tipo-dado text-[12px]', o.ativo ? 'text-suave' : 'text-sutil')}>{o.contagem}</span>}
+        </Link>
+      ))}
+    </nav>
+  )
 }
 
 /** Valor em reais; negativo em vermelho e, se `positivoVerde`, positivo em verde. */
@@ -41,16 +64,19 @@ export function margemEmTexto(margem: number | null | undefined): string | null 
   return `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`
 }
 
-export function SeloSituacao({ venda }: { venda: Pick<VendaMl, 'situacao' | 'itens_com_prejuizo' | 'status'> }) {
+/** `semAzul`: não mostra o selo "No azul" (na lista, só o que foge do normal leva selo). */
+export function SeloSituacao({ venda, semAzul = false }: { venda: Pick<VendaMl, 'situacao' | 'itens_com_prejuizo' | 'status'>; semAzul?: boolean }) {
   const s = SITUACAO_ML[venda.situacao as SituacaoVenda] ?? SITUACAO_ML.pendente
   const produtoNoVermelho = venda.status === 'paga' && venda.situacao !== 'prejuizo' && venda.itens_com_prejuizo > 0
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span title={s.ajuda}>
-        <Badge tom={s.tom} ponto>
-          {s.rotulo}
-        </Badge>
-      </span>
+      {!(semAzul && venda.situacao === 'lucro') && (
+        <span title={s.ajuda}>
+          <Badge tom={s.tom} ponto>
+            {s.rotulo}
+          </Badge>
+        </span>
+      )}
       {produtoNoVermelho && (
         <span title="A venda fechou no positivo, mas um produto dela não paga o próprio custo.">
           <Badge tom="perigo">produto no vermelho</Badge>
@@ -60,13 +86,22 @@ export function SeloSituacao({ venda }: { venda: Pick<VendaMl, 'situacao' | 'ite
   )
 }
 
-/** "valor final" depois que o dinheiro foi liberado; antes disso, quando libera. */
-export function SeloDoValor({ venda }: { venda: Pick<VendaMl, 'status' | 'valores_finais' | 'liberacao_em'> }) {
-  if (venda.status !== 'paga') return null
-  if (venda.valores_finais) return <span className="text-[11px] text-suave">valor final</span>
+/**
+ * Selo só para o que foge do normal na lista de vendas: prejuízo, sem custo, cancelada, aguardando
+ * pagamento, produto no vermelho ou venda a conferir à mão. Venda no azul não leva selo — o
+ * resultado em verde já diz.
+ */
+export function SeloDeExcecao({ venda }: { venda: Pick<VendaMl, 'situacao' | 'itens_com_prejuizo' | 'status' | 'revisar'> }) {
+  const normal = venda.situacao === 'lucro' && venda.itens_com_prejuizo === 0
+  if (normal && !venda.revisar) return null
   return (
-    <span className="text-[11px] text-suave" title="O Mercado Livre ainda não liberou o dinheiro desta venda: até lá o valor pode mudar (devolução, reclamação).">
-      {venda.liberacao_em ? `libera em ${formatarData(venda.liberacao_em)}` : 'previsto'}
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {!normal && <SeloSituacao venda={venda} semAzul />}
+      {venda.revisar && (
+        <span title={venda.revisar}>
+          <Badge tom="alerta">conferir à mão</Badge>
+        </span>
+      )}
     </span>
   )
 }

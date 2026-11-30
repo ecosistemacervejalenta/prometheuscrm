@@ -32,19 +32,28 @@ export const DESFECHO_DO_CASO: Record<DesfechoDoCaso, { rotulo: string; tom: Tom
   reembolso_parcial: { rotulo: 'Reembolso parcial', tom: 'alerta', ajuda: 'Uma parte do dinheiro voltou para o comprador.' },
 }
 
-/** Filtros da lista ("ver"). */
-export const VISOES_DE_CASOS = [
-  { valor: 'acompanhar', rotulo: 'Para acompanhar' },
+/**
+ * A lista tem duas visões: o que está em aberto (`acompanhar`, a tela inicial) e todos os casos,
+ * que dá para filtrar pelo que aconteceu.
+ */
+export type VisaoDeCasos = 'acompanhar' | 'todos'
+
+export const RESULTADOS_DE_CASOS = [
+  { valor: 'cobertos', rotulo: 'Mercado Livre cobriu' },
   { valor: 'perdas', rotulo: 'Perdas' },
-  { valor: 'cobertos', rotulo: 'Cobertos pelo Mercado Livre' },
-  { valor: 'conferidos', rotulo: 'Conferidos' },
-  { valor: 'todos', rotulo: 'Todos' },
+  { valor: 'conferidos', rotulo: 'Conferidos pela equipe' },
 ] as const
 
-export type VisaoDeCasos = (typeof VISOES_DE_CASOS)[number]['valor']
+export type ResultadoDeCasos = (typeof RESULTADOS_DE_CASOS)[number]['valor']
 
-export function visaoDeCasosValida(valor: string | undefined): VisaoDeCasos {
-  return VISOES_DE_CASOS.some((v) => v.valor === valor) ? (valor as VisaoDeCasos) : 'acompanhar'
+const resultadoValido = (valor: string | undefined): ResultadoDeCasos | undefined =>
+  RESULTADOS_DE_CASOS.some((r) => r.valor === valor) ? (valor as ResultadoDeCasos) : undefined
+
+/** Lê `?ver=` e `?resultado=`. Os endereços antigos (`?ver=perdas`) continuam valendo. */
+export function visaoDeCasosValida(ver: string | undefined, resultado?: string): { ver: VisaoDeCasos; resultado?: ResultadoDeCasos } {
+  const antigo = resultadoValido(ver)
+  if (antigo) return { ver: 'todos', resultado: antigo }
+  return ver === 'todos' ? { ver: 'todos', resultado: resultadoValido(resultado) } : { ver: 'acompanhar' }
 }
 
 /** O mínimo de um caso para escrever os textos. */
@@ -125,44 +134,54 @@ export function produtoEmTexto(c: CasoParaTexto): { titulo: string; detalhe: str
 const AUTOMATICAS = new Set<PendenciaDoCaso>(['responder', 'dinheiro_retido', 'dinheiro_a_liberar', 'produto_voltando'])
 export const pedeConferencia = (pendencias: string[]) => pendencias.some((p) => !AUTOMATICAS.has(p as PendenciaDoCaso))
 
-const PRIORIDADE: PendenciaDoCaso[] = ['responder', 'sem_cobertura', 'conferir_credito', 'analise_ml', 'conferir_produto', 'dinheiro_retido', 'produto_voltando', 'dinheiro_a_liberar']
-/** Quanto menor, mais urgente (para ordenar a lista "para acompanhar"). */
-export function urgenciaDoCaso(pendencias: string[]): number {
-  const posicoes = pendencias.map((p) => PRIORIDADE.indexOf(p as PendenciaDoCaso)).filter((i) => i >= 0)
-  return posicoes.length ? Math.min(...posicoes) : PRIORIDADE.length
-}
+/** Pendências em que a equipe tem o que fazer: responder, conferir ou cobrar. */
+export const PENDENCIAS_DA_EQUIPE: PendenciaDoCaso[] = ['responder', 'sem_cobertura', 'conferir_credito', 'analise_ml', 'conferir_produto']
 
-/** O que falta acontecer ou conferir, como a equipe lê na tela. */
-export function pendenciaEmTexto(p: string, c: CasoParaTexto): { texto: string; tom: Tom; sozinho: boolean } {
+/** De quem é a vez: da equipe, ou do Mercado Livre (aí é só esperar: o caso sai da lista sozinho). */
+export type VezDoCaso = 'equipe' | 'mercado_livre'
+export const vezDoCaso = (pendencias: string[]): VezDoCaso => (pendencias.some((p) => PENDENCIAS_DA_EQUIPE.includes(p as PendenciaDoCaso)) ? 'equipe' : 'mercado_livre')
+
+const PRIORIDADE: PendenciaDoCaso[] = ['responder', 'sem_cobertura', 'conferir_credito', 'analise_ml', 'conferir_produto', 'dinheiro_retido', 'produto_voltando', 'dinheiro_a_liberar']
+const posicao = (p: string) => {
+  const i = PRIORIDADE.indexOf(p as PendenciaDoCaso)
+  return i < 0 ? PRIORIDADE.length : i
+}
+/** Quanto menor, mais urgente (para ordenar a lista "em aberto"). */
+export function urgenciaDoCaso(pendencias: string[]): number {
+  return pendencias.length ? Math.min(...pendencias.map(posicao)) : PRIORIDADE.length
+}
+/** A mais urgente primeiro: é ela que vira a chamada do caso. */
+export const ordenarPendencias = (pendencias: string[]) => [...pendencias].sort((a, b) => posicao(a) - posicao(b))
+
+/**
+ * O que falta acontecer ou conferir, como a equipe lê na tela. O que depende da equipe começa
+ * pela ação; o valor em dinheiro não entra no texto (aparece ao lado, em `valorEmJogo`).
+ */
+export function pendenciaEmTexto(p: string, c: CasoParaTexto): { texto: string; tom: Tom } {
   switch (p as PendenciaDoCaso) {
     case 'responder':
-      return { texto: `Responder a reclamação no Mercado Livre${c.prazo ? ` até ${formatarDataHora(c.prazo)}` : ''}`, tom: 'perigo', sozinho: true }
+      return { texto: `Responder a reclamação no Mercado Livre${c.prazo ? ` até ${formatarDataHora(c.prazo)}` : ''}`, tom: 'perigo' }
     case 'dinheiro_retido':
-      return { texto: `${brl(n(c.valor_loja))} retidos até o Mercado Livre decidir`, tom: 'alerta', sozinho: true }
+      return { texto: 'Dinheiro retido até o Mercado Livre decidir', tom: 'neutro' }
     case 'dinheiro_a_liberar':
-      return { texto: `${brl(n(c.valor_loja))} a liberar${c.liberacao_em ? ` em ${formatarData(c.liberacao_em)}` : ''}`, tom: 'app', sozinho: true }
+      return { texto: `Dinheiro a liberar${c.liberacao_em ? ` em ${formatarData(c.liberacao_em)}` : ''}`, tom: 'neutro' }
     case 'produto_voltando':
       return {
         texto: c.produto === 'aguardando_postagem' ? 'Devolução autorizada: aguardando o comprador postar' : noFull(c) ? 'Produto voltando para o centro do Full' : 'Produto voltando para a loja',
-        tom: 'app',
-        sozinho: true,
+        tom: 'neutro',
       }
     case 'conferir_produto':
-      return { texto: 'Conferir se o produto chegou na loja, e em que estado', tom: 'alerta', sozinho: false }
+      return { texto: 'Conferir se o produto chegou na loja, e em que estado', tom: 'alerta' }
     case 'conferir_credito':
       return (c.origem as OrigemDoCaso) === 'manual'
-        ? {
-            texto: `${n(c.valor_loja) > 0.004 ? `${brl(n(c.valor_loja))} prometidos` : 'Estorno prometido'}${c.prazo ? ` para ${formatarData(c.prazo)}` : ''}: conferir se caiu`,
-            tom: 'alerta',
-            sozinho: false,
-          }
-        : { texto: 'O Mercado Livre prometeu um crédito à parte: conferir no Mercado Pago se caiu', tom: 'alerta', sozinho: false }
+        ? { texto: `Conferir se ${n(c.valor_loja) > 0.004 ? `os ${brl(n(c.valor_loja))} prometidos caíram` : 'o estorno prometido caiu'}${c.prazo ? ` (prometido para ${formatarData(c.prazo)})` : ''}`, tom: 'alerta' }
+        : { texto: 'Conferir no Mercado Pago se o crédito prometido caiu', tom: 'alerta' }
     case 'analise_ml':
-      return { texto: 'O Mercado Livre ficou de analisar esta devolução e ainda não respondeu: cobrar a resposta', tom: 'alerta', sozinho: false }
+      return { texto: 'Cobrar o Mercado Livre: ficou de analisar a devolução e não respondeu', tom: 'alerta' }
     case 'sem_cobertura':
-      return { texto: 'Sem cobertura até agora: o dinheiro voltou ao comprador e o pacote se perdeu. Cobrar o Mercado Livre', tom: 'perigo', sozinho: false }
+      return { texto: 'Cobrar o Mercado Livre: o pacote se perdeu e o dinheiro voltou ao comprador', tom: 'perigo' }
     default:
-      return { texto: p.replace(/_/g, ' '), tom: 'neutro', sozinho: false }
+      return { texto: p.replace(/_/g, ' '), tom: 'neutro' }
   }
 }
 
@@ -174,4 +193,36 @@ export function aReceberDoCaso(c: { pendencias: string[]; valor_loja: number | s
   // Crédito prometido por fora da venda: vale o valor anotado; sem ele, o valor dos produtos.
   if (tem('conferir_credito')) return { retido: 0, aLiberar: 0, prometido: n(c.valor_loja) > 0.004 ? n(c.valor_loja) : c.origem === 'manual' ? 0 : n(c.valor) }
   return { retido: 0, aLiberar: 0, prometido: 0 }
+}
+
+type CasoNaLista = CasoParaTexto & { pendencias: string[]; conferido_em: string | null; desfecho: string }
+
+/** Em aberto = alguém ainda não marcou como conferido e falta alguma coisa. */
+export const casoEmAberto = (c: Pick<CasoNaLista, 'pendencias' | 'conferido_em'>) => !c.conferido_em && c.pendencias.length > 0
+
+/**
+ * A linha principal do caso. Em aberto: o que falta (a pendência mais urgente; as outras vão em
+ * `outras`). Resolvido: como terminou. `simbolo` escolhe o ícone.
+ */
+export function chamadaDoCaso(c: CasoNaLista): { texto: string; tom: Tom; simbolo: string; outras: string[] } {
+  if (casoEmAberto(c)) {
+    const [primeira, ...resto] = ordenarPendencias(c.pendencias)
+    return { ...pendenciaEmTexto(primeira, c), simbolo: primeira, outras: resto.map((p) => pendenciaEmTexto(p, c).texto) }
+  }
+  // Anotado à mão não tem desfecho lido no Mercado Livre: termina quando alguém confere.
+  if ((c.origem as OrigemDoCaso) === 'manual') {
+    return c.conferido_em ? { texto: 'Conferido', tom: 'sucesso', simbolo: 'conferido', outras: [] } : { texto: 'Anotado à mão', tom: 'neutro', simbolo: 'em_andamento', outras: [] }
+  }
+  const d = DESFECHO_DO_CASO[c.desfecho as DesfechoDoCaso] ?? DESFECHO_DO_CASO.em_andamento
+  return { texto: d.rotulo, tom: d.tom === 'alerta' ? 'neutro' : d.tom, simbolo: c.desfecho, outras: [] }
+}
+
+/** O valor que aparece à direita do caso: o que a loja espera receber ou, sem isso, o valor dos produtos. */
+export function valorEmJogo(c: CasoNaLista): { valor: number; rotulo: string } | null {
+  const falta = (p: PendenciaDoCaso) => casoEmAberto(c) && c.pendencias.includes(p)
+  if (falta('dinheiro_retido')) return { valor: n(c.valor_loja), rotulo: 'retidos' }
+  if (falta('dinheiro_a_liberar')) return { valor: n(c.valor_loja), rotulo: 'a liberar' }
+  if ((c.origem as OrigemDoCaso) === 'manual') return n(c.valor_loja) > 0.004 ? { valor: n(c.valor_loja), rotulo: 'prometidos' } : null
+  if (!casoEmAberto(c) && c.desfecho === 'ml_cobriu' && n(c.valor_loja) > 0.004) return { valor: n(c.valor_loja), rotulo: 'ficaram com a loja' }
+  return n(c.valor) > 0.004 ? { valor: n(c.valor), rotulo: 'em produtos' } : null
 }

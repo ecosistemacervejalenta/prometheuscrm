@@ -39,7 +39,7 @@ export default async function PaginaAjustesMl() {
   return (
     <>
       <PageHeader titulo="Avisos e ajustes" contexto="Mercado Livre · conferência de vendas" descricao={<SeloDaIntegracao className="mt-2" />} />
-      <AbasConferencia ativa="ajustes" casos={estado.casosParaAcompanhar} />
+      <AbasConferencia ativa="ajustes" casos={estado.casosDaEquipe} />
       <EstadoDaConferencia conectado={estado.conectado} config={config} />
 
       {config && (
@@ -63,12 +63,15 @@ export default async function PaginaAjustesMl() {
                 não (não dá para saber se perdeu). O painel mostra como prejuízo qualquer resultado negativo, mesmo os que não avisam.
               </p>
             </CardContent>
-            {avisos.length > 0 && (
-              <ul className="divide-y divide-linha border-t border-linha">
+          </Card>
+
+          {avisos.length > 0 && (
+            <Recolhivel titulo="Últimos avisos enviados" descricao="Os mais recentes, com a venda e o número que recebeu.">
+              <ul className="-my-2 divide-y divide-linha">
                 {avisos.map((a) => {
                   const s = STATUS_DO_AVISO[a.status as keyof typeof STATUS_DO_AVISO] ?? STATUS_DO_AVISO.pendente
                   return (
-                    <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-5">
+                    <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                       <div className="min-w-0 flex-1 basis-48">
                         <p className="text-[14px] leading-5 font-semibold">
                           {a.venda_id ? (
@@ -92,8 +95,8 @@ export default async function PaginaAjustesMl() {
                   )
                 })}
               </ul>
-            )}
-          </Card>
+            </Recolhivel>
+          )}
 
           {/* Só depois da migration 20261130120000 (antes dela a coluna não existe). */}
           {typeof config.casos_resumo_diario === 'boolean' && (

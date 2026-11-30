@@ -10,7 +10,7 @@ import { useAvisos } from '@/components/ui/toaster'
 
 /**
  * "Marcar como conferido": abre um campo para a observação (opcional) e confirma. O caso sai da
- * lista "para acompanhar"; se surgir uma pendência nova no Mercado Livre, ele volta sozinho.
+ * lista "em aberto"; se surgir uma pendência nova no Mercado Livre, ele volta sozinho.
  */
 export function ConferirCaso({ acao, destaque }: { acao: AcaoFormulario; destaque: boolean }) {
   const [aberto, setAberto] = useState(false)

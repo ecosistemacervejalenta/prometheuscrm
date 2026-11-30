@@ -8,15 +8,15 @@ import { Badge } from '@/components/ui/badge'
 import { ButtonExternal } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { recalcularCustoDaVenda, reconferirVenda } from '@/features/conferencia-ml/actions'
 import { brl, type Cobranca } from '@/features/conferencia-ml/calculo'
-import { ContaDaVenda } from '@/features/conferencia-ml/components/conta-da-venda'
-import { Dinheiro, SeloSituacao } from '@/features/conferencia-ml/components/pecas'
+import { ContaDaVenda, ExplicarCadaLinha } from '@/features/conferencia-ml/components/conta-da-venda'
+import { SeloSituacao } from '@/features/conferencia-ml/components/pecas'
+import { ProdutosDaVenda } from '@/features/conferencia-ml/components/produtos-da-venda'
 import { estadoDaConferencia, obterVendaMl } from '@/features/conferencia-ml/queries'
-import { linkDaVendaNoMl, motivoSemCusto, rotuloDaCobranca, rotuloDaLogistica, rotuloDaOrigem } from '@/features/conferencia-ml/rotulos'
+import { linkDaVendaNoMl, motivoSemCusto, rotuloDaCobranca, rotuloDaLogistica } from '@/features/conferencia-ml/rotulos'
 import { Recolhivel } from '@/features/configuracoes/components/blocos'
-import { formatarDataHora } from '@/lib/format'
+import { formatarDataHora, formatarHaQuanto, plural } from '@/lib/format'
 import { mascararWhatsapp } from '@/lib/whatsapp'
 
 export const metadata: Metadata = { title: 'Venda do Mercado Livre' }
@@ -42,18 +42,24 @@ export default async function PaginaVendaMl({ params }: PageProps<'/mercado-livr
   const semCusto = paga ? itens.filter((i) => !i.cancelado && i.custo === null) : []
   const cobrancas = (venda.cobrancas ?? []) as unknown as Cobranca[]
   const logistica = rotuloDaLogistica(venda.logistica)
+  // O nome da venda é o produto (o de maior valor); o número fica na linha de contexto.
+  const ativos = itens.filter((i) => !i.cancelado)
+  const [principal, ...outros] = [...(paga && ativos.length ? ativos : itens)].sort((a, b) => Number(b.valor) - Number(a.valor))
 
   return (
     <>
       <PageHeader
         voltar={{ href: '/mercado-livre', rotulo: 'Conferência de vendas' }}
         titulo={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="tipo-dado">Venda #{venda.id}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="tipo-h2">
+              {principal ? `${principal.quantidade > 1 ? `${principal.quantidade}x ` : ''}${principal.titulo}` : `Venda #${venda.id}`}
+              {outros.length > 0 && <span className="text-suave"> + {plural(outros.length, 'produto')}</span>}
+            </span>
             <SeloSituacao venda={venda} />
           </span>
         }
-        contexto={`Mercado Livre · ${formatarDataHora(venda.vendida_em)}${venda.comprador ? ` · ${venda.comprador}` : ''}${logistica ? ` · ${logistica}` : ''}`}
+        contexto={`Venda #${venda.id} · ${formatarDataHora(venda.vendida_em)}${venda.comprador ? ` · ${venda.comprador}` : ''}${logistica ? ` · ${logistica}` : ''}`}
         acoes={
           <>
             <ButtonExternal href={linkDaVendaNoMl(venda.id)} variante="secundario" tamanho="sm">
@@ -86,23 +92,29 @@ export default async function PaginaVendaMl({ params }: PageProps<'/mercado-livr
         </Alert>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-6">
-        <Card className="self-start">
-          <CardHeader titulo="A conta da venda" descricao="Do que foi vendido até o que sobra depois do custo." />
-          <div className="border-t border-linha">
-            <ContaDaVenda venda={venda} impostoPercentual={Number(estado.config?.imposto_percentual ?? 0)} />
+      {/* grid-cols-1: sem ele, no celular a tabela de produtos alarga a página inteira. */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-6">
+        <div className="group/conta self-start">
+          <Card>
+            <CardHeader titulo="A conta da venda" descricao="Do que foi vendido até o que sobra depois do custo." />
+            <div className="border-t border-linha">
+              <ContaDaVenda venda={venda} impostoPercentual={Number(estado.config?.imposto_percentual ?? 0)} />
+            </div>
+          </Card>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pl-1">
+            <p className="tipo-dado text-[11px] text-sutil">
+              Lida no Mercado Livre {formatarHaQuanto(venda.sincronizada_em)}
+              {venda.pedidos.length > 1 ? ` · carrinho com ${venda.pedidos.length} pedidos` : ''}
+            </p>
+            {paga && <ExplicarCadaLinha />}
           </div>
-          <p className="tipo-dado border-t border-linha px-4 py-3 text-[11px] text-sutil lg:px-5">
-            Lida no Mercado Livre em {formatarDataHora(venda.sincronizada_em)}
-            {venda.pedidos.length > 1 ? ` · carrinho com ${venda.pedidos.length} pedidos` : ''}
-          </p>
-        </Card>
+        </div>
 
         <div className="space-y-5 lg:space-y-6">
           <Card>
             <CardHeader
               titulo="Produtos"
-              descricao={paga ? 'O frete e os ajustes são divididos entre os produtos pelo valor de cada um.' : undefined}
+              descricao={paga && itens.length > 1 ? 'O frete e os ajustes são divididos entre os produtos pelo valor de cada um.' : undefined}
               acoes={
                 paga && estado.conectado ? (
                   <ActionButton
@@ -116,76 +128,7 @@ export default async function PaginaVendaMl({ params }: PageProps<'/mercado-livr
                 ) : undefined
               }
             />
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Produto</TH>
-                  <TH className="text-right">Vendeu</TH>
-                  <TH className="text-right">Tarifa</TH>
-                  <TH className="text-right">Frete</TH>
-                  <TH className="text-right">Custo</TH>
-                  <TH className="text-right">Resultado</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {itens.map((i) => {
-                  const fora = paga && i.cancelado
-                  const outros = Number(i.outros) + Number(i.imposto) + Number(i.custo_extra)
-                  return (
-                    <TR key={i.id} className={fora ? 'opacity-60' : undefined}>
-                      <TD>
-                        <p className="max-w-[320px] font-medium">
-                          {i.titulo}
-                          {fora && (
-                            <Badge className="ml-2 align-middle" tom="neutro">
-                              cancelado
-                            </Badge>
-                          )}
-                        </p>
-                        <p className="tipo-dado text-[11px] text-suave">
-                          {i.sku ? `SKU ${i.sku}` : 'sem SKU'} · {i.quantidade} × {brl(Number(i.preco_unitario))}
-                        </p>
-                      </TD>
-                      <TD className="text-right">
-                        <Dinheiro valor={Number(i.valor)} />
-                      </TD>
-                      <TD className="text-right">{fora || !paga ? <span className="text-sutil">—</span> : <Dinheiro valor={Number(i.tarifa)} />}</TD>
-                      <TD className="text-right">
-                        {fora || !paga ? (
-                          <span className="text-sutil">—</span>
-                        ) : (
-                          <>
-                            <Dinheiro valor={Number(i.frete)} />
-                            {Math.abs(outros) > 0.004 && <p className="tipo-dado text-[11px] text-suave">+ {brl(outros)} outros</p>}
-                          </>
-                        )}
-                      </TD>
-                      <TD className="text-right">
-                        {i.custo === null ? (
-                          paga && !fora ? (
-                            <Badge tom="alerta">sem custo</Badge>
-                          ) : i.custo_unitario !== null ? (
-                            <span className="tipo-dado text-suave">{brl(Number(i.custo_unitario))} un.</span>
-                          ) : (
-                            <span className="text-sutil">—</span>
-                          )
-                        ) : (
-                          <>
-                            <Dinheiro valor={Number(i.custo)} />
-                            <p className="tipo-dado text-[11px] text-suave" title={rotuloDaOrigem(i.custo_origem) ? `Olist: ${rotuloDaOrigem(i.custo_origem)}` : undefined}>
-                              {i.quantidade > 1 ? `${brl(Number(i.custo_unitario))} un.` : (rotuloDaOrigem(i.custo_origem) ?? '')}
-                            </p>
-                          </>
-                        )}
-                      </TD>
-                      <TD className="text-right">
-                        <Dinheiro valor={i.resultado === null ? null : Number(i.resultado)} positivoVerde className="font-semibold" />
-                      </TD>
-                    </TR>
-                  )
-                })}
-              </TBody>
-            </Table>
+            <ProdutosDaVenda itens={itens} paga={paga} />
           </Card>
 
           {avisos.length > 0 && (

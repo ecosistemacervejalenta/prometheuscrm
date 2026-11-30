@@ -1,3 +1,4 @@
+import { CircleHelp } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { formatarData } from '@/lib/format'
@@ -8,18 +9,72 @@ import type { VendaMlComItens } from '../queries'
 import { rotuloDaLogistica } from '../rotulos'
 import { margemEmTexto } from './pecas'
 
-function Linha({ sinal, rotulo, valor, dica, forte = false, cor }: { sinal?: '+' | '−' | '='; rotulo: ReactNode; valor: string; dica?: ReactNode; forte?: boolean; cor?: 'perigo' | 'sucesso' }) {
+/**
+ * `nota` aparece sempre (diz algo desta venda: quando libera, o que falta). `dica` explica de onde
+ * vem a linha e só aparece com "Explicar cada linha" ligado (caixa de seleção dentro de um
+ * elemento `group/conta`, no cabeçalho do cartão).
+ */
+function Linha({
+  sinal,
+  rotulo,
+  valor,
+  nota,
+  dica,
+  forte = false,
+  final = false,
+  cor,
+}: {
+  sinal?: '+' | '−' | '='
+  rotulo: ReactNode
+  valor: string
+  nota?: ReactNode
+  dica?: ReactNode
+  forte?: boolean
+  /** A última linha da conta: maior e com o fundo da cor do resultado. */
+  final?: boolean
+  cor?: 'perigo' | 'sucesso'
+}) {
   return (
-    <div className={cn('flex items-start gap-3 px-4 py-2.5 lg:px-5', forte && 'bg-papel/70')}>
+    <div
+      className={cn(
+        'flex items-start gap-3 px-4 py-3 lg:px-5',
+        forte && !final && 'bg-papel/70',
+        final && (cor === 'perigo' ? 'bg-perigo-50' : cor === 'sucesso' ? 'bg-sucesso-50' : 'bg-papel/70'),
+        final && 'rounded-b-cartao py-4',
+      )}
+    >
       <span className="tipo-dado w-3 shrink-0 text-center text-suave" aria-hidden>
         {sinal ?? ''}
       </span>
       <div className="min-w-0 flex-1">
-        <p className={cn('text-[14px] leading-5', forte && 'font-semibold')}>{rotulo}</p>
-        {dica && <p className="mt-0.5 text-[12px] leading-4 text-suave">{dica}</p>}
+        <p className={cn('text-[14px] leading-5', forte && 'font-semibold', final && 'text-[15px]')}>{rotulo}</p>
+        {nota && <p className="mt-0.5 text-[12px] leading-4 text-suave">{nota}</p>}
+        {dica && <p className="mt-1 hidden text-[12px] leading-[18px] text-suave group-has-[input:checked]/conta:block print:block">{dica}</p>}
       </div>
-      <p className={cn('tipo-dado text-[14px] whitespace-nowrap', forte && 'text-[15px] font-semibold', cor === 'perigo' && 'text-perigo', cor === 'sucesso' && 'text-sucesso')}>{valor}</p>
+      <p
+        className={cn(
+          'tipo-dado text-[14px] whitespace-nowrap',
+          forte && 'text-[15px] font-semibold',
+          final && 'text-[18px] leading-6',
+          cor === 'perigo' && 'text-perigo',
+          cor === 'sucesso' && 'text-sucesso',
+        )}
+      >
+        {valor}
+      </p>
     </div>
+  )
+}
+
+/** Liga e desliga as explicações da conta (vale para o `group/conta` em volta). Sem JavaScript: é uma caixa de seleção. */
+export function ExplicarCadaLinha() {
+  return (
+    <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-suave select-none hover:bg-ink/5 hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-volt-600 print:hidden">
+      <input type="checkbox" className="peer sr-only" />
+      <CircleHelp className="size-4" aria-hidden />
+      <span className="peer-checked:hidden">Explicar cada linha</span>
+      <span className="hidden peer-checked:inline">Esconder as explicações</span>
+    </label>
   )
 }
 
@@ -44,10 +99,11 @@ export function ContaDaVenda({ venda, impostoPercentual }: { venda: VendaMlComIt
         <Linha
           sinal="="
           forte
+          final
           rotulo={venda.status === 'cancelada' ? 'Venda cancelada' : 'Aguardando o pagamento do comprador'}
           valor={venda.status === 'cancelada' && custo > 0.004 ? brl(-custo) : '—'}
           cor={custo > 0.004 ? 'perigo' : undefined}
-          dica={
+          nota={
             venda.status === 'cancelada'
               ? custo > 0.004
                 ? 'O cancelamento deixou este custo com a loja. A venda segue em conferência: o estorno pode chegar depois.'
@@ -75,9 +131,10 @@ export function ContaDaVenda({ venda, impostoPercentual }: { venda: VendaMlComIt
           sinal="−"
           rotulo={`Frete${logistica ? ` (${logistica})` : ''}`}
           valor={brl(freteTotal)}
+          nota={freteTotal < 0.005 ? 'No Flex o Mercado Livre não cobra frete: a entrega é por conta da loja.' : undefined}
           dica={
             freteTotal < 0.005
-              ? 'Entrega Flex: o Mercado Livre não cobra frete, a entrega é por conta da loja.'
+              ? undefined
               : `${freteComprador > 0.004 ? `${brl(n(venda.frete_loja))} da loja + ${brl(freteComprador)} do comprador. ` : ''}${
                   venda.frete_descontado
                     ? 'Já descontado do pagamento pelo Mercado Livre.'
@@ -101,32 +158,30 @@ export function ContaDaVenda({ venda, impostoPercentual }: { venda: VendaMlComIt
         forte
         rotulo="Mercado Livre paga"
         valor={brl(n(venda.liquido))}
-        dica={
-          (venda.valores_finais
+        nota={
+          venda.valores_finais
             ? `Valor final${venda.liberacao_em ? `, liberado em ${formatarData(venda.liberacao_em)}` : ''}.`
-            : `Dinheiro a liberar${venda.liberacao_em ? ` em ${formatarData(venda.liberacao_em)}` : ''}.`) +
-          (venda.frete_descontado || freteTotal < 0.005 ? '' : ` O Mercado Pago credita ${brl(n(venda.liquido_ml))} por esta venda; o frete sai à parte.`)
+            : `Ainda pode mudar: o dinheiro libera${venda.liberacao_em ? ` em ${formatarData(venda.liberacao_em)}` : ' depois da entrega'}.`
         }
+        dica={venda.frete_descontado || freteTotal < 0.005 ? undefined : `O Mercado Pago credita ${brl(n(venda.liquido_ml))} por esta venda; o frete sai à parte.`}
       />
       <Linha
         sinal="−"
         rotulo="Custo dos produtos (Olist)"
         valor={venda.custo_produtos === null ? '—' : brl(n(venda.custo_produtos))}
-        dica={venda.itens_sem_custo > 0 ? `Falta o custo de ${venda.itens_sem_custo} produto(s): veja abaixo o que corrigir.` : 'Custo congelado quando a venda foi conferida.'}
+        nota={venda.itens_sem_custo > 0 ? `Falta o custo de ${venda.itens_sem_custo} produto(s).` : undefined}
+        dica="Preço de custo na Olist, congelado quando a venda foi conferida: mudar o custo lá vale para as próximas vendas."
       />
       {n(venda.imposto) > 0.004 && <Linha sinal="−" rotulo={`Imposto${impostoPercentual ? ` (${impostoPercentual.toLocaleString('pt-BR')}% dos produtos)` : ''}`} valor={brl(n(venda.imposto))} />}
       {n(venda.custo_extra) > 0.004 && <Linha sinal="−" rotulo="Custo extra da venda" valor={brl(n(venda.custo_extra))} dica="Embalagem e, no Flex, a entrega (definidos em Avisos e ajustes)." />}
       <Linha
         sinal="="
         forte
-        rotulo="Resultado da venda"
+        final
+        rotulo={resultado === null ? 'Resultado da venda' : resultado < -0.004 ? 'Prejuízo da venda' : 'Sobra para a loja'}
         valor={resultado === null ? '—' : brl(resultado)}
         cor={resultado === null ? undefined : resultado < -0.004 ? 'perigo' : 'sucesso'}
-        dica={
-          resultado === null
-            ? 'Não dá para fechar a conta sem o custo de todos os produtos.'
-            : `${margemEmTexto(venda.margem) ?? ''} do valor dos produtos${resultado < -0.004 ? ' — esta venda deu prejuízo.' : '.'}`
-        }
+        nota={resultado === null ? 'Não dá para fechar a conta sem o custo de todos os produtos.' : `${margemEmTexto(venda.margem) ?? ''} do valor dos produtos.`}
       />
     </div>
   )

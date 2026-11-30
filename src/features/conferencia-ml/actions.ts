@@ -224,7 +224,7 @@ export async function sincronizarCasosAgora(): Promise<EstadoAcao> {
   }
 }
 
-/** Alguém da equipe conferiu o caso (o produto chegou, o crédito caiu...): sai da lista "para acompanhar". */
+/** Alguém da equipe conferiu o caso (o produto chegou, o crédito caiu...): sai da lista "em aberto". */
 export async function conferirCaso(id: string, _: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
   const { supabase } = await exigirEquipe()
   if (!uuid.safeParse(id).success) return falha('Caso inválido.')
@@ -235,14 +235,14 @@ export async function conferirCaso(id: string, _: EstadoAcao, formData: FormData
   return sucesso('Caso marcado como conferido.')
 }
 
-/** Devolve o caso para a lista "para acompanhar". */
+/** Devolve o caso para a lista "em aberto". */
 export async function reabrirCaso(id: string): Promise<EstadoAcao> {
   const { supabase } = await exigirEquipe()
   if (!uuid.safeParse(id).success) return falha('Caso inválido.')
   const { error } = await supabase.rpc('reabrir_caso_ml', { p_id: id })
   if (error) return falha(traduzirErro(error))
   atualizarTelas()
-  return sucesso('Caso de volta na lista para acompanhar.')
+  return sucesso('Caso reaberto: voltou para a lista em aberto.')
 }
 
 const esquemaCasoManual = z.object({
@@ -307,5 +307,5 @@ export async function salvarResumoDeCasos(_: EstadoAcao, formData: FormData): Pr
   const { error } = await supabase.from('ml_conferencia').update({ casos_resumo_diario: ligado }).eq('id', 1)
   if (error) return falha(traduzirErro(error))
   atualizarTelas()
-  return sucesso(ligado ? 'Resumo diário ligado: sai no grupo de manhã, só quando houver caso para acompanhar.' : 'Resumo diário desligado.')
+  return sucesso(ligado ? 'Resumo diário ligado: sai no grupo de manhã, só quando houver caso em aberto.' : 'Resumo diário desligado.')
 }

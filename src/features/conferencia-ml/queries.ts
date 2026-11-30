@@ -6,7 +6,7 @@ import { inicioDoDia, somarDias } from '@/lib/datas'
 import { termoBusca } from '@/lib/utils'
 import type { Database } from '@/types/database.types'
 
-import { aReceberDoCaso, pedeConferencia, urgenciaDoCaso, type VisaoDeCasos } from './casos-rotulos'
+import { aReceberDoCaso, PENDENCIAS_DA_EQUIPE, urgenciaDoCaso, vezDoCaso, type ResultadoDeCasos, type VisaoDeCasos } from './casos-rotulos'
 import type { TipoDeCaso } from './casos'
 import type { FiltroSituacao } from './rotulos'
 
@@ -40,13 +40,13 @@ export async function estadoDaConferencia() {
   // Tabela ainda não criada (migration por aplicar): a tela avisa em vez de quebrar.
   const semTabela = config.error?.code === 'PGRST205' || config.error?.code === '42P01'
   if (config.error && !semTabela) throw config.error
-  // Casos para acompanhar (contagem da aba). Nulo enquanto a tabela dos casos não existe.
-  const casos = semTabela ? null : await supabase.from('ml_casos').select('id', { count: 'exact', head: true }).is('conferido_em', null).filter('pendencias', 'neq', '{}')
+  // Casos que dependem da equipe (contagem da aba). Nulo enquanto a tabela dos casos não existe.
+  const casos = semTabela ? null : await supabase.from('ml_casos').select('id', { count: 'exact', head: true }).is('conferido_em', null).overlaps('pendencias', PENDENCIAS_DA_EQUIPE)
   return {
     conectado: status.mercado_livre.conectado,
     config: semTabela ? null : config.data,
     admin: perfil.papel === 'admin',
-    casosParaAcompanhar: casos && !casos.error ? (casos.count ?? 0) : null,
+    casosDaEquipe: casos && !casos.error ? (casos.count ?? 0) : null,
   }
 }
 
@@ -195,19 +195,20 @@ export type CasoMlNaTela = Database['public']['Tables']['ml_casos']['Row'] & {
 }
 
 export const CASOS_POR_PAGINA = 20
+/** A lista "em aberto" vem inteira (é curta e aparece em dois grupos); acima disso, a tela avisa. */
+export const LIMITE_DE_CASOS_EM_ABERTO = 200
 
-export type FiltrosDeCasos = { ver: VisaoDeCasos; tipo?: TipoDeCaso; busca?: string }
+export type FiltrosDeCasos = { ver: VisaoDeCasos; resultado?: ResultadoDeCasos; tipo?: TipoDeCaso; busca?: string }
 
 export type ResumoDosCasosMl = {
-  paraAcompanhar: number
-  /** Dependem de alguém da equipe conferir (o resto sai sozinho quando o Mercado Livre anda). */
-  pedemConferencia: number
+  /** Em aberto: a equipe tem o que fazer (responder, conferir, cobrar). */
+  daEquipe: number
   responder: number
-  retido: number
-  aLiberar: number
-  prometido: number
-  produtosVoltando: number
-  produtosParaConferir: number
+  /** Em aberto: só esperando o Mercado Livre (saem da lista sozinhos). */
+  doMercadoLivre: number
+  /** Casos em aberto com dinheiro a receber, e quanto (retido + a liberar + prometido). */
+  casosAReceber: number
+  aReceber: number
   /** Últimos 90 dias. */
   cobertos: number
   valorCoberto: number
@@ -217,35 +218,27 @@ export type ResumoDosCasosMl = {
 
 const DIAS_DO_BALANCO = 90
 
-/** Casos (paginados) + os números do topo da tela. Nulo: a tabela dos casos ainda não existe. */
+/** Casos + os números do topo da tela. Nulo: a tabela dos casos ainda não existe. */
 export async function listarCasosMl(filtros: FiltrosDeCasos, pagina = 1) {
   const { supabase } = await exigirEquipe()
-  const inicio = (pagina - 1) * CASOS_POR_PAGINA
+  const emAberto = filtros.ver === 'acompanhar'
+  const inicio = emAberto ? 0 : (pagina - 1) * CASOS_POR_PAGINA
+  const fim = emAberto ? LIMITE_DE_CASOS_EM_ABERTO - 1 : inicio + CASOS_POR_PAGINA - 1
 
   let lista = supabase
     .from('ml_casos')
     .select('*, conferente:perfis!ml_casos_conferido_por_fkey(nome), autor:perfis!ml_casos_criado_por_fkey(nome)', { count: 'exact' })
-  switch (filtros.ver) {
-    case 'acompanhar':
-      lista = lista.is('conferido_em', null).filter('pendencias', 'neq', '{}')
-      break
-    case 'perdas':
-      lista = lista.eq('desfecho', 'perda')
-      break
-    case 'cobertos':
-      lista = lista.eq('desfecho', 'ml_cobriu')
-      break
-    case 'conferidos':
-      lista = lista.not('conferido_em', 'is', null)
-      break
-  }
+  if (emAberto) lista = lista.is('conferido_em', null).filter('pendencias', 'neq', '{}')
+  else if (filtros.resultado === 'perdas') lista = lista.eq('desfecho', 'perda')
+  else if (filtros.resultado === 'cobertos') lista = lista.eq('desfecho', 'ml_cobriu')
+  else if (filtros.resultado === 'conferidos') lista = lista.not('conferido_em', 'is', null)
   if (filtros.tipo) lista = lista.eq('tipo', filtros.tipo)
   const termo = filtros.busca ? termoBusca(filtros.busca).replace(/["\\:*]/g, ' ').replace(/^#/, '').trim() : ''
   if (/^\d{6,19}$/.test(termo)) lista = lista.or(`venda_id.eq.${termo},pedido_id.eq.${termo},claim_id.eq.${termo},envio_id.eq.${termo}`)
   else if (termo) lista = lista.or(`produtos.ilike.%${termo}%,comprador.ilike.%${termo}%`)
 
   const [pagina_, somas] = await Promise.all([
-    lista.order('aberto_em', { ascending: false }).range(inicio, inicio + CASOS_POR_PAGINA - 1),
+    lista.order('aberto_em', { ascending: false }).range(inicio, fim),
     supabase.from('ml_casos').select('origem, desfecho, pendencias, conferido_em, valor, valor_loja, aberto_em, encerrado_em').limit(10_000),
   ])
   const semTabela = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
@@ -258,13 +251,10 @@ export async function listarCasosMl(filtros: FiltrosDeCasos, pagina = 1) {
   const { data: vendas } = idsDasVendas.length ? await supabase.from('ml_vendas').select('id').in('id', idsDasVendas) : { data: [] }
   const conferidas = new Set((vendas ?? []).map((v) => v.id))
   const casos = linhas.map((c) => ({ ...c, vendaConferida: c.venda_id !== null && conferidas.has(c.venda_id) })) as CasoMlNaTela[]
-  // Na lista "para acompanhar", o que pede ação primeiro (a consulta já vem do mais novo para o mais antigo).
-  if (filtros.ver === 'acompanhar') casos.sort((a, b) => urgenciaDoCaso(a.pendencias) - urgenciaDoCaso(b.pendencias))
+  // Em aberto: o mais urgente primeiro (a consulta já vem do mais novo para o mais antigo).
+  if (emAberto) casos.sort((a, b) => urgenciaDoCaso(a.pendencias) - urgenciaDoCaso(b.pendencias))
 
-  const resumo: ResumoDosCasosMl = {
-    paraAcompanhar: 0, pedemConferencia: 0, responder: 0, retido: 0, aLiberar: 0, prometido: 0, produtosVoltando: 0, produtosParaConferir: 0,
-    cobertos: 0, valorCoberto: 0, perdas: 0, valorPerdido: 0,
-  }
+  const resumo: ResumoDosCasosMl = { daEquipe: 0, responder: 0, doMercadoLivre: 0, casosAReceber: 0, aReceber: 0, cobertos: 0, valorCoberto: 0, perdas: 0, valorPerdido: 0 }
   const corte = Date.now() - DIAS_DO_BALANCO * 86_400_000
   for (const c of somas.data ?? []) {
     if (Date.parse(c.encerrado_em ?? c.aberto_em) >= corte) {
@@ -278,15 +268,13 @@ export async function listarCasosMl(filtros: FiltrosDeCasos, pagina = 1) {
       }
     }
     if (c.conferido_em || c.pendencias.length === 0) continue
-    resumo.paraAcompanhar++
-    if (pedeConferencia(c.pendencias)) resumo.pedemConferencia++
+    if (vezDoCaso(c.pendencias) === 'equipe') resumo.daEquipe++
+    else resumo.doMercadoLivre++
     if (c.pendencias.includes('responder')) resumo.responder++
-    if (c.pendencias.includes('produto_voltando')) resumo.produtosVoltando++
-    if (c.pendencias.includes('conferir_produto')) resumo.produtosParaConferir++
     const receber = aReceberDoCaso(c)
-    resumo.retido += receber.retido
-    resumo.aLiberar += receber.aLiberar
-    resumo.prometido += receber.prometido
+    const total = receber.retido + receber.aLiberar + receber.prometido
+    if (total > 0.004) resumo.casosAReceber++
+    resumo.aReceber += total
   }
   return { casos, total: pagina_.count ?? 0, resumo, diasDoBalanco: DIAS_DO_BALANCO }
 }
