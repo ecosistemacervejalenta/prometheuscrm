@@ -50,6 +50,7 @@ import {
   verificarTokenDescadastro,
 } from '../src/features/email/servidor/regras.ts'
 import { injetarPreview, normalizarVariaveis, paraBroadcast, paraTransacional, temImagemEmbutida, temLinkDescadastro } from '../src/features/email/variaveis.ts'
+import { lerUso, limitesDoResend, restamParaRotinas, situacaoDosContatos } from '../src/features/email/cota.ts'
 
 let falhas = 0
 const igual = (rotulo, atual, esperado) => {
@@ -367,6 +368,33 @@ verdade('variáveis: rodapé com &zwnj; só depois dos dígitos (o Gmail não vi
     comContato.includes('loja2@exemplo.com.br') && comContato.includes('www.loja3.com.br') && comContato.includes('0\u200C3\u200C6\u200C1\u200C3\u200C'),
   )
 }
+// ---- Limites do Resend (campanha: contatos; testes e rotinas: e-mails do dia) -----------
+{
+  const base = { cota_diaria: 100, cota_mensal: 3000, limite_contatos: 1000, limite_segments: 3, reserva_testes: 10, uso_lido_em: '2026-11-30T16:00:00Z' }
+  const agora = Date.parse('2026-11-30T17:00:00Z')
+  const uso = { emails: { daily: { used: 60, limit: 100, resets_at: '2026-12-01T00:00:00Z' } }, contacts: { used: 950, limit: 1000 } }
+  const l = limitesDoResend({ ...base, uso }, agora)
+  igual('limites: dia lê usados e restam', [l.dia.usados, l.dia.restam, l.dia.limite], [60, 40, 100])
+  igual('limites: contatos lê usados e livres', [l.contatos.usados, l.contatos.restam], [950, 50])
+  igual('limites: rotinas podem o que resta menos a reserva dos testes', restamParaRotinas(l), { quantos: 30, porMes: false })
+  const mesNoFim = limitesDoResend({ ...base, uso: { emails: { daily: { used: 70, limit: 100, resets_at: '2026-12-01T00:00:00Z' }, monthly: { used: 2990, limit: 3000, resets_at: '2026-12-15T00:00:00Z' } } } }, agora)
+  igual('limites: o mês no fim trava as rotinas antes do dia', restamParaRotinas(mesNoFim), { quantos: 0, porMes: true })
+  const mesVirou = limitesDoResend({ ...base, uso_lido_em: '2026-10-31T23:00:00Z', uso: { emails: { daily: { used: 10, limit: 100 }, monthly: { used: 3000, limit: 3000 } } } }, agora)
+  igual('limites: leitura do mês passado sem resets_at → o mês zerou (mês UTC)', [mesVirou.mes.restam, mesVirou.dia.restam], [3000, 100])
+  const virou = limitesDoResend({ ...base, uso: { emails: { daily: { used: 95, limit: 100, resets_at: '2026-11-30T00:00:00Z' } } } }, agora)
+  igual('limites: leitura de antes da virada (resets_at passou) → o dia zerou', [virou.dia.usados, virou.dia.restam, virou.dia.zeraEm], [0, 100, null])
+  const ontemSemHora = limitesDoResend({ ...base, uso_lido_em: '2026-11-29T22:00:00Z', uso: { emails: { daily: { used: 95, limit: 100 } } } }, agora)
+  igual('limites: leitura de ontem sem resets_at → o dia zerou (dia UTC)', ontemSemHora.dia.restam, 100)
+  const painel = lerUso({ ...base, uso: { emails: { daily: { used: 100, limit: 100, resets_at: '2026-11-30T00:00:00Z' } } } }, agora)
+  igual('limites: o painel aplica a mesma virada', painel.find((m) => m.chave === 'dia').medida.usado, 0)
+  const semUso = limitesDoResend({ ...base, uso: null }, agora)
+  igual('limites: sem leitura → limites do plano e restam desconhecido', [semUso.dia.limite, semUso.dia.restam, semUso.mes.limite, semUso.contatos.limite, semUso.contatos.restam, restamParaRotinas(semUso)], [100, null, 3000, 1000, null, null])
+  igual('contatos: cabe (50 vagas, 50 pessoas)', situacaoDosContatos(l.contatos, 50).tipo, 'cabe')
+  igual('contatos: pode não caber (51 com 50 vagas) — só aviso', situacaoDosContatos(l.contatos, 51).tipo, 'pode_nao_caber')
+  igual('contatos: contando (envios nulo) → sem situação', situacaoDosContatos(l.contatos, null), null)
+  igual('contatos: sem leitura', situacaoDosContatos(semUso.contatos, 10).tipo, 'sem_leitura')
+}
+
 verdade('imagem embutida: <img src="data:image/...">', temImagemEmbutida('<img alt="x" src="data:image/svg+xml,%3Csvg%3E">'))
 verdade('imagem embutida: background="data:image/..." e url(data:image/...)', temImagemEmbutida('<td background="data:image/png;base64,AA">') && temImagemEmbutida('<div style="background:url(\'data:image/png;base64,AA\')">'))
 verdade('imagem embutida: data-src não conta (a imagem de verdade está no src)', !temImagemEmbutida('<img data-src="data:image/png;base64,AA" src="https://x/y.png">'))

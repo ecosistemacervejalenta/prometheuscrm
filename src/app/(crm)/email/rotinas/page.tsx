@@ -19,6 +19,8 @@ import {
 } from '@/features/email/actions'
 import { InterruptorComConfirmacao } from '@/features/email/components/interruptor-com-confirmacao'
 import { configEmail, filaEsperandoEmail, listarRotinasEmail } from '@/features/email/queries'
+import { LimiteDoDiaRotinas } from '@/features/email/components/cota-do-dia'
+import { limitesDoResend } from '@/features/email/cota'
 import { avisoAoDesligarEmail, descreverGatilho, rotuloAtraso } from '@/features/email/rotulos'
 import { exigirEquipe } from '@/lib/auth'
 import { formatarDataHora, formatarHora, formatarNumero } from '@/lib/format'
@@ -68,6 +70,7 @@ export default async function PaginaRotinasEmail() {
       />
 
       <div className="space-y-5 lg:space-y-6">
+        <LimiteDoDiaRotinas limites={limitesDoResend(config)} />
         <Card className={cn(chave && 'border-sucesso/40')}>
           <CardHeader
             titulo="Chave geral das rotinas"

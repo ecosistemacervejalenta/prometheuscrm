@@ -4,10 +4,11 @@ import Link from 'next/link'
 import { ActionButton } from '@/components/ui/action-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { formatarHaQuanto, formatarHora, formatarNumero } from '@/lib/format'
+import { formatarDataHora, formatarHaQuanto, formatarHora, formatarNumero } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { atualizarCotaResend } from '../actions'
+import { lerUso, type MedidaDeUso } from '../cota'
 import type { ConfigEmail } from '../queries'
 import { MotivoDesabilitado } from './interruptor'
 
@@ -16,39 +17,18 @@ import { MotivoDesabilitado } from './interruptor'
  * contatos e segments. Alerta a partir de 80% ("perto do limite").
  */
 
-type Medida = { usado: number; limite: number; zeraEm: string | null }
-
-const numero = (v: unknown): number | null => {
-  const n = typeof v === 'string' ? Number(v) : v
-  return typeof n === 'number' && Number.isFinite(n) ? n : null
+/** Hora, se zera nas próximas 24 h (o dia); senão a data (o mês). */
+function quandoZera(iso: string): string {
+  const falta = Date.parse(iso) - Date.now()
+  return Number.isFinite(falta) && falta > 24 * 3600_000 ? `em ${formatarDataHora(iso)}` : `às ${formatarHora(iso)}`
 }
 
-/** Lê { used, limit, resets_at } de forma tolerante (o limite do plano entra quando o Resend não diz). */
-function lerMedida(valor: unknown, limitePadrao: number): Medida | null {
-  if (!valor || typeof valor !== 'object') return null
-  const v = valor as Record<string, unknown>
-  const usado = numero(v.used ?? v.usado)
-  if (usado === null) return null
-  const limite = numero(v.limit ?? v.limite) ?? limitePadrao
-  const zera = v.resets_at ?? v.reset_at ?? null
-  return { usado, limite: limite > 0 ? limite : limitePadrao, zeraEm: typeof zera === 'string' ? zera : null }
-}
+/** Onde vale cada limite (plano grátis do Resend; conta dividida com a outra marca). */
+const EXPLICACAO =
+  'Plano grátis: 100 e-mails por dia e 3.000 por mês para testes e rotinas; as campanhas não entram nessa conta, o limite delas é de 1.000 contatos. Conta dividida com a outra marca.'
 
-export function lerUso(config: Pick<ConfigEmail, 'uso' | 'cota_diaria' | 'cota_mensal' | 'limite_contatos' | 'limite_segments'>) {
-  const uso = (config.uso ?? null) as Record<string, unknown> | null
-  if (!uso || typeof uso !== 'object') return null
-  const emails = (uso.emails ?? {}) as Record<string, unknown>
-  const medidas = [
-    { chave: 'dia', rotulo: 'E-mails hoje', medida: lerMedida(emails.daily, config.cota_diaria) },
-    { chave: 'mes', rotulo: 'E-mails no mês', medida: lerMedida(emails.monthly, config.cota_mensal) },
-    { chave: 'contatos', rotulo: 'Contatos no Resend', medida: lerMedida(uso.contacts, config.limite_contatos) },
-    { chave: 'segments', rotulo: 'Segments', medida: lerMedida(uso.segments, config.limite_segments) },
-  ]
-  const lidas = medidas.filter((m): m is (typeof medidas)[number] & { medida: Medida } => m.medida !== null)
-  return lidas.length ? lidas : null
-}
-
-function Barra({ rotulo, medida }: { rotulo: string; medida: Medida }) {
+function Barra({ rotulo, resto, medida }: { rotulo: string; resto: string; medida: MedidaDeUso }) {
+  const sobra = Math.max(medida.limite - medida.usado, 0)
   const fracao = medida.limite > 0 ? Math.min(medida.usado / medida.limite, 1) : 0
   const perto = fracao >= 0.8
   const cheio = medida.usado >= medida.limite
@@ -74,8 +54,8 @@ function Barra({ rotulo, medida }: { rotulo: string; medida: Medida }) {
         />
       </div>
       <p className={cn('mt-1 text-[12px]', perto ? 'font-medium text-alerta' : 'text-sutil')}>
-        {cheio ? 'limite atingido' : perto ? 'perto do limite' : `${Math.round(fracao * 100)}% usado`}
-        {medida.zeraEm ? ` · zera ${formatarHora(medida.zeraEm)}` : ''}
+        {cheio ? 'limite atingido' : `${formatarNumero(sobra)} ${resto}${perto ? ' · perto do limite' : ''}`}
+        {medida.zeraEm ? ` · zera ${quandoZera(medida.zeraEm)}` : ''}
       </p>
     </div>
   )
@@ -125,7 +105,7 @@ export function CotaResend({
   const corpo = medidas ? (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {medidas.map((m) => (
-        <Barra key={m.chave} rotulo={m.rotulo} medida={m.medida} />
+        <Barra key={m.chave} rotulo={m.rotulo} resto={m.resto} medida={m.medida} />
       ))}
     </div>
   ) : (
@@ -143,6 +123,7 @@ export function CotaResend({
           {config.resend_conectado_em && botao}
         </div>
         {corpo}
+        {medidas && <p className="mt-3 text-[12px] text-sutil">{EXPLICACAO}</p>}
       </section>
     )
   }
@@ -153,8 +134,8 @@ export function CotaResend({
         titulo="Cota do Resend"
         descricao={
           config.uso_lido_em
-            ? `Lido ${formatarHaQuanto(config.uso_lido_em)}. Plano grátis: 100 e-mails por dia, 3.000 por mês, 1.000 contatos e 3 segments.`
-            : 'Plano grátis: 100 e-mails por dia, 3.000 por mês, 1.000 contatos e 3 segments.'
+            ? `Lido ${formatarHaQuanto(config.uso_lido_em)}. ${EXPLICACAO}`
+            : EXPLICACAO
         }
         acoes={config.resend_conectado_em ? botao : undefined}
       />

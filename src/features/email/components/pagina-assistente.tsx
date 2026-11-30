@@ -1,5 +1,6 @@
 import { exigirEquipe } from '@/lib/auth'
 
+import { limitesDoResend } from '../cota'
 import { colecoesParaEmail, configEmail, remetenteEmail } from '../queries'
 import { listarTemplates } from '../templates/queries'
 import type { RascunhoCampanhaEmail } from '../tipos'
@@ -21,6 +22,7 @@ export async function PaginaAssistente({ rascunho, etapa }: { rascunho: Rascunho
         emailsTeste: config.emails_teste,
         rodapeEmpresa: config.rodape_empresa,
         responderPara: config.responder_para,
+        limites: limitesDoResend(config),
       }}
       remetente={remetenteEmail()}
       ehAdmin={perfil.papel === 'admin'}

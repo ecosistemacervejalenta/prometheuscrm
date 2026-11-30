@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 
 import { PageHeader } from '@/components/ui/page-header'
+import { LimiteDoDiaRotinas } from '@/features/email/components/cota-do-dia'
 import { FormularioRotina } from '@/features/email/components/formulario-rotina'
+import { limitesDoResend } from '@/features/email/cota'
 import { colecoesParaEmail, configEmail, filaEsperandoEmail, obterRotinaEmail } from '@/features/email/queries'
 import { listarTemplates } from '@/features/email/templates/queries'
 import { exigirEquipe } from '@/lib/auth'
@@ -38,6 +40,7 @@ export default async function PaginaEditarRotinaEmail({ params }: PageProps<'/em
         }
         voltar={{ href: `/email/rotinas/${id}`, rotulo: rotina.nome }}
       />
+      <LimiteDoDiaRotinas limites={limitesDoResend(config)} className="mb-5 lg:mb-6" />
       <FormularioRotina
         rotina={{
           id: rotina.id,

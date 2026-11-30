@@ -16,10 +16,12 @@ import { cn } from '@/lib/utils'
 
 import { agendarCampanhaEmail, contarPublicoEmail, enviarTesteCampanhaEmail, salvarRascunhoCampanhaEmail } from '../actions'
 import { chaveDoFiltro } from '../rotulos'
+import { situacaoDosContatos, type LimitesDoResend } from '../cota'
 import { descreverFiltro, limparFiltro, type FiltroEmail } from '../schema'
 import type { ColecaoParaEmail, RascunhoCampanhaEmail, ResultadoContagem, RevisaoCampanha, TemplateParaEscolher } from '../tipos'
 import { AVISO_IMAGEM_EMBUTIDA, temImagemEmbutida, temLinkDescadastro } from '../variaveis'
 import { ContagemPublico } from './contagem-publico'
+import { LimitesDaCampanha } from './cota-do-dia'
 import { FiltrosPublico } from './filtros-publico'
 import { JanelaConfirmacao } from './janela-confirmacao'
 import { PreviaEmail } from './previa-email'
@@ -95,7 +97,7 @@ export function NovaCampanhaEmail({
   rascunho: RascunhoCampanhaEmail | null
   templates: TemplateParaEscolher[]
   colecoes: ColecaoParaEmail[]
-  config: { modoTeste: boolean; emailsTeste: string[]; rodapeEmpresa: string | null; responderPara: string | null }
+  config: { modoTeste: boolean; emailsTeste: string[]; rodapeEmpresa: string | null; responderPara: string | null; limites: LimitesDoResend }
   remetente: string | null
   ehAdmin: boolean
   etapaInicial?: Etapa
@@ -317,6 +319,10 @@ export function NovaCampanhaEmail({
   }
 
   const agendamento = quando === 'agendar' ? lerAgendamento(agendarPara) : { iso: null, erro: null }
+  // Limites do Resend: a campanha (Broadcast) não gasta os e-mails do dia; o limite dela é de contatos.
+  // Quantas pessoas ela alcança (no teste, só os e-mails de teste) — só aviso, nunca bloqueia.
+  const enviosDaCampanha = modoTesteAgora ? emailsTesteAgora.length : (publicoAtual?.elegiveis ?? null)
+  const situacaoContatos = situacaoDosContatos(config.limites.contatos, enviosDaCampanha)
   const quandoIso = agendamento.iso
   const pendencias = [
     !nome.trim() && 'Dê um nome para a campanha (etapa 1).',
@@ -496,6 +502,7 @@ export function NovaCampanhaEmail({
               emailsTeste={emailsTesteAgora}
             />
             <p className="text-[13px] text-suave">{descricaoPublico}</p>
+            <LimitesDaCampanha limites={config.limites} situacao={situacaoContatos} modoTeste={modoTesteAgora} />
           </aside>
         </div>
       )}
@@ -836,6 +843,8 @@ export function NovaCampanhaEmail({
                     </div>
                   )}
                 </fieldset>
+
+                <LimitesDaCampanha limites={config.limites} situacao={situacaoContatos} modoTeste={modoTesteAgora} />
 
                 <div>
                   <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
