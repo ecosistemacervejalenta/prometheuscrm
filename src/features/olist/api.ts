@@ -422,19 +422,79 @@ export async function acharProdutoPorSkuOlist(accessToken: string, sku: string):
 const normalizarGtin = (codigo: string) => codigo.replace(/\D/g, '').replace(/^0+/, '')
 
 /**
- * Produtos com este código de barras (EAN/GTIN) no cadastro da Olist, ativos primeiro. O filtro
- * "gtin" da Olist é exato e ignora zeros à esquerda (o leitor pode mandar o UPC-A com um 0 na
- * frente); a conferência aqui repete essa regra. Excluídos ficam de fora; produto "pai" de
- * variações só entra se não houver o item vendável. Uma chamada só.
+ * Códigos de barras do cadastro da Olist: EAN sem zeros à esquerda → produtos (excluídos de fora).
+ *
+ * O filtro "gtin" de GET /produtos NÃO serve para isto: ele é numérico (a Olist lê o código como
+ * número, perde os zeros da frente e compara com o texto do cadastro), então um EAN gravado com
+ * zero na frente — todo UPC de cerveja importada, ex.: "040141221179" — nunca é achado, e um EAN
+ * repetido aparece pela metade quando um produto tem o zero e o outro não. Por isso a busca lê a
+ * listagem inteira (100 por página) e compara aqui.
+ */
+type CadastroPorGtin = { lidoEm: number; produtos: Map<string, Array<{ produto: ProdutoAchadoOlist; pai: boolean }>> }
+
+/** Achou no cadastro lido há até 10 min: responde sem chamar a Olist. */
+const CADASTRO_GTIN_VALE_MS = 10 * 60_000
+/** Não achou: só vale como "não existe" se o cadastro foi lido há menos de 1 min (produto novo). */
+const CADASTRO_GTIN_RELER_MS = 60_000
+/** Teto de páginas da leitura (10.000 produtos), para nunca ficar em laço. */
+const MAX_PAGINAS_DO_CADASTRO = 100
+
+// Guardado na memória da função (a Vercel reaproveita a instância entre as chamadas): bipar várias
+// cervejas em sequência lê o cadastro uma vez só. Instância nova lê de novo.
+let cadastroPorGtin: CadastroPorGtin | null = null
+let lendoCadastroPorGtin: Promise<CadastroPorGtin> | null = null
+
+/** Uma página por vez: em paralelo a Olist recusa (limite de ~3 chamadas por segundo). */
+async function lerCadastroPorGtin(accessToken: string): Promise<CadastroPorGtin> {
+  const produtos: CadastroPorGtin['produtos'] = new Map()
+  for (let pagina = 0; pagina < MAX_PAGINAS_DO_CADASTRO; pagina++) {
+    const offset = pagina * POR_PAGINA
+    const params = new URLSearchParams({ limit: String(POR_PAGINA), offset: String(offset) })
+    const resposta = (await requisicao(`/produtos?${params}`, accessToken, { esperarLimite: false })) as {
+      itens?: ProdutoListadoOlist[]
+      paginacao?: { total?: number }
+    } | null
+    const itens = resposta?.itens ?? []
+    for (const p of itens) {
+      const codigo = normalizarGtin(p.gtin ?? '')
+      if (!codigo || typeof p.id !== 'number' || p.situacao === 'E') continue
+      const iguais = produtos.get(codigo) ?? []
+      iguais.push({ produto: paraAchado(p), pai: p.tipoVariacao === 'P' })
+      produtos.set(codigo, iguais)
+    }
+    const total = resposta?.paginacao?.total
+    if (itens.length < POR_PAGINA || (typeof total === 'number' && offset + POR_PAGINA >= total)) break
+  }
+  return { lidoEm: Date.now(), produtos }
+}
+
+/** O cadastro lido há no máximo `idadeMaximaMs`; mais velho que isso (ou ainda não lido), lê agora. */
+async function obterCadastroPorGtin(accessToken: string, idadeMaximaMs: number): Promise<CadastroPorGtin> {
+  if (cadastroPorGtin && Date.now() - cadastroPorGtin.lidoEm < idadeMaximaMs) return cadastroPorGtin
+  // Duas buscas ao mesmo tempo esperam a mesma leitura.
+  lendoCadastroPorGtin ??= lerCadastroPorGtin(accessToken)
+    .then((lido) => (cadastroPorGtin = lido))
+    .finally(() => {
+      lendoCadastroPorGtin = null
+    })
+  return lendoCadastroPorGtin
+}
+
+/**
+ * Produtos com este código de barras (EAN/GTIN) no cadastro da Olist, ativos primeiro. Zeros à
+ * esquerda não contam, nem no código bipado nem no do cadastro (o leitor pode mandar o UPC-A com
+ * ou sem o 0 da frente). Excluídos ficam de fora; produto "pai" de variações só entra se não
+ * houver o item vendável. Lê o cadastro inteiro da Olist (ver CadastroPorGtin), guardado por
+ * alguns minutos.
  */
 export async function buscarProdutosPorGtinOlist(accessToken: string, gtin: string): Promise<ProdutoAchadoOlist[]> {
   const alvo = normalizarGtin(gtin)
   if (!alvo) return []
-  const params = new URLSearchParams({ gtin: gtin.replace(/\D/g, ''), limit: String(POR_PAGINA) })
-  const pagina = (await requisicao(`/produtos?${params}`, accessToken, { esperarLimite: false })) as { itens?: ProdutoListadoOlist[] } | null
-  const iguais = (pagina?.itens ?? []).filter((p) => typeof p.id === 'number' && p.situacao !== 'E' && normalizarGtin(p.gtin ?? '') === alvo)
-  const vendaveis = iguais.filter((p) => p.tipoVariacao !== 'P')
-  return (vendaveis.length ? vendaveis : iguais).map(paraAchado).sort((a, b) => Number(b.ativo) - Number(a.ativo))
+  let iguais = (await obterCadastroPorGtin(accessToken, CADASTRO_GTIN_VALE_MS)).produtos.get(alvo) ?? []
+  // Pode ter sido cadastrado na Olist depois da última leitura.
+  if (iguais.length === 0) iguais = (await obterCadastroPorGtin(accessToken, CADASTRO_GTIN_RELER_MS)).produtos.get(alvo) ?? []
+  const vendaveis = iguais.filter((p) => !p.pai)
+  return (vendaveis.length ? vendaveis : iguais).map((p) => p.produto).sort((a, b) => Number(b.ativo) - Number(a.ativo))
 }
 
 export async function obterEstoqueOlist(accessToken: string, id: number, opcoes: { esperarLimite?: boolean } = {}): Promise<EstoqueOlist> {

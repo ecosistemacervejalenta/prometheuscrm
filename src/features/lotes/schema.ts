@@ -35,12 +35,14 @@ export const esquemaCodigo = z.object({
 })
 
 /**
- * O código tem cara de código de barras (EAN-8, UPC-A, EAN-13 ou GTIN-14: só dígitos, com 8,
- * 12, 13 ou 14)? Devolve só os dígitos (espaços e hífens de quem digitou saem), ou null.
+ * O código tem cara de código de barras (só dígitos, de 8 a 14)? Devolve só os dígitos (espaços
+ * e hífens de quem digitou saem), ou null. Os tamanhos de verdade são 8, 12, 13 e 14 (EAN-8,
+ * UPC-A, EAN-13 e GTIN-14), mas o código chega com outros quando o leitor ou a planilha tira o
+ * zero da frente (UPC-A com 11 dígitos); a busca compara sem os zeros à esquerda.
  */
 export function codigoDeBarras(codigo: string): string | null {
   const digitos = codigo.replace(/[\s-]/g, '')
-  return /^(\d{8}|\d{12,14})$/.test(digitos) ? digitos : null
+  return /^\d{8,14}$/.test(digitos) ? digitos : null
 }
 
 /** Quantos lotes dá para cadastrar de uma vez na mesma cerveja. */

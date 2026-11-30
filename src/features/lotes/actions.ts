@@ -68,7 +68,7 @@ const enderecoDaPrevia = (olistId: number, codigo: string) => `/lotes/novo?${new
  * Procura a cerveja na Olist pelo código de barras (EAN, bipado no leitor) ou pelo SKU. SÓ
  * CONSULTA: se ela já está no controle, abre o cadastro dela; se não, abre a prévia (foto, nome,
  * SKU e estoque) com o formulário do lote — ela só entra no controle quando o lote é salvo
- * (cadastrarCervejaComLotes). Código com cara de EAN (só dígitos: 8, 12, 13 ou 14) é procurado
+ * (cadastrarCervejaComLotes). Código com cara de EAN (só dígitos, de 8 a 14) é procurado
  * primeiro pelo código de barras e, se nenhum produto tiver esse EAN, pelo SKU (há SKUs só com
  * números).
  */
