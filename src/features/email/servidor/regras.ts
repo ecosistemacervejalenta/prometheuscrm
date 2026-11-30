@@ -74,8 +74,28 @@ export function primeiroNome(nome: string | null | undefined): string | null {
 /** Segments criados pelo CRM no Resend (o resto da conta, inclusive da outra marca, não é mexido). */
 export const PREFIXO_SEGMENT = 'Prometheus · '
 
+/**
+ * O Resend recusa nome de Broadcast com mais de 70 caracteres (erro real da 1ª campanha, 30/11/2026:
+ * "The `name` field must not have more than 70 characters"). O nome da campanha é cortado para o
+ * nome inteiro caber, sem perder o padrão "Prometheus · <nome> · <8 hex>" (limpeza dos órfãos).
+ */
+export const LIMITE_NOME_NO_RESEND = 70
+
 export function nomeDoSegment(nomeCampanha: string, campanhaId: string): string {
-  return `${PREFIXO_SEGMENT}${nomeCampanha.trim().slice(0, 80)} · ${campanhaId.slice(0, 8)}`
+  const fim = ` · ${campanhaId.slice(0, 8)}`
+  const nome = nomeCampanha.trim().replace(/\s+/g, ' ')
+  // Conta como o Resend (unidades UTF-16: emoji vale 2) e corta sem partir um emoji ao meio.
+  const cabe = LIMITE_NOME_NO_RESEND - PREFIXO_SEGMENT.length - fim.length
+  let curto = nome
+  if (nome.length > cabe) {
+    curto = ''
+    for (const letra of nome) {
+      if (curto.length + letra.length > cabe - 1) break
+      curto += letra
+    }
+    curto = `${curto.trimEnd()}…`
+  }
+  return `${PREFIXO_SEGMENT}${curto}${fim}`
 }
 
 /** Nome no padrão exato dos segments temporários do CRM ("Prometheus · <nome> · <8 hex>"). */

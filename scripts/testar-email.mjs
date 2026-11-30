@@ -617,6 +617,14 @@ igual('remetente: domínio e nome', [dominioDoEndereco('Cerveja Lenta <Novidades
 igual('log: e-mail mascarado', [mascararEmail('joao.silva@gmail.com'), mascararEmail('a@b.com'), mascararEmail(null)], ['jo***@gmail.com', 'a***@b.com', '***'])
 igual('nome: primeiro nome', [primeiroNome('  Maria   da Silva '), primeiroNome(''), primeiroNome(null)], ['Maria', null, null])
 igual('segment: nome com prefixo do CRM', nomeDoSegment('Black Friday', CLIENTE), 'Prometheus · Black Friday · 3f6c2a1e')
+{
+  // Erro real da 1ª campanha: o Resend recusa nome de Broadcast com mais de 70 caracteres.
+  const longo = nomeDoBroadcast('Pós-Black — 10 mais vendidos + cupom BLACKFRIDAY5 e mais um monte de texto', CLIENTE)
+  verdade('broadcast: nome longo é cortado para caber em 70 caracteres (com …) e mantém o padrão', longo.length <= 70 && longo.includes('…') && ehSegmentDoCrm(longo) && longo.endsWith('· 3f6c2a1e'))
+  const comEmoji = nomeDoBroadcast('🍺'.repeat(40), CLIENTE)
+  verdade('broadcast: emoji conta 2 e não é partido ao meio', comEmoji.length <= 70 && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(comEmoji))
+  igual('broadcast: nome curto fica igual', nomeDoBroadcast('Pós-Black — 10 mais vendidos + cupom', CLIENTE), 'Prometheus · Pós-Black — 10 mais vendidos + cupom · 3f6c2a1e')
+}
 igual(
   'segment: só o padrão exato do CRM ("Prometheus · … · 8 hex") é do CRM',
   [
