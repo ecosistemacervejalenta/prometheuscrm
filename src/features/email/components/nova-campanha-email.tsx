@@ -15,11 +15,14 @@ import { formatarDataHora, formatarNumero, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { agendarCampanhaEmail, contarPublicoEmail, enviarTesteCampanhaEmail, salvarRascunhoCampanhaEmail } from '../actions'
+import { conferirProdutosCampanhaEmail } from '../actions-loja'
 import { chaveDoFiltro } from '../rotulos'
 import { situacaoDosContatos, type LimitesDoResend } from '../cota'
+import { htmlComparavel } from '../loja'
 import { descreverFiltro, limparFiltro, type FiltroEmail } from '../schema'
 import type { ColecaoParaEmail, RascunhoCampanhaEmail, ResultadoContagem, RevisaoCampanha, TemplateParaEscolher } from '../tipos'
 import { AVISO_IMAGEM_EMBUTIDA, temImagemEmbutida, temLinkDescadastro } from '../variaveis'
+import { ConferenciaDaLoja, contarSituacoes, type ResultadoConferencia } from './conferencia-loja'
 import { ContagemPublico } from './contagem-publico'
 import { LimitesDaCampanha } from './cota-do-dia'
 import { FiltrosPublico } from './filtros-publico'
@@ -200,7 +203,10 @@ export function NovaCampanhaEmail({
   const revisadoComImagemEmbutida = !revisadoVazio && temImagemEmbutida(htmlRevisado)
   // Revisão: layout e público do que ficou GRAVADO (não do que está escolhido na tela).
   const templateRevisado = revisao ? (templates.find((t) => t.id === revisao.template_id) ?? null) : null
-  const layoutMudouDepois = Boolean(revisao && templateRevisado && templateRevisado.html.trim() && templateRevisado.html !== revisao.html)
+  // Sem o que a campanha muda sozinha (preços da loja, links, utm_campaign): só acusa mudança de verdade.
+  const layoutMudouDepois = Boolean(
+    revisao && templateRevisado && templateRevisado.html.trim() && htmlComparavel(templateRevisado.html) !== htmlComparavel(revisao.html ?? ''),
+  )
   const titulos = useMemo(() => Object.fromEntries(colecoes.map((c) => [c.id, c.titulo])), [colecoes])
   const descricaoPublico = descreverFiltro(filtroLimpo, titulos)
   const descricaoRevisada = revisao ? revisao.publico_descricao || descreverFiltro(revisao.filtro, titulos) : descricaoPublico
@@ -324,6 +330,27 @@ export function NovaCampanhaEmail({
   const enviosDaCampanha = modoTesteAgora ? emailsTesteAgora.length : (publicoAtual?.elegiveis ?? null)
   const situacaoContatos = situacaoDosContatos(config.limites.contatos, enviosDaCampanha)
   const quandoIso = agendamento.iso
+  // Produtos da loja no e-mail: a revisão confere o HTML GRAVADO com a Shopify (a cada versão salva).
+  const versaoRevisada = revisao?.versao ?? null
+  const temProdutos = Boolean(revisao?.html?.includes('data-cl-produto'))
+  const [tentativaConferencia, setTentativaConferencia] = useState(0)
+  const [conferencia, setConferencia] = useState<{ versao: string; tentativa: number; resultado: ResultadoConferencia } | null>(null)
+  useEffect(() => {
+    if (etapa !== 4 || !id || !versaoRevisada || !temProdutos) return
+    let atual = true
+    conferirProdutosCampanhaEmail(id)
+      .catch((): ResultadoConferencia => ({ ok: false, mensagem: 'A conexão falhou ao conferir os produtos.' }))
+      .then((resultado) => {
+        if (atual) setConferencia({ versao: versaoRevisada, tentativa: tentativaConferencia, resultado })
+      })
+    return () => {
+      atual = false
+    }
+  }, [etapa, id, versaoRevisada, temProdutos, tentativaConferencia])
+  const conferenciaAtual =
+    temProdutos && conferencia?.versao === versaoRevisada && conferencia.tentativa === tentativaConferencia ? conferencia.resultado : null
+  const situacoesLoja = contarSituacoes(conferenciaAtual)
+
   const pendencias = [
     !nome.trim() && 'Dê um nome para a campanha (etapa 1).',
     !templateId && 'Escolha o layout (etapa 2).',
@@ -338,6 +365,19 @@ export function NovaCampanhaEmail({
       revisadoSemDescadastro &&
       'O layout salvo na campanha não tem o link de descadastro ({{link_descadastro}}). Sem ele o envio fica bloqueado — ajuste o layout e avance de novo a partir da etapa 2.',
     agendamento.erro,
+    revisao && temProdutos && !conferenciaAtual && 'Conferindo os preços dos produtos na loja…',
+    conferenciaAtual &&
+      !conferenciaAtual.ok &&
+      'Não deu para conferir os preços na loja. Clique em “Conferir de novo” (Produtos da loja, na revisão) — sem conferir, o e-mail pode sair com preço velho.',
+    conferenciaAtual?.ok &&
+      conferenciaAtual.quebrados > 0 &&
+      'Há preço de produto editado à mão no layout: não dá para conferir. Insira o produto de novo pelo bloco da loja e avance de novo a partir da etapa 2.',
+    situacoesLoja.preco_mudou > 0 &&
+      `O preço de ${plural(situacoesLoja.preco_mudou, 'produto', 'produtos')} mudou na loja. Clique em “Atualizar preços” (Produtos da loja, na revisão).`,
+    situacoesLoja.link_mudou > 0 &&
+      `${situacoesLoja.link_mudou === 1 ? 'O link de 1 produto mudou' : `Os links de ${situacoesLoja.link_mudou} produtos mudaram`} na loja (o endereço antigo não abre). Insira o produto de novo no layout e avance de novo a partir da etapa 2.`,
+    situacoesLoja.fora_da_loja > 0 &&
+      `${plural(situacoesLoja.fora_da_loja, 'produto do e-mail não está', 'produtos do e-mail não estão')} mais à venda na loja (o link não abre). Troque no layout e avance de novo a partir da etapa 2.`,
     modoTesteAgora &&
       emailsTesteAgora.length === 0 &&
       'Modo de teste ligado e nenhum e-mail de teste cadastrado: nada sairia. Cadastre em Configurações › E-mail.',
@@ -843,6 +883,16 @@ export function NovaCampanhaEmail({
                     </div>
                   )}
                 </fieldset>
+
+                {temProdutos && (
+                  <ConferenciaDaLoja
+                    conferencia={conferenciaAtual}
+                    aoAtualizar={() => void salvar()}
+                    aoConferir={() => setTentativaConferencia((t) => t + 1)}
+                    atualizando={salvando}
+                    agendada={quando === 'agendar'}
+                  />
+                )}
 
                 <LimitesDaCampanha limites={config.limites} situacao={situacaoContatos} modoTeste={modoTesteAgora} />
 

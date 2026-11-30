@@ -15,6 +15,7 @@ import { salvarRotinaEmail } from '../actions'
 import { horaCurta, separarAtraso } from '../rotulos'
 import { DIAS_DA_SEMANA, GATILHOS, type CondicoesRotina, type FiltroEmail, type GatilhoEmail } from '../schema'
 import type { ColecaoParaEmail, TemplateParaEscolher } from '../tipos'
+import { produtosNoHtml } from '../loja'
 import { AVISO_IMAGEM_EMBUTIDA, temImagemEmbutida, temLinkDescadastro } from '../variaveis'
 import { EscolherColecoesEmail } from './escolher-colecoes-email'
 import { FiltrosPublico } from './filtros-publico'
@@ -72,6 +73,7 @@ export function FormularioRotina({
   const template = templates.find((t) => t.id === templateId) ?? null
   const semDescadastro = Boolean(template) && !temLinkDescadastro(template?.html)
   const comImagemEmbutida = Boolean(template?.html?.trim()) && temImagemEmbutida(template?.html)
+  const comProdutos = produtosNoHtml(template?.html).length > 0
   const evento = GATILHOS[gatilho].evento
 
   // Na compra concluída, as collections filtram a COMPRA (ficam no gatilho, não no público).
@@ -256,6 +258,12 @@ export function FormularioRotina({
                 {comImagemEmbutida && (
                   <Alert tom="erro" className="mt-3" titulo="Imagem que não aparece no e-mail">
                     {AVISO_IMAGEM_EMBUTIDA} Até lá a rotina não pode ser ligada (nem usar o “Executar agora”), e uma rotina ligada não pode trocar para este layout.
+                  </Alert>
+                )}
+                {comProdutos && (
+                  <Alert tom="info" className="mt-3" titulo="Layout com produtos da loja">
+                    Na rotina, o preço que sai é o de quando o produto entrou no layout (a rotina não confere a loja a cada envio). Se o preço
+                    mudar, troque o produto no layout e desligue e ligue a rotina. Para preço sempre conferido, use os produtos em campanhas.
                   </Alert>
                 )}
                 {semDescadastro && (

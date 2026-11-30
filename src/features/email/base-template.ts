@@ -18,6 +18,7 @@
  */
 
 import { FORMATO_DESIGN, type DesignEmail } from './editor/design'
+import { SITE_DA_LOJA } from './loja'
 
 export const NOME_TEMPLATE_BASE = 'Base do Cerveja Lenta'
 export const ASSUNTO_TEMPLATE_BASE = 'Novidades do Cerveja Lenta para você'
@@ -31,7 +32,8 @@ export const CORES_CERVEJA_LENTA = {
   textoSuave: '#6B6B6B',
 } as const
 
-export const URL_LOJA = 'https://cervejalentamarket.myshopify.com'
+/** O site da loja (não a loja online da Shopify, que só redireciona e perde a página — ver loja.ts). */
+export const URL_LOJA = SITE_DA_LOJA
 
 export const LOGO_CERVEJA_LENTA =
   'https://cdn.shopify.com/s/files/1/0656/8355/4379/files/LOGO_CERVEJA_LENTA_MARKET_b8e4b0dd-e1ef-4de5-bdb9-9b7ff7f908b2.png?v=1786993905&width=240'

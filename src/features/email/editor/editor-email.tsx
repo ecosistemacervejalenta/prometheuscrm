@@ -3,7 +3,7 @@
 import 'grapesjs/dist/css/grapes.min.css'
 import './editor.css'
 
-import type { Editor } from 'grapesjs'
+import type { Block, Component, Editor } from 'grapesjs'
 import Link from 'next/link'
 import {
   AlertTriangle,
@@ -33,8 +33,10 @@ import { salvarTemplate } from '../templates/actions'
 import { LIMITE_HTML, MENSAGEM_LAYOUT_GRANDE } from '../templates/schema'
 import { ROTULO_VARIAVEL, temImagemEmbutida, temLinkDescadastro, type Variavel } from '../variaveis'
 
+import { CLASSE_PROVISORIO, TIPO_DO_BLOCO_LOJA, type TipoBlocoLoja } from './blocos-loja'
 import type { DesignEmail } from './design'
 import { compilarEditor, iniciarEditor, mjmlDoEditor, trocarDispositivo, type Dispositivo } from './iniciar'
+import { SeletorDaLoja } from './seletor-da-loja'
 
 /**
  * Editor de layouts em tela cheia (GrapesJS + grapesjs-mjml). Só funciona em tela de computador
@@ -132,6 +134,8 @@ export function EditorEmail({
   const [dispositivo, setDispositivo] = useState<Dispositivo>('computador')
   const [previa, setPrevia] = useState<string | null>(null)
   const [avisos, setAvisos] = useState<string[]>(() => avisosIniciais(template.html))
+  // Bloco de loja solto no e-mail: a janela de busca na Shopify fica aberta até escolher ou cancelar.
+  const [escolhaLoja, setEscolhaLoja] = useState<{ tipo: TipoBlocoLoja; componente: Component } | null>(null)
   const [salvando, iniciarSalvar] = useTransition()
 
   const areaCanvas = useRef<HTMLDivElement>(null)
@@ -188,6 +192,12 @@ export function EditorEmail({
             if (!cancelado) setAlteradoNoEditor(mjmlDoEditor(editor) !== mjmlSalvo.current)
           }, 300)
         })
+        // Bloco de loja (Produto, Vitrine, Coleção): ao soltar, abre a busca na loja.
+        editor.on('block:drag:stop', (solto?: Component | Component[], bloco?: Block) => {
+          const tipo = TIPO_DO_BLOCO_LOJA[String(bloco?.getId?.() ?? '')]
+          const componente = Array.isArray(solto) ? solto[0] : solto
+          if (tipo && componente && !cancelado) setEscolhaLoja({ tipo, componente })
+        })
         setSituacao('pronto')
         if (novo) {
           campoNome.current?.focus()
@@ -204,6 +214,8 @@ export function EditorEmail({
       clearTimeout(espera)
       instancia?.destroy()
       editorRef.current = null
+      // A janela da loja apontava para um bloco deste editor (que acabou de ser destruído).
+      setEscolhaLoja(null)
     }
   }, [telaGrande, designInicial, avisar, novo])
 
@@ -235,6 +247,11 @@ export function EditorEmail({
     }
     if (!compilado.html.trim()) {
       avisar('O e-mail saiu vazio. Confira os blocos e tente de novo.', 'erro')
+      return
+    }
+    // Bloco de loja sem produto escolhido (ex.: voltou com "desfazer"): não salva o "Escolhendo…".
+    if (compilado.html.includes(CLASSE_PROVISORIO)) {
+      avisar('Há um bloco da loja sem produto escolhido (“Escolhendo…”). Apague esse bloco ou arraste o bloco da loja de novo.', 'erro')
       return
     }
     if (compilado.html.length > LIMITE_HTML) {
@@ -497,6 +514,28 @@ export function EditorEmail({
       </div>
 
       {previa !== null && <JanelaDePrevia html={previa} rodapeEmpresa={rodapeEmpresa} aoFechar={() => setPrevia(null)} />}
+      {escolhaLoja && (
+        <SeletorDaLoja
+          tipo={escolhaLoja.tipo}
+          aoEscolher={(mjml) => {
+            // O bloco provisório vira o escolhido (mesmo lugar) e fica selecionado para ajustes. Se ele
+            // já saiu do e-mail (ex.: desfeito), não há onde pôr: avisa para arrastar de novo.
+            if (!escolhaLoja.componente.parent()) {
+              setEscolhaLoja(null)
+              avisar('O bloco saiu do e-mail antes da escolha. Arraste o bloco da loja de novo.', 'erro')
+              return
+            }
+            const novos = escolhaLoja.componente.replaceWith(mjml)
+            const primeiro = Array.isArray(novos) ? novos[0] : novos
+            if (primeiro) editorRef.current?.select(primeiro)
+            setEscolhaLoja(null)
+          }}
+          aoCancelar={() => {
+            if (escolhaLoja.componente.parent()) escolhaLoja.componente.remove()
+            setEscolhaLoja(null)
+          }}
+        />
+      )}
     </>
   )
 }

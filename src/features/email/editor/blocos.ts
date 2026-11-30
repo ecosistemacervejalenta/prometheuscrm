@@ -9,6 +9,7 @@ import {
   URL_LOJA,
 } from '../base-template'
 import { escaparHtml, VARIAVEIS } from '../variaveis'
+import { BLOCOS_LOJA, CATEGORIA_LOJA } from './blocos-loja'
 
 /**
  * Blocos do editor de layouts: os blocos MJML do grapesjs-mjml (com conteúdo em português e as
@@ -106,7 +107,7 @@ export function ajustarBlocoDoPlugin(id: string): Record<string, unknown> {
       return {
         label: 'Menu de links',
         category: categoria('mais'),
-        content: `<mj-navbar><mj-navbar-link href="${URL_LOJA}" color="${verde}" font-family="${FONTE_EMAIL}">Loja</mj-navbar-link><mj-navbar-link href="${URL_LOJA}/collections/all" color="${verde}" font-family="${FONTE_EMAIL}">Cervejas</mj-navbar-link></mj-navbar>`,
+        content: `<mj-navbar><mj-navbar-link href="${URL_LOJA}" color="${verde}" font-family="${FONTE_EMAIL}">Loja</mj-navbar-link><mj-navbar-link href="${URL_LOJA}/cervejas" color="${verde}" font-family="${FONTE_EMAIL}">Cervejas</mj-navbar-link></mj-navbar>`,
       }
     default:
       return {}
@@ -146,6 +147,9 @@ const ORDEM = [
   'mj-image',
   'cl-link-descadastro',
   'cl-rodape',
+  'cl-loja-produto',
+  'cl-loja-vitrine',
+  'cl-loja-colecao',
   'mj-1-column',
   'mj-2-columns',
   'mj-3-columns',
@@ -162,6 +166,10 @@ export function pluginCervejaLenta(editor: Editor) {
   const blocos = editor.Blocks
   for (const bloco of BLOCOS_PROPRIOS) {
     blocos.add(bloco.id, { label: bloco.label, media: bloco.media, content: bloco.content, category: categoria('cervejaLenta') })
+  }
+  // Loja (Shopify): ao soltar, o editor abre a busca na loja (editor-email.tsx, evento block:drag:stop).
+  for (const bloco of BLOCOS_LOJA) {
+    blocos.add(bloco.id, { label: bloco.label, media: bloco.media, content: bloco.content, category: { ...CATEGORIA_LOJA } })
   }
   const colecao = blocos.getAll()
   const posicao = (id: string) => {

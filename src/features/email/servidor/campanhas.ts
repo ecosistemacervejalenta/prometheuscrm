@@ -3,6 +3,7 @@ import 'server-only'
 import type { Database } from '@/types/database.types'
 
 import type { ClienteAdmin } from '../servico'
+import { conferirPrecosParaEnvio } from './loja'
 import { paraBroadcast } from '../variaveis'
 import type { Contexto } from './credenciais'
 import {
@@ -78,6 +79,8 @@ const BROADCASTS_NA_VARREDURA = 100
 const ESTADOS_EM_ANDAMENTO = new Set(['scheduled', 'queued', 'sending', 'processing'])
 /** Broadcast na fila do Resend sem chegar a "sent": desiste depois disso. */
 const PRAZO_DO_RESEND_MS = 72 * 3600_000
+/** Campanha com produtos da loja: até quando espera a Shopify voltar para conferir os preços. */
+const ESPERA_MAXIMA_DA_LOJA_MS = 2 * 3600_000
 /** Teto da leitura dos membros de um segment na conferência (o plano grátis guarda até 1.000 contatos). */
 const MAXIMO_NA_CONFERENCIA = 20_000
 const SEM_CONFERIR = 'Não deu para conferir o envio no Resend por mais de 72 h; confira no painel do Resend.'
@@ -730,6 +733,28 @@ async function processarCampanha(ctx: Contexto, inicial: Campanha, estado: Estad
   if (!c.assunto?.trim()) return falhar(ctx.admin, c, 'A campanha está sem assunto.')
   if (!c.modo_teste && !ctx.config.rodape_empresa?.trim()) {
     return falhar(ctx.admin, c, 'Preencha o rodapé com a razão social e o endereço em Configurações › E-mail antes de enviar.')
+  }
+
+  // Produtos da loja (campanha da equipe; rotina não confere preço — aviso no formulário): o preço
+  // do e-mail ainda é o da loja? Confere a cada rodada até o Broadcast existir, antes de gastar
+  // segment e contatos. Mudou → não sai (nada foi enviado). Shopify fora → espera a próxima rodada.
+  if (c.origem === 'manual') {
+    if (semTempo()) return 'aguardando'
+    const loja = await conferirPrecosParaEnvio(ctx.admin, html)
+    if (loja.tipo === 'bloqueia') return falhar(ctx.admin, c, loja.mensagem)
+    if (loja.tipo === 'falhou') {
+      // Shopify fora por muito tempo: não sai horas depois (a oferta pode ter vencido).
+      const desde = Date.parse(c.agendada_para ?? c.iniciada_em ?? c.criado_em)
+      if (Number.isFinite(desde) && Date.now() - desde > ESPERA_MAXIMA_DA_LOJA_MS) {
+        return falhar(
+          ctx.admin,
+          c,
+          `${loja.mensagem} Passaram 2 h da hora marcada sem conseguir conferir os preços: nada foi enviado. Confira a conexão com a Shopify e agende de novo.`,
+        )
+      }
+      if (c.erro !== loja.mensagem) await anotar(ctx.admin, c.id, { erro: loja.mensagem.slice(0, 500) })
+      return 'aguardando'
+    }
   }
 
   const segmentId = c.resend_segment_id ?? (await segmentDaCampanha(ctx, c, estado))

@@ -51,6 +51,22 @@ import {
 } from '../src/features/email/servidor/regras.ts'
 import { injetarPreview, normalizarVariaveis, paraBroadcast, paraTransacional, temImagemEmbutida, temLinkDescadastro } from '../src/features/email/variaveis.ts'
 import { lerUso, limitesDoResend, restamParaRotinas, situacaoDosContatos } from '../src/features/email/cota.ts'
+import {
+  atualizarPrecosNoHtml,
+  comUtm,
+  comUtmCampanha,
+  corrigirLinksDaLoja,
+  formatarPreco,
+  htmlComparavel,
+  marcasNaoReconhecidas,
+  htmlDoPreco,
+  produtosNoHtml,
+  situacaoDoProduto,
+  slugDaCampanha,
+  temLink,
+  urlDaColecao,
+  urlDoProduto,
+} from '../src/features/email/loja.ts'
 
 let falhas = 0
 const igual = (rotulo, atual, esperado) => {
@@ -368,6 +384,95 @@ verdade('variáveis: rodapé com &zwnj; só depois dos dígitos (o Gmail não vi
     comContato.includes('loja2@exemplo.com.br') && comContato.includes('www.loja3.com.br') && comContato.includes('0\u200C3\u200C6\u200C1\u200C3\u200C'),
   )
 }
+// ---- Produtos da loja no e-mail (blocos Produto/Vitrine/Coleção) --------------------------
+{
+  igual('loja: preço em reais', [formatarPreco(45.5), formatarPreco(1234.9)], ['R$ 45,50', 'R$ 1.234,90'])
+  const comDe = htmlDoPreco({ id: '7591', preco: 45.5, de: 59.9 })
+  igual('loja: preço marcado com o "de" riscado', comDe, '<span data-cl-produto="7591" data-cl-preco="45.50" data-cl-de="59.90"><s>R$ 59,90</s> R$ 45,50</span>')
+  igual('loja: "de" igual ou menor que o preço não entra', htmlDoPreco({ id: '1', preco: 16.5, de: 16.5 }), '<span data-cl-produto="1" data-cl-preco="16.50">R$ 16,50</span>')
+  // O editor pode mudar a ordem dos atributos e pôr um id no span.
+  const html = `<div><span id="i8x" data-cl-preco="33.50" data-cl-produto="22" data-cl-de="41.88"><s>R$ 41,88</s> R$ 33,50</span> ${comDe} ${comDe}</div>`
+  igual('loja: acha os produtos marcados (um por ID, na ordem)', produtosNoHtml(html), [
+    { id: '22', preco: 33.5, de: 41.88 },
+    { id: '7591', preco: 45.5, de: 59.9 },
+  ])
+  const novo = atualizarPrecosNoHtml(html, new Map([['7591', { preco: 39.9, de: null }]]))
+  verdade(
+    'loja: troca só o preço do produto informado (todas as vezes que aparece)',
+    novo.split('data-cl-preco="39.90"').length === 3 && !novo.includes('R$ 59,90') && novo.includes('data-cl-preco="33.50"'),
+  )
+  igual('loja: sem marca → nenhum produto', produtosNoHtml('<p>R$ 10,00</p>'), [])
+  {
+    const aninhado = '<span data-cl-produto="1" data-cl-preco="10.00"><span style="color:red">R$ 10,00</span> à vista</span>'
+    igual('loja: preço editado com outro span dentro não é trocado (HTML fica inteiro)', atualizarPrecosNoHtml(aninhado, new Map([['1', { preco: 12, de: null }]])), aninhado)
+    igual('loja: marca editada à mão conta como não reconhecida', [marcasNaoReconhecidas(aninhado), marcasNaoReconhecidas(comDe), marcasNaoReconhecidas("<span data-cl-produto='7'>x</span>")], [1, 0, 1])
+  }
+  {
+    const layout = '<a href="https://cervejalentamarket.myshopify.com/products/x?utm_source=email&utm_medium=email">a</a>' + htmlDoPreco({ id: '9', preco: 10, de: null })
+    const campanha = '<a href="https://cervejalentamarket.com.br/produto/x?utm_source=email&utm_medium=email&utm_campaign=sours">a</a>' + htmlDoPreco({ id: '9', preco: 12.5, de: 15 })
+    igual('loja: comparação ignora preço, links da loja e utm_campaign', htmlComparavel(layout), htmlComparavel(campanha))
+    verdade('loja: comparação acusa mudança de verdade', htmlComparavel(layout) !== htmlComparavel(layout.replace('>a<', '>b<')))
+  }
+  igual('loja: UTM entra antes da âncora', comUtm('https://loja.com/p#fotos'), 'https://loja.com/p?utm_source=email&utm_medium=email#fotos')
+  igual('loja: link com UTM do e-mail', comUtm('https://loja.com/products/x'), 'https://loja.com/products/x?utm_source=email&utm_medium=email')
+  igual('loja: link que já tem UTM fica igual', comUtm('https://loja.com/p?utm_source=insta'), 'https://loja.com/p?utm_source=insta')
+  igual('loja: slug da campanha', slugDaCampanha('Lançamento das Sours de Dezembro!'), 'lancamento-das-sours-de-dezembro')
+  const links = '<a href="https://loja.com/p?utm_source=email&amp;utm_medium=email">x</a><a href="https://loja.com/c?utm_source=email&amp;utm_medium=email&amp;utm_campaign=ja">y</a><a href="https://outra.com">z</a>'
+  igual(
+    'loja: a campanha põe o nome dela só nos links do e-mail sem utm_campaign',
+    comUtmCampanha(links, 'Sours'),
+    '<a href="https://loja.com/p?utm_source=email&amp;utm_medium=email&amp;utm_campaign=sours">x</a><a href="https://loja.com/c?utm_source=email&amp;utm_medium=email&amp;utm_campaign=ja">y</a><a href="https://outra.com">z</a>',
+  )
+  igual(
+    'loja: link com "&" puro (como o MJML gera) recebe a campanha com "&"',
+    comUtmCampanha('<a href="https://loja.com/p?utm_source=email&utm_medium=email">x</a>', 'Sours'),
+    '<a href="https://loja.com/p?utm_source=email&utm_medium=email&utm_campaign=sours">x</a>',
+  )
+  igual('loja: link do produto é o do site (/produto/<handle>)', urlDoProduto('cerveja-x-473ml'), 'https://cervejalentamarket.com.br/produto/cerveja-x-473ml')
+  igual('loja: link da coleção é o do site (/estilos/<handle>)', urlDaColecao('russian-imperial-stout'), 'https://cervejalentamarket.com.br/estilos/russian-imperial-stout')
+  const antigos = [
+    '<a href="https://cervejalentamarket.myshopify.com/products/cerveja-x?utm_source=email&utm_medium=email">a</a>',
+    '<a href="https://cervejalentamarket.myshopify.com/collections/dry-stout">b</a>',
+    '<a href="https://cervejalentamarket.myshopify.com/collections/all">c</a>',
+    '<a href="https://cervejalentamarket.myshopify.com">d</a>',
+    '<a href="https://cervejalentamarket.myshopify.com/">e</a>',
+    '<a href="https://cervejalentamarket.myshopify.com/pages/sobre">f</a>',
+    '<a href="https://cervejalentamarket.myshopify.com/products/cerveja-y#fotos">g</a>',
+    '<a href="http://cervejalentamarket.myshopify.com/collections/sours/products/abc?x=1">h</a>',
+  ].join('')
+  igual(
+    'loja: links antigos do myshopify viram o site (produto, coleção, todas, início; o resto fica)',
+    corrigirLinksDaLoja(antigos),
+    [
+      '<a href="https://cervejalentamarket.com.br/produto/cerveja-x?utm_source=email&utm_medium=email">a</a>',
+      '<a href="https://cervejalentamarket.com.br/estilos/dry-stout">b</a>',
+      '<a href="https://cervejalentamarket.com.br/cervejas">c</a>',
+      '<a href="https://cervejalentamarket.com.br/">d</a>',
+      '<a href="https://cervejalentamarket.com.br/">e</a>',
+      '<a href="https://cervejalentamarket.myshopify.com/pages/sobre">f</a>',
+      '<a href="https://cervejalentamarket.com.br/produto/cerveja-y#fotos">g</a>',
+      '<a href="https://cervejalentamarket.com.br/produto/abc?x=1">h</a>',
+    ].join(''),
+  )
+  const base = { id: '1', titulo: 'X', precoNoEmail: 45.5, deNoEmail: 59.9 }
+  const agora = (preco, de, disponivel = true, linkNoEmail = true) => ({ preco, de, disponivel, url: 'https://loja.com/products/x', linkNoEmail })
+  igual('loja: preço confere', situacaoDoProduto({ ...base, agora: agora(45.5, 59.9) }), 'ok')
+  igual('loja: preço mudou', situacaoDoProduto({ ...base, agora: agora(49.9, 59.9) }), 'preco_mudou')
+  igual('loja: promoção acabou conta como preço mudou', situacaoDoProduto({ ...base, agora: agora(45.5, null) }), 'preco_mudou')
+  igual('loja: esgotado (preço igual)', situacaoDoProduto({ ...base, agora: agora(45.5, 59.9, false) }), 'esgotado')
+  igual('loja: fora da loja', situacaoDoProduto({ ...base, agora: null }), 'fora_da_loja')
+  igual(
+    'loja: link do produto confere o endereço inteiro (ipa ≠ ipa-v2)',
+    [
+      temLink('<a href="https://x.com.br/produto/dogma-ipa-v2?utm_source=email">a</a>', 'https://x.com.br/produto/dogma-ipa'),
+      temLink('<a href="https://x.com.br/produto/dogma-ipa?utm_source=email">a</a>', 'https://x.com.br/produto/dogma-ipa'),
+      temLink('<a href="https://x.com.br/produto/dogma-ipa">a</a>', 'https://x.com.br/produto/dogma-ipa'),
+    ],
+    [false, true, true],
+  )
+  igual('loja: link do produto mudou na Shopify (handle novo)', situacaoDoProduto({ ...base, agora: agora(45.5, 59.9, true, false) }), 'link_mudou')
+}
+
 // ---- Limites do Resend (campanha: contatos; testes e rotinas: e-mails do dia) -----------
 {
   const base = { cota_diaria: 100, cota_mensal: 3000, limite_contatos: 1000, limite_segments: 3, reserva_testes: 10, uso_lido_em: '2026-11-30T16:00:00Z' }

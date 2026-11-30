@@ -34,6 +34,7 @@ import {
 } from './servico'
 import type { ContagemPublico, EntradaImediata, ResultadoAcao, ResultadoContagem, RevisaoCampanha } from './tipos'
 import { AVISO_IMAGEM_EMBUTIDA, temImagemEmbutida, temLinkDescadastro } from './variaveis'
+import { conferirPrecosParaEnvio, prepararProdutosDaCampanha } from './servidor/loja'
 
 type ClienteDaAcao = Awaited<ReturnType<typeof exigirAdmin>>['supabase']
 
@@ -247,7 +248,9 @@ export async function salvarRascunhoCampanhaEmail(dados: DadosRascunho): Promise
     const { data: layout, error } = await supabase.from('email_templates').select('html').eq('id', c.template_id).maybeSingle()
     if (error) return { ok: false, mensagem: mensagemDoBanco(error) }
     if (!layout) return { ok: false, mensagem: 'Este layout não existe mais. Escolha outro.' }
-    html = layout.html
+    // Produtos da loja: o preço de agora e o nome da campanha nos links (a Shopify fora do ar não
+    // impede salvar — a revisão confere de novo e avisa).
+    html = layout.html ? await prepararProdutosDaCampanha(createAdminClient(), layout.html, c.nome) : layout.html
   }
 
   const titulos: Record<string, string> = {}
@@ -445,6 +448,9 @@ export async function agendarCampanhaEmail(
   if (gravada && temImagemEmbutida(gravada.html)) {
     return { ok: false, recusada: true, mensagem: `${AVISO_IMAGEM_EMBUTIDA} Depois avance de novo a partir da etapa 2 (a campanha guarda uma cópia do layout).` }
   }
+  // Produtos da loja: confere de novo na hora de confirmar (a tela pode ter ficado aberta horas).
+  const loja = await conferirPrecosParaEnvio(createAdminClient(), gravada?.html)
+  if (loja.tipo !== 'ok') return { ok: false, recusada: true, mensagem: loja.mensagem }
 
   const { error } = await supabase.rpc('agendar_campanha_email', {
     p_campanha_id: campanhaId,
