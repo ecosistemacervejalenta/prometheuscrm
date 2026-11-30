@@ -3,12 +3,13 @@ import 'server-only'
 import { conversaDoNumero, enviarTextoDeSistema, ErroUazapi, uazapiConfigurada } from '@/features/atendimento/uazapi'
 import type { createAdminClient } from '@/lib/supabase/admin'
 
-import { fecharVenda, mensagemDePrejuizo, temPrejuizo, type VendaApurada, type VendaConferida } from './calculo'
+import { fecharVenda, mensagemDePrejuizo, passaDaTolerancia, type VendaApurada, type VendaConferida } from './calculo'
 
 /**
  * Avisos de prejuízo no WhatsApp. Quem manda é o WhatsApp da loja (uazapi), direto pelo CRM,
  * como mensagem de sistema (fica fora do Atendimento). Cada venda avisa uma vez cada número
- * (função registrar_avisos_prejuizo); o que falhar é tentado de novo pela rotina.
+ * (função registrar_avisos_prejuizo); o que falhar é tentado de novo pela rotina. Prejuízo de
+ * centavos não avisa: só o que passar da tolerância (ml_conferencia.aviso_tolerancia).
  */
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -48,11 +49,11 @@ export async function enviarAviso(supabase: Admin, aviso: Aviso): Promise<{ ok: 
 }
 
 /**
- * Venda (ou produto dela) com prejuízo: cria os avisos — se ainda não avisou e a venda é de
- * depois de ligar a conferência — e manda na hora. Devolve quantos avisos nasceram.
+ * Venda (ou produto dela) com prejuízo acima da tolerância: cria os avisos — se ainda não avisou
+ * e a venda é de depois de ligar a conferência — e manda na hora. Devolve quantos avisos nasceram.
  */
-export async function avisarPrejuizo(supabase: Admin, venda: VendaConferida, site: string): Promise<number> {
-  if (!temPrejuizo(venda)) return 0
+export async function avisarPrejuizo(supabase: Admin, venda: VendaConferida, site: string, tolerancia: number): Promise<number> {
+  if (!passaDaTolerancia(venda, tolerancia)) return 0
   const { data, error } = await supabase.rpc('registrar_avisos_prejuizo', {
     p_venda_id: venda.id,
     p_mensagem: mensagemDePrejuizo(venda, linkDaVenda(site, venda.id)),

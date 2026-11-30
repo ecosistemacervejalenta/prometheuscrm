@@ -12,7 +12,7 @@ import { checkbox, dinheiroOpcional, formParaObjeto } from '@/lib/validacao'
 import { normalizarWhatsapp } from '@/lib/whatsapp'
 
 import { enviarAvisoDeTeste } from './avisos'
-import { brl } from './calculo'
+import { brl, TOLERANCIA_PADRAO_DO_AVISO } from './calculo'
 import { atualizarCatalogoDeCustos } from './custos'
 import { conferirVenda, montarContexto, refazerContas, sincronizarConferencia } from './sincronizacao'
 
@@ -146,9 +146,10 @@ export async function salvarParametros(_: EstadoAcao, formData: FormData): Promi
 const esquemaAvisos = z.object({
   aviso_ativo: checkbox,
   numeros: z.array(z.string()).max(5),
+  aviso_tolerancia: dinheiroOpcional.refine((v) => v <= 100_000, 'Valor alto demais.'),
 })
 
-/** Liga/desliga os avisos de prejuízo e define os números que recebem (até 5). */
+/** Liga/desliga os avisos de prejuízo, define os números que recebem (até 5) e a tolerância. */
 export async function salvarAvisos(_: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
   const { supabase } = await exigirAdmin()
   const dados = esquemaAvisos.safeParse(formParaObjeto(formData, ['numeros']))
@@ -162,10 +163,24 @@ export async function salvarAvisos(_: EstadoAcao, formData: FormData): Promise<E
   }
   if (dados.data.aviso_ativo && numeros.length === 0) return falha('Informe pelo menos um número para receber os avisos (ou desligue os avisos).')
 
-  const { error } = await supabase.from('ml_conferencia').update({ aviso_ativo: dados.data.aviso_ativo, aviso_numeros: numeros }).eq('id', 1)
+  const avisos = { aviso_ativo: dados.data.aviso_ativo, aviso_numeros: numeros }
+  let tolerancia = dados.data.aviso_tolerancia
+  let { error } = await supabase.from('ml_conferencia').update({ ...avisos, aviso_tolerancia: tolerancia }).eq('id', 1)
+  // Banco ainda sem a coluna da tolerância (migration 20261129230000 por aplicar): salva o resto
+  // e a tolerância continua no padrão.
+  const semColuna = Boolean(error) && (error?.code === 'PGRST204' || error?.code === '42703' || /aviso_tolerancia/.test(error?.message ?? ''))
+  if (semColuna) {
+    tolerancia = TOLERANCIA_PADRAO_DO_AVISO
+    ;({ error } = await supabase.from('ml_conferencia').update(avisos).eq('id', 1))
+  }
   if (error) return falha(traduzirErro(error))
   atualizarTelas()
-  return sucesso(dados.data.aviso_ativo ? `Avisos ligados para ${plural(numeros.length, 'número', 'números')}.` : 'Avisos de prejuízo desligados.')
+  if (!dados.data.aviso_ativo) return sucesso('Avisos de prejuízo desligados.')
+  return sucesso(
+    `Avisos ligados para ${plural(numeros.length, 'número', 'números')}, ` +
+      (tolerancia > 0 ? `quando o prejuízo passar de ${brl(tolerancia)}.` : 'para qualquer centavo de prejuízo.') +
+      (semColuna ? ` Para mudar esse valor falta a atualização do banco (migration 20261129230000).` : ''),
+  )
 }
 
 /** Manda uma mensagem de exemplo, marcada como TESTE, para os números dos avisos. */

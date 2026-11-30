@@ -627,9 +627,23 @@ function textoDeBusca(venda: Pick<VendaApurada, 'id' | 'pedidos' | 'comprador'>,
   return ` ${partes.join(' ').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 4000)} `
 }
 
-/** A venda (ou algum produto dela) deu prejuízo? É o que dispara o aviso no WhatsApp. */
+/** A venda (ou algum produto dela) deu prejuízo? É o que o painel mostra como "com prejuízo". */
 export function temPrejuizo(venda: Pick<VendaConferida, 'status' | 'situacao' | 'itens_com_prejuizo'>): boolean {
   return venda.status === 'paga' && (venda.situacao === 'prejuizo' || venda.itens_com_prejuizo > 0)
+}
+
+/** Tolerância do aviso quando a conferência ainda não tem uma gravada. */
+export const TOLERANCIA_PADRAO_DO_AVISO = 0.5
+
+/**
+ * O aviso no WhatsApp só sai quando o prejuízo da venda — ou de um produto dela — PASSA da
+ * tolerância (em reais; 0 = qualquer centavo). Com R$ 0,50: −R$ 0,50 não avisa, −R$ 0,51 avisa.
+ */
+export function passaDaTolerancia(venda: Pick<VendaConferida, 'status' | 'resultado' | 'itens'>, tolerancia: number): boolean {
+  if (venda.status !== 'paga') return false
+  const limite = Math.max(0, tolerancia) + ZERO
+  const perdeu = (resultado: number | null) => resultado !== null && -resultado > limite
+  return perdeu(venda.resultado) || venda.itens.some((i) => !i.cancelado && perdeu(i.resultado))
 }
 
 // ---------------------------------------------------------------------------------------------

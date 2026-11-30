@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
 import { atualizarCustosAgora, salvarAvisos, salvarParametros, sincronizarAgora, testarAvisoDePrejuizo } from '@/features/conferencia-ml/actions'
+import { brl, TOLERANCIA_PADRAO_DO_AVISO } from '@/features/conferencia-ml/calculo'
 import { FormularioAvisos, FormularioParametros } from '@/features/conferencia-ml/components/formularios'
 import { AbasConferencia, EstadoDaConferencia } from '@/features/conferencia-ml/components/pecas'
 import { estadoDaConferencia, resumoDoCatalogo, ultimosAvisosDePrejuizo } from '@/features/conferencia-ml/queries'
@@ -30,6 +31,8 @@ export default async function PaginaAjustesMl() {
   const { supabase } = await exigirEquipe()
   const estado = await estadoDaConferencia()
   const config = estado.config
+  // Sem a coluna (migration da tolerância por aplicar) vale o padrão.
+  const tolerancia = Number((config as { aviso_tolerancia?: number | null } | null)?.aviso_tolerancia ?? TOLERANCIA_PADRAO_DO_AVISO)
   const [avisos, catalogo] = config ? await Promise.all([ultimosAvisosDePrejuizo(supabase), resumoDoCatalogo(supabase)]) : [[], { produtos: 0, ativosSemCusto: 0 }]
 
   return (
@@ -51,11 +54,12 @@ export default async function PaginaAjustesMl() {
               }
             />
             <CardContent>
-              <FormularioAvisos acao={salvarAvisos} ativo={config.aviso_ativo} numeros={config.aviso_numeros} podeEditar={estado.admin} />
+              <FormularioAvisos acao={salvarAvisos} ativo={config.aviso_ativo} numeros={config.aviso_numeros} tolerancia={tolerancia} podeEditar={estado.admin} />
               {!estado.admin && <SomenteAdmin>Só um administrador muda os números e liga ou desliga os avisos.</SomenteAdmin>}
               <p className="mt-4 text-[13px] text-suave">
-                Avisam as vendas feitas a partir de {formatarDataHora(config.avisar_desde)}. O histórico importado não avisa, e venda sem custo na Olist
-                também não (não dá para saber se perdeu).
+                Avisam as vendas feitas a partir de {formatarDataHora(config.avisar_desde)}
+                {tolerancia > 0 ? ` com prejuízo acima de ${brl(tolerancia)}` : ''}. O histórico importado não avisa, e venda sem custo na Olist também
+                não (não dá para saber se perdeu). O painel mostra como prejuízo qualquer resultado negativo, mesmo os que não avisam.
               </p>
             </CardContent>
             {avisos.length > 0 && (
@@ -156,6 +160,10 @@ export default async function PaginaAjustesMl() {
               <p>
                 <strong>Resultado</strong> = Mercado Livre paga − custo dos produtos − imposto e custo extra (se preenchidos acima). Por produto, o frete do
                 carrinho é dividido pelo valor de cada um.
+              </p>
+              <p>
+                <strong>Aviso no WhatsApp</strong>: sai uma vez por venda, quando o prejuízo da venda — ou de um produto dela — passa da tolerância
+                definida acima. Prejuízo menor que isso aparece no painel, mas não avisa.
               </p>
               <p>
                 <strong>Canceladas</strong> ficam fora do resultado. Se o Mercado Livre não estornar alguma tarifa ou frete, a venda mostra quanto o

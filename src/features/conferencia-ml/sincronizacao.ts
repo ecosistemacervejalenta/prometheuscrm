@@ -19,6 +19,7 @@ import {
   apurarVenda,
   fecharVenda,
   resolverCusto,
+  TOLERANCIA_PADRAO_DO_AVISO,
   ultimaAtualizacao,
   type CatalogoDeCustos,
   type Cobranca,
@@ -60,6 +61,8 @@ export type Contexto = {
   parametros: ParametrosDaConferencia
   /** Endereço do CRM, para o link do aviso. */
   site: string
+  /** O aviso no WhatsApp só sai quando o prejuízo passar deste valor. */
+  toleranciaDoAviso: number
 }
 
 /** Venda a conferir: o carrinho (pack) ou o pedido solto. `pedidos`, quando já se sabe quais são. */
@@ -113,7 +116,17 @@ export async function montarContexto(supabase: Admin, site: string, opcoes: { re
     )
     if (releu) catalogo = await carregarCatalogo(supabase)
   }
-  return { supabase, acesso: conta.acesso, contaId: conta.contaId, catalogo, parametros: parametrosDe(config), site }
+  // Sem a coluna (migration da tolerância por aplicar) vale o padrão.
+  const tolerancia = Number((config as Partial<Config>).aviso_tolerancia ?? TOLERANCIA_PADRAO_DO_AVISO)
+  return {
+    supabase,
+    acesso: conta.acesso,
+    contaId: conta.contaId,
+    catalogo,
+    parametros: parametrosDe(config),
+    site,
+    toleranciaDoAviso: Number.isFinite(tolerancia) && tolerancia >= 0 ? tolerancia : TOLERANCIA_PADRAO_DO_AVISO,
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -179,7 +192,7 @@ export async function conferirVenda(
   await completarKits(supabase, ctx.catalogo, apurada.itens.map((i) => i.sku))
   const venda = fecharVenda(apurada, custoCongelado(gravados.data ?? [], ctx, opcoes.relerCusto === true), ctx.parametros)
   await gravar(supabase, venda)
-  const avisos = await avisarPrejuizo(supabase, venda, ctx.site)
+  const avisos = await avisarPrejuizo(supabase, venda, ctx.site, ctx.toleranciaDoAviso)
   return { venda, avisos }
 }
 
@@ -285,7 +298,7 @@ export async function refazerContas(
       const refeita = fecharVenda(vendaDoBanco(linha, itens), custoCongelado(itens, ctx, opcoes.relerCusto === true), ctx.parametros)
       await gravar(supabase, refeita)
       mudaram++
-      avisos += await avisarPrejuizo(supabase, refeita, ctx.site)
+      avisos += await avisarPrejuizo(supabase, refeita, ctx.site, ctx.toleranciaDoAviso)
     }
     if ((data ?? []).length < 200) break
   }

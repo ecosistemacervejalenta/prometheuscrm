@@ -15,7 +15,20 @@ const CAMPOS_DE_NUMERO = 4
 /** "5511987654321" → "(11) 98765-4321" */
 const numeroParaCampo = (numero: string | undefined) => (numero ? mascararWhatsapp(numero.replace(/^55(?=\d{10,11}$)/, '')) : '')
 
-export function FormularioAvisos({ acao, ativo, numeros, podeEditar }: { acao: AcaoFormulario; ativo: boolean; numeros: string[]; podeEditar: boolean }) {
+export function FormularioAvisos({
+  acao,
+  ativo,
+  numeros,
+  tolerancia,
+  podeEditar,
+}: {
+  acao: AcaoFormulario
+  ativo: boolean
+  numeros: string[]
+  /** O aviso só sai quando o prejuízo passar deste valor (em reais). */
+  tolerancia: number
+  podeEditar: boolean
+}) {
   return (
     <ActionForm action={acao} className="space-y-4">
       <fieldset disabled={!podeEditar} className="space-y-4">
@@ -42,6 +55,14 @@ export function FormularioAvisos({ acao, ativo, numeros, podeEditar }: { acao: A
           ))}
         </div>
         <p className="text-[13px] text-suave">DDD + celular. Deixe vazio o que não usar.</p>
+        <Field
+          label="Só avisar quando o prejuízo passar de"
+          name="aviso_tolerancia"
+          className="sm:max-w-[260px]"
+          dica="Vale para a venda e para cada produto dela. Com R$ 0,50, um prejuízo de centavos não avisa. Use 0 para avisar qualquer centavo."
+        >
+          <MoneyInput name="aviso_tolerancia" defaultValue={valorParaInput(tolerancia)} />
+        </Field>
       </fieldset>
       {podeEditar && (
         <SubmitButton variante="escuro">

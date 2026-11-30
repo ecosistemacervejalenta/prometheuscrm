@@ -15,6 +15,7 @@ import {
   fecharVenda,
   mensagemDePrejuizo,
   montarCatalogo,
+  passaDaTolerancia,
   ratear,
   resolverCusto,
   temPrejuizo,
@@ -201,6 +202,32 @@ igual('aviso mostra o frete do comprador e o frete fora do pagamento', [avisoCom
 igual('mensagem de teste vem marcada', mensagemDePrejuizo(prejuizo, 'https://crm.test', { teste: true }).startsWith('🧪 *MENSAGEM DE TESTE*'), true)
 
 igual('busca: SKU vira marca exata e o texto tem espaço nas pontas', [prejuizo.busca.includes(' sku:t006 '), prejuizo.busca.startsWith(' '), prejuizo.busca.endsWith(' '), prejuizo.busca.includes(String(prejuizo.id))], [true, true, true, true])
+
+// --- Tolerância do aviso -----------------------------------------------------------------------
+// O painel mostra qualquer centavo negativo como prejuízo; o WhatsApp só avisa acima da tolerância.
+igual('prejuízo de 1 centavo: aparece no painel, mas não avisa com tolerância de R$ 0,50', [temPrejuizo(prejuizo), passaDaTolerancia(prejuizo, 0.5), passaDaTolerancia(prejuizo, 0)], [true, false, true])
+const comResultado = (resultado, itens = []) => ({ status: 'paga', resultado, itens })
+igual(
+  'tolerância de R$ 0,50: só avisa quando PASSA do valor',
+  [-0.49, -0.5, -0.51, -4.81, 0, 12].map((r) => passaDaTolerancia(comResultado(r), 0.5)),
+  [false, false, true, true, false, false],
+)
+igual('tolerância zero avisa qualquer centavo', [-0.01, 0, 0.01].map((r) => passaDaTolerancia(comResultado(r), 0)), [true, false, false])
+igual(
+  'venda no azul com produto no vermelho: vale a tolerância por produto',
+  [
+    passaDaTolerancia(comResultado(8.6, [{ cancelado: false, resultado: -0.03 }, { cancelado: false, resultado: 8.63 }]), 0.5),
+    passaDaTolerancia(comResultado(5, [{ cancelado: false, resultado: -2 }, { cancelado: false, resultado: 7 }]), 0.5),
+    passaDaTolerancia(comResultado(5, [{ cancelado: true, resultado: -2 }, { cancelado: false, resultado: 5 }]), 0.5),
+    passaDaTolerancia(caro, 0.5),
+  ],
+  [false, true, false, true],
+)
+igual('sem custo, cancelada e aguardando pagamento nunca avisam', [
+  passaDaTolerancia(semCusto, 0),
+  passaDaTolerancia(conferir('cancelada_estornada'), 0),
+  passaDaTolerancia({ status: 'pendente', resultado: -10, itens: [] }, 0),
+], [false, false, false])
 
 // --- Estados sem dinheiro -----------------------------------------------------------------------
 const pedidoSemPagamento = { id: 1, status: 'payment_required', date_created: '2026-11-29T10:00:00.000-04:00', order_items: [{ item: { id: 'MLB1', title: 'Cerveja', seller_sku: 'LATA' }, quantity: 2, unit_price: 30, sale_fee: 4 }], payments: [] }

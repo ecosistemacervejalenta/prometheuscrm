@@ -2525,6 +2525,7 @@ export type Database = {
           avisar_desde: string
           aviso_ativo: boolean
           aviso_numeros: string[]
+          aviso_tolerancia: number
           custo_extra_venda: number
           custo_flex: number
           custos_erro: string | null
@@ -2544,6 +2545,7 @@ export type Database = {
           avisar_desde?: string
           aviso_ativo?: boolean
           aviso_numeros?: string[]
+          aviso_tolerancia?: number
           custo_extra_venda?: number
           custo_flex?: number
           custos_erro?: string | null
@@ -2563,6 +2565,7 @@ export type Database = {
           avisar_desde?: string
           aviso_ativo?: boolean
           aviso_numeros?: string[]
+          aviso_tolerancia?: number
           custo_extra_venda?: number
           custo_flex?: number
           custos_erro?: string | null
