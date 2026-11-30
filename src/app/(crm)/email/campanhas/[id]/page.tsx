@@ -19,6 +19,7 @@ import { PreviaEmail } from '@/features/email/components/previa-email'
 import { configEmail, eventosDaCampanhaEmail, obterCampanhaEmail, type CampanhaEmail } from '@/features/email/queries'
 import { campanhaExcluivel, mascararEmail, percentualSobre, TOM_EVENTO, TOM_STATUS_CAMPANHA } from '@/features/email/rotulos'
 import { ROTULO_EVENTO, ROTULO_STATUS_CAMPANHA } from '@/features/email/schema'
+import { comPonto } from '@/features/email/servidor/regras'
 import { exigirEquipe } from '@/lib/auth'
 import { formatarDataHora, formatarHaQuanto, formatarNumero } from '@/lib/format'
 
@@ -51,6 +52,15 @@ function Aviso({ campanha }: { campanha: CampanhaEmail }) {
         </Alert>
       )
     case 'enviando':
+      // Ainda não saiu (o Resend recusou ou falta conferir os preços): nada de verde "Enviando".
+      if (campanha.erro && !campanha.resend_broadcast_id) {
+        return (
+          <Alert tom="alerta" titulo="Ainda não saiu">
+            {comPonto(campanha.erro)} O CRM tenta de novo a cada 5 minutos —
+            nada foi enviado ainda. Se não der certo, a campanha fica como “Falhou” e o sino avisa.
+          </Alert>
+        )
+      }
       return (
         <Alert tom="sucesso" titulo="Enviando">
           O Resend está entregando os e-mails. Esta tela se atualiza sozinha.

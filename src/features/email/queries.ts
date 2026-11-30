@@ -57,9 +57,19 @@ async function nomesDaEquipe(ids: Array<string | null | undefined>): Promise<Map
 
 export async function listarCampanhasEmail() {
   const { supabase } = await exigirEquipe()
-  const { data, error } = await supabase.from('vw_email_campanhas').select('*').order('criado_em', { ascending: false }).limit(200)
-  if (error) throw error
-  return data ?? []
+  const [lista, saindo] = await Promise.all([
+    supabase.from('vw_email_campanhas').select('*').order('criado_em', { ascending: false }).limit(200),
+    // "Enviando" com Broadcast já criado está saindo (o erro, se houver, é da conferência depois).
+    supabase.from('email_campanhas').select('id').eq('status', 'enviando').not('resend_broadcast_id', 'is', null),
+  ])
+  if (lista.error) throw lista.error
+  if (saindo.error) throw saindo.error
+  const comBroadcast = new Set((saindo.data ?? []).map((c) => c.id))
+  return (lista.data ?? []).map((c) => ({
+    ...c,
+    /** Ainda não saiu: "enviando", com erro e sem Broadcast (o Resend recusou ou falta conferir os preços). */
+    ainda_nao_saiu: c.status === 'enviando' && Boolean(c.erro) && !(c.id && comBroadcast.has(c.id)),
+  }))
 }
 
 export type CampanhaEmailNaLista = Awaited<ReturnType<typeof listarCampanhasEmail>>[number]

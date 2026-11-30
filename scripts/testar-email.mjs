@@ -34,6 +34,7 @@ import {
   mascararEmail,
   mascararEmailsNoTexto,
   montarLinksDescadastro,
+  avisarQueTravou,
   nomeDoBroadcast,
   nomeDoRemetente,
   nomeDoSegment,
@@ -617,6 +618,8 @@ igual('remetente: domínio e nome', [dominioDoEndereco('Cerveja Lenta <Novidades
 igual('log: e-mail mascarado', [mascararEmail('joao.silva@gmail.com'), mascararEmail('a@b.com'), mascararEmail(null)], ['jo***@gmail.com', 'a***@b.com', '***'])
 igual('nome: primeiro nome', [primeiroNome('  Maria   da Silva '), primeiroNome(''), primeiroNome(null)], ['Maria', null, null])
 igual('segment: nome com prefixo do CRM', nomeDoSegment('Black Friday', CLIENTE), 'Prometheus · Black Friday · 3f6c2a1e')
+igual('travada: recusa avisa já (em qualquer tentativa; o "uma vez" é conferido no sino)', [1, 2, 3].map((n) => avisarQueTravou(n, false)), [true, true, true])
+igual('travada: instabilidade só avisa depois de ~30 min (6ª tentativa em diante)', [1, 5, 6, 7].map((n) => avisarQueTravou(n, true)), [false, false, true, true])
 {
   // Erro real da 1ª campanha: o Resend recusa nome de Broadcast com mais de 70 caracteres.
   const longo = nomeDoBroadcast('Pós-Black — 10 mais vendidos + cupom BLACKFRIDAY5 e mais um monte de texto', CLIENTE)

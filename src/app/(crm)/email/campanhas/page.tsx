@@ -124,6 +124,7 @@ export default async function PaginaCampanhasEmail({ searchParams }: PageProps<'
                       <Badge tom={TOM_STATUS_CAMPANHA[c.status]} ponto>
                         {ROTULO_STATUS_CAMPANHA[c.status]}
                         {c.modo_teste ? ' · teste' : ''}
+                        {c.ainda_nao_saiu ? ' · ainda não saiu' : ''}
                       </Badge>
                     )
                   }
@@ -160,6 +161,11 @@ export default async function PaginaCampanhasEmail({ searchParams }: PageProps<'
                         </Badge>
                       )}
                       {c.modo_teste && <p className="mt-1 text-[11px] font-medium text-alerta">modo de teste</p>}
+                      {c.ainda_nao_saiu && (
+                        <p className="mt-1 max-w-[200px] text-[11px] font-medium text-alerta" title={c.erro ?? undefined}>
+                          ainda não saiu · tentando de novo
+                        </p>
+                      )}
                     </TD>
                     <TD className="max-w-[240px]">
                       <p className="truncate text-[13px] text-suave" title={c.publico_descricao ?? undefined}>

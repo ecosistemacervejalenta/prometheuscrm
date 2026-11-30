@@ -131,6 +131,24 @@ export function segmentsOrfaos(
   })
 }
 
+/**
+ * Avisar no sino que a campanha travou (ainda não saiu e o CRM vai tentar de novo)? Recusa que pede
+ * alguém agir (validação, chave, domínio, cota…) → já; instabilidade (Resend fora do ar, limite de
+ * pedidos por segundo) → só depois de ~30 min (6 tentativas). Falha que não vem do Resend (rede,
+ * banco) também espera — e desiste antes, na 5ª: aí quem avisa é o "não saiu" do gatilho do banco.
+ * O "uma vez só" fica com quem avisa (confere se já avisou desta tentativa de envio).
+ * Lição do 1º envio real (30/11/2026): travou com a tela verde "Enviando" e ninguém soube.
+ */
+export function avisarQueTravou(tentativas: number, instabilidade: boolean): boolean {
+  return instabilidade ? tentativas >= 6 : true
+}
+
+/** Texto que termina com pontuação (para emendar outra frase depois). */
+export function comPonto(texto: string): string {
+  const limpo = texto.trim()
+  return /[.!?…:]$/.test(limpo) ? limpo : `${limpo}.`
+}
+
 /** Nome do Broadcast de uma campanha: o MESMO padrão dos segments ("Prometheus · <nome> · <8 hex>"). */
 export function nomeDoBroadcast(nomeCampanha: string, campanhaId: string): string {
   return nomeDoSegment(nomeCampanha, campanhaId)

@@ -12,6 +12,8 @@ import {
   dataDoResend,
   mascararEmail,
   mascararEmailsNoTexto,
+  avisarQueTravou,
+  comPonto,
   nomeDoBroadcast,
   nomeDoSegment,
   rascunhosOrfaos,
@@ -752,7 +754,12 @@ async function processarCampanha(ctx: Contexto, inicial: Campanha, estado: Estad
           `${loja.mensagem} Passaram 2 h da hora marcada sem conseguir conferir os preços: nada foi enviado. Confira a conexão com a Shopify e agende de novo.`,
         )
       }
-      if (c.erro !== loja.mensagem) await anotar(ctx.admin, c.id, { erro: loja.mensagem.slice(0, 500) })
+      if (c.erro !== loja.mensagem) {
+        // Travou esperando a Shopify: avisa no sino (uma vez; depois de 2 h a campanha falha e avisa de novo).
+        if (await anotar(ctx.admin, c.id, { erro: loja.mensagem.slice(0, 500) })) {
+          await avisarCampanhaTravada(ctx.admin, c, loja.mensagem, 'por até 2 h')
+        }
+      }
       return 'aguardando'
     }
   }
@@ -776,6 +783,43 @@ async function processarCampanha(ctx: Contexto, inicial: Campanha, estado: Estad
 }
 
 /**
+ * Sino: a campanha ainda não saiu e o CRM vai tentar de novo (avisa os administradores e quem
+ * criou). Falha no aviso não atrapalha o envio (fica só no log). Ao desistir, o gatilho do banco
+ * avisa de novo ("não saiu").
+ */
+async function avisarCampanhaTravada(admin: ClienteAdmin, c: Campanha, motivo: string, prazo: string): Promise<void> {
+  try {
+    // Uma vez por tentativa de envio: já avisou desde que ela começou a sair? (não depende do contador)
+    const { count, error: erroJa } = await admin
+      .from('notificacoes')
+      .select('id', { count: 'exact', head: true })
+      .eq('email_campanha_id', c.id)
+      .eq('tipo', 'email_campanha_falhou')
+      .gte('criado_em', c.iniciada_em ?? c.criado_em)
+    if (erroJa) throw new Error(`notificacoes: ${erroJa.message}`)
+    if ((count ?? 0) > 0) return
+    const criador = c.criado_por && /^[0-9a-f-]{36}$/i.test(c.criado_por) ? c.criado_por : null
+    let consulta = admin.from('perfis').select('id').eq('ativo', true)
+    consulta = criador ? consulta.or(`papel.eq.admin,id.eq.${criador}`) : consulta.eq('papel', 'admin')
+    const { data: perfis, error } = await consulta
+    if (error) throw new Error(`perfis: ${error.message}`)
+    if (!perfis?.length) return
+    const { error: erroAviso } = await admin.from('notificacoes').insert(
+      perfis.map((p) => ({
+        perfil_id: p.id,
+        tipo: 'email_campanha_falhou',
+        email_campanha_id: c.id,
+        titulo: `Campanha de e-mail travada · ${c.nome}`.slice(0, 200),
+        texto: `${comPonto(motivo.slice(0, 200))} O CRM tenta de novo a cada 5 minutos (${prazo}); nada foi enviado ainda.`.slice(0, 300),
+      })),
+    )
+    if (erroAviso) throw new Error(`notificacoes: ${erroAviso.message}`)
+  } catch (erro) {
+    console.error('[email] aviso de campanha travada', c.id, resumoDoErro(erro))
+  }
+}
+
+/**
  * Erro numa campanha: toda falha conta tentativa. Sem Broadcast: erro definitivo desiste em 5
  * rodadas; passageiro ou da conexão (Resend fora do ar, 429, chave/domínio) em ~24 h — a campanha
  * não fica presa para sempre. Com Broadcast gravado (inclusive nesta rodada, se o /send falhou), o
@@ -793,7 +837,13 @@ async function registrarFalha(ctx: Contexto, c: Campanha, e: unknown, erros: str
     const desistir =
       !atual.resend_broadcast_id && (ehErroResend(e, 'contatos') || tentativas >= (passageiro ? MAX_TENTATIVAS_PASSAGEIRAS : MAX_TENTATIVAS))
     if (!desistir) {
-      await anotar(ctx.admin, c.id, { erro: mensagem, tentativas })
+      const anotou = await anotar(ctx.admin, c.id, { erro: mensagem, tentativas })
+      // Ainda não saiu e vai tentar de novo: avisa no sino (uma vez) para dar tempo de agir. Falha que
+      // não vem do Resend (rede, banco) conta como instabilidade: só avisa se durar.
+      const instabilidade = !(e instanceof ErroResend) || ehErroResend(e, 'fora_do_ar', 'limite')
+      if (anotou && !atual.resend_broadcast_id && avisarQueTravou(tentativas, instabilidade)) {
+        await avisarCampanhaTravada(ctx.admin, c, mensagem, passageiro ? 'por até 24 h' : `até ${MAX_TENTATIVAS} vezes`)
+      }
       return 'aguardando'
     }
     const erro = ehErroResend(e, 'contatos') ? mensagem : `${mensagem} (desistiu depois de ${tentativas} tentativas)`.slice(0, 500)
