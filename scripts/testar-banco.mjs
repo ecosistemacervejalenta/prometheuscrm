@@ -2256,6 +2256,25 @@ await db.exec(`reset role;`)
   await expectError('e-mail: rotina ligada não troca para layout sem link de descadastro',
     `update email_rotinas set template_id = $1 where id = $2`, [tplSemLink, rotina.id])
   await db.exec(`reset role;`)
+
+  // Sino: campanha de e-mail que não sai avisa os administradores e quem criou (uma vez por falha).
+  {
+    await db.exec(como(uid2))
+    const campF = (await um(`insert into email_campanhas (nome, assunto, html, filtro) values ('Promo falha', 'Oi', '<a href="{{link_descadastro}}">x</a>', '{}') returning id`)).id
+    // Sem login (como a rodada do envio): todos os que devem saber recebem.
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`)
+    await q(`update email_campanhas set status = 'falhou', erro = 'O preço mudou (Guinness).' where id = $1`, [campF])
+    expectEq('e-mail: campanha que não saiu avisa no sino o admin e quem criou, com o motivo',
+      await um(`select count(*) filter (where perfil_id = $2)::int admin, count(*) filter (where perfil_id = $3)::int criador,
+        min(tipo) tipo, min(titulo) titulo, min(texto) texto from notificacoes where email_campanha_id = $1`, [campF, uid, uid2]),
+      { admin: 1, criador: 1, tipo: 'email_campanha_falhou', titulo: 'Campanha de e-mail não saiu · Promo falha', texto: 'O preço mudou (Guinness).' })
+    await q(`update email_campanhas set erro = 'Outro motivo.' where id = $1`, [campF])
+    await q(`update email_campanhas set status = 'falhou' where id = $1`, [campF])
+    expectEq('e-mail: regravar a falha não repete o aviso', (await um(`select count(*)::int n from notificacoes where email_campanha_id = $1`, [campF])).n, 2)
+    const campOk = (await um(`insert into email_campanhas (nome, assunto, html, filtro) values ('Promo ok', 'Oi', '<a href="{{link_descadastro}}">x</a>', '{}') returning id`)).id
+    await q(`update email_campanhas set status = 'enviada' where id = $1`, [campOk])
+    expectEq('e-mail: campanha que saiu não avisa', (await um(`select count(*)::int n from notificacoes where email_campanha_id = $1`, [campOk])).n, 0)
+  }
 }
 
 if (falhas > 0) {

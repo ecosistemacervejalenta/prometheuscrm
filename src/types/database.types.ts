@@ -3681,6 +3681,7 @@ export type Database = {
           criado_em: string
           id: string
           lida_em: string | null
+          email_campanha_id: string | null
           lote_cerveja_id: string | null
           pedido_id: string | null
           perfil_id: string
@@ -3697,6 +3698,7 @@ export type Database = {
           criado_em?: string
           id?: string
           lida_em?: string | null
+          email_campanha_id?: string | null
           lote_cerveja_id?: string | null
           pedido_id?: string | null
           perfil_id: string
@@ -3713,6 +3715,7 @@ export type Database = {
           criado_em?: string
           id?: string
           lida_em?: string | null
+          email_campanha_id?: string | null
           lote_cerveja_id?: string | null
           pedido_id?: string | null
           perfil_id?: string
