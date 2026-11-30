@@ -15,6 +15,7 @@ import {
   Megaphone,
   MessagesSquare,
   Rocket,
+  Scale,
   Settings,
   ShoppingBag,
   TicketPercent,
@@ -85,6 +86,7 @@ export function MobileNav({ perfil, contagens, avisos }: Pick<PropsSidebar, 'per
   const itensMais: ItemMais[] = [
     { href: '/tarefas', rotulo: 'Tarefas', icone: ListTodo, cor: '#5b48d6', contagem: contagens.tarefas },
     { href: '/pedidos', rotulo: 'Pedidos', icone: ShoppingBag, cor: '#2a78d6', contagem: contagens.aReceber },
+    { href: '/mercado-livre', rotulo: 'Conferência Mercado Livre', icone: Scale, cor: '#d9a400' },
     { href: '/clientes/grupo-vip', rotulo: 'Clientes do Grupo VIP', icone: Users, cor: '#c8930a', contagem: contagens.clientesVip },
     { href: '/clientes/por-estilo', rotulo: 'Clientes por estilo', icone: Hop, cor: '#149a66' },
     { href: '/grupo-vip', rotulo: 'Painel VIP', icone: Crown, cor: '#c8930a' },

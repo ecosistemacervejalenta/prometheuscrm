@@ -1,0 +1,101 @@
+'use client'
+
+import { Save } from 'lucide-react'
+
+import { ActionForm, SubmitButton, type AcaoFormulario } from '@/components/form/action-form'
+import { Checkbox, Field, Input, MoneyInput } from '@/components/form/fields'
+import { valorParaInput } from '@/lib/format'
+import { mascararWhatsapp } from '@/lib/whatsapp'
+
+/** Formulários de Mercado Livre › Avisos e ajustes (só administradores salvam). */
+
+/** Quantos números podem receber o aviso de prejuízo. */
+const CAMPOS_DE_NUMERO = 4
+
+/** "5511987654321" → "(11) 98765-4321" */
+const numeroParaCampo = (numero: string | undefined) => (numero ? mascararWhatsapp(numero.replace(/^55(?=\d{10,11}$)/, '')) : '')
+
+export function FormularioAvisos({ acao, ativo, numeros, podeEditar }: { acao: AcaoFormulario; ativo: boolean; numeros: string[]; podeEditar: boolean }) {
+  return (
+    <ActionForm action={acao} className="space-y-4">
+      <fieldset disabled={!podeEditar} className="space-y-4">
+        <Checkbox
+          name="aviso_ativo"
+          defaultChecked={ativo}
+          label="Avisar por WhatsApp quando uma venda der prejuízo"
+          descricao="A mensagem sai do WhatsApp da loja assim que a venda entra, com a conta completa. Uma vez por venda."
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          {Array.from({ length: CAMPOS_DE_NUMERO }, (_, i) => (
+            <label key={i} className="block min-w-0">
+              <span className="mb-1.5 block text-[13px] font-semibold text-ink">WhatsApp {i + 1}</span>
+              <Input
+                id={`numero-${i}`}
+                name="numeros"
+                inputMode="tel"
+                autoComplete="off"
+                className="tipo-dado"
+                placeholder="(11) 98765-4321"
+                defaultValue={numeroParaCampo(numeros[i])}
+              />
+            </label>
+          ))}
+        </div>
+        <p className="text-[13px] text-suave">DDD + celular. Deixe vazio o que não usar.</p>
+      </fieldset>
+      {podeEditar && (
+        <SubmitButton variante="escuro">
+          <Save aria-hidden /> Salvar avisos
+        </SubmitButton>
+      )}
+    </ActionForm>
+  )
+}
+
+export function FormularioParametros({
+  acao,
+  impostoPercentual,
+  custoExtraVenda,
+  custoFlex,
+  podeEditar,
+}: {
+  acao: AcaoFormulario
+  impostoPercentual: number
+  custoExtraVenda: number
+  custoFlex: number
+  podeEditar: boolean
+}) {
+  return (
+    <ActionForm action={acao} className="space-y-4">
+      <fieldset disabled={!podeEditar} className="grid gap-4 sm:grid-cols-3">
+        <Field label="Imposto sobre a venda" name="imposto_percentual" dica="% do valor dos produtos (ex.: Simples). 0 = não entra.">
+          <div className="relative">
+            <Input
+              name="imposto_percentual"
+              inputMode="decimal"
+              autoComplete="off"
+              className="tipo-dado pr-9"
+              placeholder="0"
+              defaultValue={impostoPercentual ? String(impostoPercentual).replace('.', ',') : ''}
+            />
+            <span className="tipo-dado pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-suave">%</span>
+          </div>
+        </Field>
+        <Field label="Custo extra por venda" name="custo_extra_venda" dica="Embalagem, etiqueta, fita. 0 = não entra.">
+          <MoneyInput name="custo_extra_venda" defaultValue={custoExtraVenda ? valorParaInput(custoExtraVenda) : ''} />
+        </Field>
+        <Field label="Entrega nas vendas Flex" name="custo_flex" dica="Quanto custa o entregador por venda Flex. 0 = não entra.">
+          <MoneyInput name="custo_flex" defaultValue={custoFlex ? valorParaInput(custoFlex) : ''} />
+        </Field>
+      </fieldset>
+      {podeEditar && (
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton variante="escuro">
+            <Save aria-hidden /> Salvar parâmetros
+          </SubmitButton>
+          <p className="min-w-0 flex-1 basis-56 text-[13px] text-suave">Ao salvar, a conta das vendas dos últimos 90 dias é refeita com os valores novos.</p>
+        </div>
+      )}
+    </ActionForm>
+  )
+}

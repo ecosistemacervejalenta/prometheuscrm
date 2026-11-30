@@ -2461,6 +2461,332 @@ export type Database = {
           },
         ]
       }
+      ml_avisos_prejuizo: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          enviado_em: string | null
+          erro: string | null
+          id: string
+          mensagem: string
+          numero: string
+          status: string
+          tentativas: number
+          teste: boolean
+          venda_id: number | null
+        }
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          enviado_em?: string | null
+          erro?: string | null
+          id?: string
+          mensagem: string
+          numero: string
+          status?: string
+          tentativas?: number
+          teste?: boolean
+          venda_id?: number | null
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          enviado_em?: string | null
+          erro?: string | null
+          id?: string
+          mensagem?: string
+          numero?: string
+          status?: string
+          tentativas?: number
+          teste?: boolean
+          venda_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ml_avisos_prejuizo_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ml_avisos_prejuizo_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "ml_vendas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ml_conferencia: {
+        Row: {
+          atualizadas_ate: string | null
+          atualizado_em: string
+          avisar_desde: string
+          aviso_ativo: boolean
+          aviso_numeros: string[]
+          custo_extra_venda: number
+          custo_flex: number
+          custos_erro: string | null
+          custos_lidos_em: string | null
+          erro: string | null
+          historico_ate: string | null
+          historico_concluido_em: string | null
+          id: number
+          importar_desde: string
+          imposto_percentual: number
+          sincronizado_em: string | null
+          sincronizando_desde: string | null
+        }
+        Insert: {
+          atualizadas_ate?: string | null
+          atualizado_em?: string
+          avisar_desde?: string
+          aviso_ativo?: boolean
+          aviso_numeros?: string[]
+          custo_extra_venda?: number
+          custo_flex?: number
+          custos_erro?: string | null
+          custos_lidos_em?: string | null
+          erro?: string | null
+          historico_ate?: string | null
+          historico_concluido_em?: string | null
+          id?: number
+          importar_desde?: string
+          imposto_percentual?: number
+          sincronizado_em?: string | null
+          sincronizando_desde?: string | null
+        }
+        Update: {
+          atualizadas_ate?: string | null
+          atualizado_em?: string
+          avisar_desde?: string
+          aviso_ativo?: boolean
+          aviso_numeros?: string[]
+          custo_extra_venda?: number
+          custo_flex?: number
+          custos_erro?: string | null
+          custos_lidos_em?: string | null
+          erro?: string | null
+          historico_ate?: string | null
+          historico_concluido_em?: string | null
+          id?: number
+          importar_desde?: string
+          imposto_percentual?: number
+          sincronizado_em?: string | null
+          sincronizando_desde?: string | null
+        }
+        Relationships: []
+      }
+      ml_venda_itens: {
+        Row: {
+          cancelado: boolean
+          custo: number | null
+          custo_extra: number
+          custo_origem: string | null
+          custo_unitario: number | null
+          frete: number
+          id: string
+          imposto: number
+          item_id: string | null
+          linha: number
+          olist_id: number | null
+          outros: number
+          pedido_id: number
+          preco_unitario: number
+          quantidade: number
+          resultado: number | null
+          sku: string | null
+          tarifa: number
+          tipo_anuncio: string | null
+          titulo: string
+          valor: number
+          venda_id: number
+        }
+        Insert: {
+          cancelado?: boolean
+          custo?: number | null
+          custo_extra?: number
+          custo_origem?: string | null
+          custo_unitario?: number | null
+          frete?: number
+          id?: string
+          imposto?: number
+          item_id?: string | null
+          linha?: number
+          olist_id?: number | null
+          outros?: number
+          pedido_id: number
+          preco_unitario?: number
+          quantidade: number
+          resultado?: number | null
+          sku?: string | null
+          tarifa?: number
+          tipo_anuncio?: string | null
+          titulo: string
+          valor?: number
+          venda_id: number
+        }
+        Update: {
+          cancelado?: boolean
+          custo?: number | null
+          custo_extra?: number
+          custo_origem?: string | null
+          custo_unitario?: number | null
+          frete?: number
+          id?: string
+          imposto?: number
+          item_id?: string | null
+          linha?: number
+          olist_id?: number | null
+          outros?: number
+          pedido_id?: number
+          preco_unitario?: number
+          quantidade?: number
+          resultado?: number | null
+          sku?: string | null
+          tarifa?: number
+          tipo_anuncio?: string | null
+          titulo?: string
+          valor?: number
+          venda_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ml_venda_itens_venda_id_fkey"
+            columns: ["venda_id"]
+            isOneToOne: false
+            referencedRelation: "ml_vendas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ml_vendas: {
+        Row: {
+          atualizada_ml_em: string | null
+          aviso_em: string | null
+          busca: string | null
+          cobrancas: Json
+          comprador: string | null
+          criado_em: string
+          custo_extra: number
+          custo_produtos: number | null
+          envio_id: number | null
+          envio_status: string | null
+          frete_comprador: number
+          frete_descontado: boolean
+          frete_loja: number
+          frete_total: number
+          id: number
+          imposto: number
+          itens_com_prejuizo: number
+          itens_sem_custo: number
+          liberacao_em: string | null
+          liberado: boolean
+          liquido: number
+          liquido_ml: number
+          logistica: string | null
+          margem: number | null
+          outros_ajustes: number
+          pack_id: number | null
+          pago_comprador: number
+          pedidos: number[]
+          reembolsado: number
+          resultado: number | null
+          revisar: string | null
+          sincronizada_em: string
+          situacao: string
+          status: string
+          tarifas: number
+          unidades: number
+          valor_produtos: number
+          valores_finais: boolean
+          vendida_em: string
+        }
+        Insert: {
+          atualizada_ml_em?: string | null
+          aviso_em?: string | null
+          busca?: string | null
+          cobrancas?: Json
+          comprador?: string | null
+          criado_em?: string
+          custo_extra?: number
+          custo_produtos?: number | null
+          envio_id?: number | null
+          envio_status?: string | null
+          frete_comprador?: number
+          frete_descontado?: boolean
+          frete_loja?: number
+          frete_total?: number
+          id: number
+          imposto?: number
+          itens_com_prejuizo?: number
+          itens_sem_custo?: number
+          liberacao_em?: string | null
+          liberado?: boolean
+          liquido?: number
+          liquido_ml?: number
+          logistica?: string | null
+          margem?: number | null
+          outros_ajustes?: number
+          pack_id?: number | null
+          pago_comprador?: number
+          pedidos: number[]
+          reembolsado?: number
+          resultado?: number | null
+          revisar?: string | null
+          sincronizada_em?: string
+          situacao: string
+          status: string
+          tarifas?: number
+          unidades?: number
+          valor_produtos?: number
+          valores_finais?: boolean
+          vendida_em: string
+        }
+        Update: {
+          atualizada_ml_em?: string | null
+          aviso_em?: string | null
+          busca?: string | null
+          cobrancas?: Json
+          comprador?: string | null
+          criado_em?: string
+          custo_extra?: number
+          custo_produtos?: number | null
+          envio_id?: number | null
+          envio_status?: string | null
+          frete_comprador?: number
+          frete_descontado?: boolean
+          frete_loja?: number
+          frete_total?: number
+          id?: number
+          imposto?: number
+          itens_com_prejuizo?: number
+          itens_sem_custo?: number
+          liberacao_em?: string | null
+          liberado?: boolean
+          liquido?: number
+          liquido_ml?: number
+          logistica?: string | null
+          margem?: number | null
+          outros_ajustes?: number
+          pack_id?: number | null
+          pago_comprador?: number
+          pedidos?: number[]
+          reembolsado?: number
+          resultado?: number | null
+          revisar?: string | null
+          sincronizada_em?: string
+          situacao?: string
+          status?: string
+          tarifas?: number
+          unidades?: number
+          valor_produtos?: number
+          valores_finais?: boolean
+          vendida_em?: string
+        }
+        Relationships: []
+      }
       movimentos_estoque_olist: {
         Row: {
           criado_em: string
@@ -2655,6 +2981,45 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      olist_custos: {
+        Row: {
+          componentes: Json | null
+          componentes_lidos_em: string | null
+          custo_medio: number
+          lido_em: string
+          nome: string
+          olist_id: number
+          preco_custo: number
+          situacao: string | null
+          sku: string | null
+          tipo: string | null
+        }
+        Insert: {
+          componentes?: Json | null
+          componentes_lidos_em?: string | null
+          custo_medio?: number
+          lido_em?: string
+          nome: string
+          olist_id: number
+          preco_custo?: number
+          situacao?: string | null
+          sku?: string | null
+          tipo?: string | null
+        }
+        Update: {
+          componentes?: Json | null
+          componentes_lidos_em?: string | null
+          custo_medio?: number
+          lido_em?: string
+          nome?: string
+          olist_id?: number
+          preco_custo?: number
+          situacao?: string | null
+          sku?: string | null
+          tipo?: string | null
+        }
+        Relationships: []
       }
       pedido_itens: {
         Row: {
@@ -5116,6 +5481,33 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      gravar_venda_ml: {
+        Args: { p_itens: Json; p_venda: Json }
+        Returns: undefined
+      }
+      ml_resultado_por_produto: {
+        Args: { p_fim: string; p_inicio: string }
+        Returns: {
+          custo: number | null
+          custo_unitario: number | null
+          frete: number
+          olist_id: number | null
+          resultado: number | null
+          sem_custo: boolean
+          sku: string
+          tarifas: number
+          titulo: string
+          ultima_venda: string
+          unidades: number
+          vendas: number
+          vendas_com_prejuizo: number
+          vendido: number
+        }[]
+      }
+      registrar_avisos_prejuizo: {
+        Args: { p_mensagem: string; p_venda_id: number }
+        Returns: Database["public"]["Tables"]["ml_avisos_prejuizo"]["Row"][]
       }
       registrar_alerta_ml: {
         Args: {

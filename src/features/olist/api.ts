@@ -512,3 +512,63 @@ export async function lancarBalancoEstoqueOlist(
   })) as { idLancamento?: number } | null
   return typeof r?.idLancamento === 'number' ? r.idLancamento : null
 }
+
+// -----------------------------------------------------------------------------
+// Custos (conferência de vendas do Mercado Livre) — somente leitura
+// -----------------------------------------------------------------------------
+
+/** Custo de um produto como a listagem da Olist informa. */
+export type CustoProdutoOlist = {
+  id: number
+  sku: string | null
+  nome: string
+  /** S simples · K kit · V variação · P pai de variações. */
+  tipo: string | null
+  /** A ativo · I inativo · E excluído. */
+  situacao: string | null
+  /** "Preço de custo" do cadastro. */
+  precoCusto: number
+  /** Custo médio calculado pela Olist a partir das entradas de estoque. */
+  custoMedio: number
+}
+
+/**
+ * Todos os produtos da Olist (ativos, inativos e excluídos) com o preço de custo e o custo médio.
+ * A própria listagem traz os dois valores: 1 chamada a cada 100 produtos.
+ */
+export async function listarCustosOlist(accessToken: string): Promise<CustoProdutoOlist[]> {
+  const custo = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+  const produtos: CustoProdutoOlist[] = []
+  for (let offset = 0; ; offset += POR_PAGINA) {
+    const params = new URLSearchParams({ limit: String(POR_PAGINA), offset: String(offset) })
+    const pagina = (await get(`/produtos?${params}`, accessToken)) as {
+      itens?: Array<ProdutoListadoOlist & { precos?: { precoCusto?: number | null; precoCustoMedio?: number | null } | null }>
+      paginacao?: { total?: number }
+    } | null
+    const itens = pagina?.itens ?? []
+    for (const p of itens) {
+      if (typeof p.id !== 'number') continue
+      produtos.push({
+        id: p.id,
+        sku: p.sku?.trim() || null,
+        nome: p.descricao?.trim() || `Produto ${p.id}`,
+        tipo: p.tipo ?? null,
+        situacao: p.situacao ?? null,
+        precoCusto: custo(p.precos?.precoCusto),
+        custoMedio: custo(p.precos?.precoCustoMedio),
+      })
+    }
+    const total = pagina?.paginacao?.total ?? 0
+    if (itens.length < POR_PAGINA || offset + POR_PAGINA >= total) return produtos
+  }
+}
+
+/** Cervejas de um kit com a quantidade de cada uma (para somar o custo de um kit sem preço de custo). */
+export async function obterComponentesDoKitOlist(accessToken: string, id: number): Promise<Array<{ id: number; sku: string | null; nome: string; quantidade: number }>> {
+  const p = (await requisicao(`/produtos/${id}`, accessToken, { esperarLimite: false })) as ProdutoDetalheOlist | null
+  return (p?.kit ?? []).flatMap((k) =>
+    typeof k.produto?.id === 'number' && numeroOuZero(k.quantidade) > 0
+      ? [{ id: k.produto.id, sku: k.produto.sku?.trim() || null, nome: k.produto.descricao?.trim() || `Produto ${k.produto.id}`, quantidade: numeroOuZero(k.quantidade) }]
+      : [],
+  )
+}

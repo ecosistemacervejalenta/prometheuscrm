@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { conferirPedidoNotificado } from '@/features/conferencia-ml/sincronizacao'
 import { entregarEventoAgora, type EntregaEvento } from '@/features/integracoes/eventos'
 import { formatarDataHora, formatarMoeda } from '@/lib/format'
 import type { createAdminClient } from '@/lib/supabase/admin'
@@ -15,7 +16,9 @@ import { acessoMercadoLivre } from './rotina'
  *   • questions      → pergunta nova em anúncio (status UNANSWERED);
  *   • messages       → mensagem pós-venda recebida (subtópico "created");
  *   • post_purchase  → reclamação, devolução, troca ou cancelamento aberto pelo comprador,
- *                      e de novo quando a reclamação vai para mediação com o Mercado Livre.
+ *                      e de novo quando a reclamação vai para mediação com o Mercado Livre;
+ *   • orders_v2      → venda nova ou mexida: vai para a conferência de vendas (conferencia-ml),
+ *                      que faz a conta do resultado e avisa por WhatsApp se deu prejuízo.
  * Quem fala com o grupo é o n8n: o CRM manda o evento mercado_livre.alerta pela fila de webhooks
  * com a mensagem pronta (o mesmo caminho dos avisos de validade dos lotes). Cada coisa avisa uma
  * vez só (tabela ml_alertas, coluna chave) — o Mercado Livre repete notificações.
@@ -368,8 +371,11 @@ export async function registrarEEntregar(supabase: Admin, alerta: AlertaMl, perf
   return entregarEventoAgora(eventoId)
 }
 
-/** Processa uma notificação do Mercado Livre (já respondida com 200). */
-export async function processarNotificacaoMercadoLivre(supabase: Admin, aviso: NotificacaoMercadoLivre | null) {
+/**
+ * Processa uma notificação do Mercado Livre (já respondida com 200). `site`: endereço do CRM,
+ * para o link do aviso de prejuízo.
+ */
+export async function processarNotificacaoMercadoLivre(supabase: Admin, aviso: NotificacaoMercadoLivre | null, site: string) {
   if (!aviso?.topic || !aviso.resource) return
   const { data: conexao } = await supabase
     .from('integracao_marketplace')
@@ -382,6 +388,12 @@ export async function processarNotificacaoMercadoLivre(supabase: Admin, aviso: N
   if (conexao.conta_id && aviso.user_id != null && String(aviso.user_id) !== conexao.conta_id) return
 
   const topico = aviso.topic
+  // Venda nova ou mexida: a conferência de vendas faz a conta na hora (e avisa se deu prejuízo).
+  if (topico === 'orders_v2' || topico === 'orders') {
+    const pedidoId = Number(aviso.resource.match(/orders\/(\d+)/)?.[1])
+    if (pedidoId) await conferirPedidoNotificado(supabase, pedidoId, site)
+    return
+  }
   const quer =
     topico === 'questions' ||
     (topico === 'messages' && !(aviso.actions?.length && !aviso.actions.includes('created'))) ||

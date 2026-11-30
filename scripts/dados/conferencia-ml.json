@@ -1,0 +1,3327 @@
+{
+ "origem": "Respostas reais das APIs do Mercado Livre, Mercado Pago e Olist (2026-11-29), só com os campos usados. Valores, datas e situações são os reais; números de venda, pedido, pagamento e envio, títulos, SKUs e códigos dos produtos foram trocados por fictícios, e não há dado do comprador.",
+ "catalogo": [
+  {
+   "olist_id": 1001,
+   "sku": "T001",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 46.7,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1002,
+   "sku": "T002",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 9.5,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1003,
+   "sku": "T003",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 11.9,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1004,
+   "sku": "T004",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 41.29,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1005,
+   "sku": "T005",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 11.54,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1006,
+   "sku": "T006",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 18.8,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1007,
+   "sku": "T007",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 18.8,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1008,
+   "sku": "T008",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 10.77,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1009,
+   "sku": "T009",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 45.9,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1010,
+   "sku": "T010",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 29,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1011,
+   "sku": "T011",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 14.5,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1012,
+   "sku": "T012",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 16,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1013,
+   "sku": "T013",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 0,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1014,
+   "sku": "T014",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 26.9,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1015,
+   "sku": "T015",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 23.9,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1016,
+   "sku": "T016",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 20.75,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1017,
+   "sku": "T017",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 20.75,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1018,
+   "sku": "T018",
+   "tipo": "K",
+   "situacao": "A",
+   "preco_custo": 83,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1019,
+   "sku": "T019",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 27.5,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1020,
+   "sku": "T020",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 26,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1021,
+   "sku": "T021",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 26,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1022,
+   "sku": "T022",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 16.4,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1023,
+   "sku": "T023",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 27.5,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1024,
+   "sku": "T024",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 22,
+   "custo_medio": 22,
+   "componentes": null
+  },
+  {
+   "olist_id": 1025,
+   "sku": "T025",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 21,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1026,
+   "sku": "T026",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 18.5,
+   "custo_medio": 0,
+   "componentes": null
+  },
+  {
+   "olist_id": 1027,
+   "sku": "T027",
+   "tipo": "S",
+   "situacao": "A",
+   "preco_custo": 25.5,
+   "custo_medio": 0,
+   "componentes": null
+  }
+ ],
+ "vendas": [
+  {
+   "nome": "prejuizo_por_um_centavo",
+   "id": 7000000001,
+   "pedidos": [
+    {
+     "id": 5000000001,
+     "pack_id": 7000000001,
+     "status": "paid",
+     "date_created": "2026-11-03T11:47:36.000-04:00",
+     "last_updated": "2026-11-11T08:26:41.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR1"
+     },
+     "shipping": {
+      "id": 6000000001
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000001",
+        "title": "Cerveja de teste T006",
+        "seller_sku": "T006",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 23.94,
+       "sale_fee": 3.35,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000001,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 23.94,
+       "total_paid_amount": 23.94,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000001,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 23.94,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 18.79,
+      "total_paid_amount": 23.94
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.03,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.66,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 2.66,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_fulfillment",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 1.8,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-05T18:25:51.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 1.8
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000001,
+    "status": "delivered",
+    "logistic": {
+     "type": "fulfillment"
+    }
+   }
+  },
+  {
+   "nome": "frete_do_comprador_em_pagamento_a_parte",
+   "id": 7000000002,
+   "pedidos": [
+    {
+     "id": 5000000002,
+     "pack_id": 7000000002,
+     "status": "paid",
+     "date_created": "2026-11-24T07:04:35.000-04:00",
+     "last_updated": "2026-11-25T10:05:09.000-04:00",
+     "date_last_updated": "2026-11-25T14:05:11+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR2"
+     },
+     "shipping": {
+      "id": 6000000002
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000002",
+        "title": "Cerveja de teste T002",
+        "seller_sku": "T002",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 26.9,
+       "sale_fee": 3.77,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000002,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 26.9,
+       "total_paid_amount": 26.9,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000002,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 26.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 4.69,
+      "total_paid_amount": 26.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.03,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 3.74,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_cross_docking",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 18.44,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T10:04:31.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "pagamentosDoEnvio": [
+    {
+     "id": 8000000003,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 10.99,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 10.99,
+      "total_paid_amount": 10.99
+     },
+     "charges_details": [],
+     "money_release_date": "2026-12-03T10:04:31.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "custos": {
+    "senders": [
+     {
+      "cost": 7.45
+     }
+    ],
+    "receiver": {
+     "cost": 10.99
+    }
+   },
+   "envio": {
+    "id": 6000000002,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "carrinho_com_frete_do_comprador_a_parte",
+   "id": 7000000003,
+   "pedidos": [
+    {
+     "id": 5000000003,
+     "pack_id": 7000000003,
+     "status": "paid",
+     "date_created": "2026-11-27T22:42:11.000-04:00",
+     "last_updated": "2026-11-27T22:43:44.000-04:00",
+     "date_last_updated": "2026-11-30T00:05:21+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR3"
+     },
+     "shipping": {
+      "id": 6000000003
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000003",
+        "title": "Cerveja de teste T012",
+        "seller_sku": "T012",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 36.9,
+       "sale_fee": 5.17,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000004,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 36.9,
+       "total_paid_amount": 36.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000004,
+     "pack_id": 7000000003,
+     "status": "paid",
+     "date_created": "2026-11-27T22:42:11.000-04:00",
+     "last_updated": "2026-11-27T22:43:56.000-04:00",
+     "date_last_updated": "2026-11-30T00:05:21+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR3"
+     },
+     "shipping": {
+      "id": 6000000003
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000004",
+        "title": "Cerveja de teste T011",
+        "seller_sku": "T011",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 34.9,
+       "sale_fee": 4.89,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000005,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 34.9,
+       "total_paid_amount": 34.9,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000004,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 36.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 11.84,
+      "total_paid_amount": 36.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.04,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 5.13,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_cross_docking",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 19.89,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-25T22:42:13.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000005,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 34.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 30.01,
+      "total_paid_amount": 34.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.03,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 4.86,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-25T22:42:14.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "pagamentosDoEnvio": [
+    {
+     "id": 8000000006,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 5.99,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 5.99,
+      "total_paid_amount": 5.99
+     },
+     "charges_details": [],
+     "money_release_date": "2026-12-25T22:42:20.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "custos": {
+    "senders": [
+     {
+      "cost": 13.9
+     }
+    ],
+    "receiver": {
+     "cost": 5.99
+    }
+   },
+   "envio": {
+    "id": 6000000003,
+    "status": "ready_to_ship",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "frete_do_comprador_ainda_nao_repassado",
+   "id": 7000000004,
+   "pedidos": [
+    {
+     "id": 5000000005,
+     "pack_id": 7000000004,
+     "status": "paid",
+     "date_created": "2026-11-26T22:12:45.000-04:00",
+     "last_updated": "2026-11-26T22:14:19.000-04:00",
+     "date_last_updated": "2026-11-28T08:11:20+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR4"
+     },
+     "shipping": {
+      "id": 6000000004
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000005",
+        "title": "Cerveja de teste T022",
+        "seller_sku": "T022",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 34.9,
+       "sale_fee": 4.89,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000007,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 34.9,
+       "total_paid_amount": 34.9,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000007,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 34.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 30.01,
+      "total_paid_amount": 34.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.03,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 4.86,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-24T22:12:47.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "pagamentosDoEnvio": [
+    {
+     "id": 8000000008,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 26.99,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 26.99,
+      "total_paid_amount": 26.99
+     },
+     "charges_details": [],
+     "money_release_date": "2026-12-24T22:12:47.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "custos": {
+    "senders": [
+     {
+      "cost": 7.15
+     }
+    ],
+    "receiver": {
+     "cost": 26.99
+    }
+   },
+   "envio": {
+    "id": 6000000004,
+    "status": "shipped",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "frete_debitado_fora_do_pagamento",
+   "id": 7000000005,
+   "pedidos": [
+    {
+     "id": 5000000006,
+     "pack_id": 7000000005,
+     "status": "paid",
+     "date_created": "2026-11-16T19:16:12.000-04:00",
+     "last_updated": "2026-11-19T15:38:36.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR5"
+     },
+     "shipping": {
+      "id": 6000000005
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000006",
+        "title": "Cerveja de teste T018",
+        "seller_sku": "T018",
+        "seller_custom_field": null
+       },
+       "quantity": 2,
+       "unit_price": 165.9,
+       "sale_fee": 23.23,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000009,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 331.8,
+       "total_paid_amount": 331.8,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000009,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 331.8,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 285.34,
+      "total_paid_amount": 331.8
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.96,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 9.12,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 36.38,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:48.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 48.7
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000005,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "carrinho_frete_fora_do_pagamento",
+   "id": 7000000006,
+   "pedidos": [
+    {
+     "id": 5000000007,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:20.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000007",
+        "title": "Cerveja de teste T010",
+        "seller_sku": "T010",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 55.99,
+       "sale_fee": 7.84,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000010,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 55.99,
+       "total_paid_amount": 55.99,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000008,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:19.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000008",
+        "title": "Cerveja de teste T026",
+        "seller_sku": "T026",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 41.9,
+       "sale_fee": 5.87,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000011,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 41.9,
+       "total_paid_amount": 41.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000009,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:19.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000009",
+        "title": "Cerveja de teste T025",
+        "seller_sku": "T025",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 47.9,
+       "sale_fee": 6.71,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000012,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 47.9,
+       "total_paid_amount": 47.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000010,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:20.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000010",
+        "title": "Cerveja de teste T020",
+        "seller_sku": "T020",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 45.99,
+       "sale_fee": 6.44,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000013,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 45.99,
+       "total_paid_amount": 45.99,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000011,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:20.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000011",
+        "title": "Cerveja de teste T024",
+        "seller_sku": "T024",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 48.9,
+       "sale_fee": 6.85,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000014,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 48.9,
+       "total_paid_amount": 48.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000012,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:19.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000012",
+        "title": "Cerveja de teste T015",
+        "seller_sku": "T015",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 48.9,
+       "sale_fee": 6.85,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000015,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 48.9,
+       "total_paid_amount": 48.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000013,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:19.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000013",
+        "title": "Cerveja de teste T007",
+        "seller_sku": "T007",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 39.9,
+       "sale_fee": 5.59,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000016,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 39.9,
+       "total_paid_amount": 39.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000014,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:20.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000014",
+        "title": "Cerveja de teste T014",
+        "seller_sku": "T014",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 54.9,
+       "sale_fee": 7.69,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000017,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 54.9,
+       "total_paid_amount": 54.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000015,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:19.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000015",
+        "title": "Cerveja de teste T027",
+        "seller_sku": "T027",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 51.9,
+       "sale_fee": 7.27,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000018,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 51.9,
+       "total_paid_amount": 51.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000016,
+     "pack_id": 7000000006,
+     "status": "paid",
+     "date_created": "2026-11-22T18:28:30.000-04:00",
+     "last_updated": "2026-11-25T08:05:20.000-04:00",
+     "date_last_updated": "2026-11-25T12:05:41+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "shipping": {
+      "id": 6000000006
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000016",
+        "title": "Cerveja de teste T023",
+        "seller_sku": "T023",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 54.99,
+       "sale_fee": 7.7,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000019,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 54.99,
+       "total_paid_amount": 54.99,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000010,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 55.99,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 48.15,
+      "total_paid_amount": 55.99
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.06,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 7.78,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000011,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 41.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 36.03,
+      "total_paid_amount": 41.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.04,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 5.83,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000012,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 47.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 41.19,
+      "total_paid_amount": 47.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 6.66,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000013,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 45.99,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 39.55,
+      "total_paid_amount": 45.99
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 6.39,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000014,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 48.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 42.05,
+      "total_paid_amount": 48.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 6.8,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000015,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 48.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 42.05,
+      "total_paid_amount": 48.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 6.8,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000016,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 39.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 34.31,
+      "total_paid_amount": 39.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.04,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 5.55,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000017,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 54.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 47.21,
+      "total_paid_amount": 54.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 7.64,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000018,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 51.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 44.63,
+      "total_paid_amount": 51.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 7.22,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    },
+    {
+     "id": 8000000019,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 54.99,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 47.29,
+      "total_paid_amount": 54.99
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 7.65,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T08:05:14.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 76.68
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000006,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "carrinho_frete_descontado",
+   "id": 7000000007,
+   "pedidos": [
+    {
+     "id": 5000000017,
+     "pack_id": 7000000007,
+     "status": "paid",
+     "date_created": "2026-11-19T01:23:28.000-04:00",
+     "last_updated": "2026-11-20T15:05:40.000-04:00",
+     "date_last_updated": "2026-11-20T19:06:03+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR7"
+     },
+     "shipping": {
+      "id": 6000000007
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000017",
+        "title": "Cerveja de teste T017",
+        "seller_sku": "T017",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 44.9,
+       "sale_fee": 6.29,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000020,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 44.9,
+       "total_paid_amount": 44.9,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000018,
+     "pack_id": 7000000007,
+     "status": "paid",
+     "date_created": "2026-11-19T01:23:28.000-04:00",
+     "last_updated": "2026-11-20T15:05:41.000-04:00",
+     "date_last_updated": "2026-11-20T19:06:03+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR7"
+     },
+     "shipping": {
+      "id": 6000000007
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000018",
+        "title": "Cerveja de teste T016",
+        "seller_sku": "T016",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 44.9,
+       "sale_fee": 6.29,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000021,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 44.9,
+       "total_paid_amount": 44.9,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000020,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 44.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 24.32,
+      "total_paid_amount": 44.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.04,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 6.25,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_cross_docking",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 14.29,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    },
+    {
+     "id": 8000000021,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 44.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 38.61,
+      "total_paid_amount": 44.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.04,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 6.25,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 14.29
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000007,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "frete_do_comprador_no_pagamento_do_pedido",
+   "id": 5000000019,
+   "pedidos": [
+    {
+     "id": 5000000019,
+     "pack_id": null,
+     "status": "paid",
+     "date_created": "2026-11-15T20:00:31.000-04:00",
+     "last_updated": "2026-11-17T13:05:06.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR8"
+     },
+     "shipping": {
+      "id": 6000000008
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000019",
+        "title": "Cerveja de teste T001",
+        "seller_sku": "T001",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 75.9,
+       "sale_fee": 10.63,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000022,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 75.9,
+       "total_paid_amount": 85.89,
+       "shipping_cost": 9.99
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000022,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 75.9,
+     "shipping_amount": 9.99,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 56.82,
+      "total_paid_amount": 85.89
+     },
+     "charges_details": [
+      {
+       "name": "shp_cross_docking",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 18.44,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.08,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 10.55,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 8.45
+     }
+    ],
+    "receiver": {
+     "cost": 9.99
+    }
+   },
+   "envio": {
+    "id": 6000000008,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "flex_sem_frete",
+   "id": 7000000008,
+   "pedidos": [
+    {
+     "id": 5000000020,
+     "pack_id": 7000000008,
+     "status": "paid",
+     "date_created": "2026-11-18T09:35:10.000-04:00",
+     "last_updated": "2026-11-18T16:59:15.000-04:00",
+     "date_last_updated": "2026-11-18T20:59:38+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR9"
+     },
+     "shipping": {
+      "id": 6000000009
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000020",
+        "title": "Cerveja de teste T019",
+        "seller_sku": "T019",
+        "seller_custom_field": null
+       },
+       "quantity": 4,
+       "unit_price": 54.99,
+       "sale_fee": 15.45,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000023,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 219.96,
+       "total_paid_amount": 219.96,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000021,
+     "pack_id": 7000000008,
+     "status": "paid",
+     "date_created": "2026-11-18T09:35:10.000-04:00",
+     "last_updated": "2026-11-18T16:59:15.000-04:00",
+     "date_last_updated": "2026-11-18T20:59:38+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR9"
+     },
+     "shipping": {
+      "id": 6000000009
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000021",
+        "title": "Cerveja de teste T021",
+        "seller_sku": "T021",
+        "seller_custom_field": null
+       },
+       "quantity": 6,
+       "unit_price": 45.99,
+       "sale_fee": 13.09,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000024,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 275.94,
+       "total_paid_amount": 275.94,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000023,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 219.96,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 158.16,
+      "total_paid_amount": 219.96
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.64,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 6.05,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 55.11,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    },
+    {
+     "id": 8000000024,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 275.94,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 197.4,
+      "total_paid_amount": 275.94
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.8,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 7.59,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 70.15,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 0
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000009,
+    "status": "delivered",
+    "logistic": {
+     "type": "self_service"
+    }
+   }
+  },
+  {
+   "nome": "flex_com_custo_no_envio",
+   "id": 7000000009,
+   "pedidos": [
+    {
+     "id": 5000000022,
+     "pack_id": 7000000009,
+     "status": "paid",
+     "date_created": "2026-11-24T10:13:21.000-04:00",
+     "last_updated": "2026-11-24T19:03:55.000-04:00",
+     "date_last_updated": "2026-11-24T23:04:11+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR10"
+     },
+     "shipping": {
+      "id": 6000000010
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000022",
+        "title": "Cerveja de teste T009",
+        "seller_sku": "T009",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 93.22,
+       "sale_fee": 13.05,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000025,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 93.22,
+       "total_paid_amount": 93.22,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000025,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 93.22,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 80.17,
+      "total_paid_amount": 93.22
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.09,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 12.96,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-02T18:57:42.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 9.8
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000010,
+    "status": "delivered",
+    "logistic": {
+     "type": "self_service"
+    }
+   }
+  },
+  {
+   "nome": "full",
+   "id": 7000000010,
+   "pedidos": [
+    {
+     "id": 5000000023,
+     "pack_id": 7000000010,
+     "status": "paid",
+     "date_created": "2026-11-19T20:33:46.000-04:00",
+     "last_updated": "2026-11-24T11:38:18.000-04:00",
+     "date_last_updated": "2026-11-24T15:38:43+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR11"
+     },
+     "shipping": {
+      "id": 6000000011
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000023",
+        "title": "Cerveja de teste T008",
+        "seller_sku": "T008",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 32.9,
+       "sale_fee": 4.61,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000026,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 32.9,
+       "total_paid_amount": 32.9,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000026,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 32.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 26.69,
+      "total_paid_amount": 32.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.1,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.9,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 3.61,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_fulfillment",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 1.6,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:48.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 1.6
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000011,
+    "status": "delivered",
+    "logistic": {
+     "type": "fulfillment"
+    }
+   }
+  },
+  {
+   "nome": "parcelamento_repassado",
+   "id": 7000000011,
+   "pedidos": [
+    {
+     "id": 5000000024,
+     "pack_id": 7000000011,
+     "status": "paid",
+     "date_created": "2026-11-18T19:18:17.000-04:00",
+     "last_updated": "2026-11-21T10:13:59.000-04:00",
+     "date_last_updated": "2026-11-21T14:14:21+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR12"
+     },
+     "shipping": {
+      "id": 6000000012
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000024",
+        "title": "Cerveja de teste T003",
+        "seller_sku": "T003",
+        "seller_custom_field": null
+       },
+       "quantity": 4,
+       "unit_price": 29.9,
+       "sale_fee": 4.19,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000027,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 119.6,
+       "total_paid_amount": 133.07,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000027,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 119.6,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 74.25,
+      "total_paid_amount": 133.07
+     },
+     "charges_details": [
+      {
+       "name": "financing_transfer",
+       "type": "fee",
+       "accounts": {
+        "from": "payer",
+        "to": "collector"
+       },
+       "amounts": {
+        "original": 13.47,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "financing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 13.47,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 3.29,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 13.47,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_cross_docking",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 28.59,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:48.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 28.59
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000012,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  },
+  {
+   "nome": "cancelada_estornada",
+   "id": 7000000012,
+   "pedidos": [
+    {
+     "id": 5000000025,
+     "pack_id": 7000000012,
+     "status": "cancelled",
+     "date_created": "2026-11-25T08:24:42.000-04:00",
+     "last_updated": "2026-11-25T08:58:30.000-04:00",
+     "date_last_updated": "2026-11-25T12:59:16+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR13"
+     },
+     "shipping": {
+      "id": 6000000013
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000023",
+        "title": "Cerveja de teste T008",
+        "seller_sku": "T008",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 19.74,
+       "sale_fee": 2.76,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000028,
+       "status": "refunded",
+       "status_detail": "by_admin",
+       "transaction_amount": 19.74,
+       "total_paid_amount": 19.74,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000028,
+     "status": "refunded",
+     "status_detail": "by_admin",
+     "transaction_amount": 19.74,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 19.74,
+     "transaction_details": {
+      "net_received_amount": 15.78,
+      "total_paid_amount": 19.74
+     },
+     "charges_details": [
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.02,
+        "refunded": 0.02
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 2.74,
+        "refunded": 2.74
+       }
+      },
+      {
+       "name": "shp_fulfillment",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 1.2,
+        "refunded": 1.2
+       }
+      }
+     ],
+     "money_release_date": "2026-11-25T08:58:32.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 1.2
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000013,
+    "status": "cancelled",
+    "logistic": {
+     "type": "fulfillment"
+    }
+   }
+  },
+  {
+   "nome": "reembolso_coberto_pelo_ml",
+   "id": 7000000013,
+   "pedidos": [
+    {
+     "id": 5000000026,
+     "pack_id": 7000000013,
+     "status": "cancelled",
+     "date_created": "2026-11-23T11:50:22.000-04:00",
+     "last_updated": "2026-11-25T14:50:53.000-04:00",
+     "date_last_updated": "2026-11-25T19:02:21+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR14"
+     },
+     "shipping": {
+      "id": 6000000014
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000023",
+        "title": "Cerveja de teste T008",
+        "seller_sku": "T008",
+        "seller_custom_field": null
+       },
+       "quantity": 2,
+       "unit_price": 19.74,
+       "sale_fee": 2.76,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000029,
+       "status": "refunded",
+       "status_detail": "bpp_covered",
+       "transaction_amount": 39.48,
+       "total_paid_amount": 39.48,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000027,
+     "pack_id": 7000000013,
+     "status": "cancelled",
+     "date_created": "2026-11-23T11:50:22.000-04:00",
+     "last_updated": "2026-11-25T14:53:40.000-04:00",
+     "date_last_updated": "2026-11-25T19:02:21+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR14"
+     },
+     "shipping": {
+      "id": 6000000014
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000025",
+        "title": "Cerveja de teste T005",
+        "seller_sku": "T005",
+        "seller_custom_field": null
+       },
+       "quantity": 3,
+       "unit_price": 21.44,
+       "sale_fee": 3,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000030,
+       "status": "refunded",
+       "status_detail": "bpp_covered",
+       "transaction_amount": 64.32,
+       "total_paid_amount": 64.32,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000029,
+     "status": "refunded",
+     "status_detail": "bpp_covered",
+     "transaction_amount": 39.48,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 39.48,
+     "transaction_details": {
+      "net_received_amount": 33.96,
+      "total_paid_amount": 39.48
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.11,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 1.09,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 4.32,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    },
+    {
+     "id": 8000000030,
+     "status": "refunded",
+     "status_detail": "bpp_covered",
+     "transaction_amount": 64.32,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 64.32,
+     "transaction_details": {
+      "net_received_amount": 49.32,
+      "total_paid_amount": 64.32
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.19,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 1.77,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 7.04,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_fulfillment",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 6,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 6
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000014,
+    "status": "delivered",
+    "logistic": {
+     "type": "fulfillment"
+    }
+   }
+  },
+  {
+   "nome": "sem_sku",
+   "id": 7000000014,
+   "pedidos": [
+    {
+     "id": 5000000028,
+     "pack_id": 7000000014,
+     "status": "paid",
+     "date_created": "2026-11-19T11:12:12.000-04:00",
+     "last_updated": "2026-11-19T17:07:49.000-04:00",
+     "date_last_updated": "2026-11-19T21:08:10+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR15"
+     },
+     "shipping": {
+      "id": 6000000015
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000026",
+        "title": "Cerveja de teste T004",
+        "seller_sku": "T004",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 71.92,
+       "sale_fee": 17.82,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000031,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 71.92,
+       "total_paid_amount": 71.92,
+       "shipping_cost": 0
+      }
+     ]
+    },
+    {
+     "id": 5000000029,
+     "pack_id": 7000000014,
+     "status": "paid",
+     "date_created": "2026-11-19T11:12:12.000-04:00",
+     "last_updated": "2026-11-19T17:07:48.000-04:00",
+     "date_last_updated": "2026-11-19T21:08:10+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR15"
+     },
+     "shipping": {
+      "id": 6000000015
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000027",
+        "title": "Cerveja de teste MLB000000027",
+        "seller_sku": null,
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 28.9,
+       "sale_fee": 10.7,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000032,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 28.9,
+       "total_paid_amount": 28.9,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000031,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 71.92,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 54.1,
+      "total_paid_amount": 71.92
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.21,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 1.98,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 15.63,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    },
+    {
+     "id": 8000000032,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 28.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 18.2,
+      "total_paid_amount": 28.9
+     },
+     "charges_details": [
+      {
+       "name": "mp_financing_1x_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.08,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 0.79,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 9.83,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-11-24T09:54:47.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 0
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000015,
+    "status": "delivered",
+    "logistic": {
+     "type": "self_service"
+    }
+   }
+  },
+  {
+   "nome": "sku_sem_custo_na_olist",
+   "id": 7000000015,
+   "pedidos": [
+    {
+     "id": 5000000030,
+     "pack_id": 7000000015,
+     "status": "paid",
+     "date_created": "2026-11-22T18:16:28.000-04:00",
+     "last_updated": "2026-11-25T14:34:18.000-04:00",
+     "date_last_updated": "2026-11-25T18:35:05+00:00",
+     "buyer": {
+      "nickname": "COMPRADOR16"
+     },
+     "shipping": {
+      "id": 6000000016
+     },
+     "order_items": [
+      {
+       "item": {
+        "id": "MLB000000028",
+        "title": "Cerveja de teste T013",
+        "seller_sku": "T013",
+        "seller_custom_field": null
+       },
+       "quantity": 1,
+       "unit_price": 105.9,
+       "sale_fee": 14.83,
+       "listing_type_id": "gold_special"
+      }
+     ],
+     "payments": [
+      {
+       "id": 8000000033,
+       "status": "approved",
+       "status_detail": "accredited",
+       "transaction_amount": 105.9,
+       "total_paid_amount": 117.56,
+       "shipping_cost": 0
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8000000033,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 105.9,
+     "shipping_amount": 0,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 73.42,
+      "total_paid_amount": 117.56
+     },
+     "charges_details": [
+      {
+       "name": "financing_transfer",
+       "type": "fee",
+       "accounts": {
+        "from": "payer",
+        "to": "collector"
+       },
+       "amounts": {
+        "original": 11.66,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "financing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 11.66,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "shp_cross_docking",
+       "type": "shipping",
+       "accounts": {
+        "from": "collector",
+        "to": "transportadora"
+       },
+       "amounts": {
+        "original": 17.65,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "mp_processing_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "mp"
+       },
+       "amounts": {
+        "original": 2.91,
+        "refunded": 0
+       }
+      },
+      {
+       "name": "ml_sale_fee",
+       "type": "fee",
+       "accounts": {
+        "from": "collector",
+        "to": "ml"
+       },
+       "amounts": {
+        "original": 11.92,
+        "refunded": 0
+       }
+      }
+     ],
+     "money_release_date": "2026-12-03T14:29:24.000-04:00",
+     "money_release_status": "pending"
+    }
+   ],
+   "pagamentosDoEnvio": [],
+   "custos": {
+    "senders": [
+     {
+      "cost": 17.65
+     }
+    ],
+    "receiver": {
+     "cost": 0
+    }
+   },
+   "envio": {
+    "id": 6000000016,
+    "status": "delivered",
+    "logistic": {
+     "type": "xd_drop_off"
+    }
+   }
+  }
+ ]
+}
