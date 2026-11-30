@@ -1,9 +1,9 @@
 'use client'
 
-import { Save } from 'lucide-react'
+import { NotebookPen, Save } from 'lucide-react'
 
 import { ActionForm, SubmitButton, type AcaoFormulario } from '@/components/form/action-form'
-import { Checkbox, Field, Input, MoneyInput } from '@/components/form/fields'
+import { Checkbox, Field, Input, MoneyInput, Select, Textarea } from '@/components/form/fields'
 import { valorParaInput } from '@/lib/format'
 import { mascararWhatsapp } from '@/lib/whatsapp'
 
@@ -117,6 +117,73 @@ export function FormularioParametros({
           </SubmitButton>
           <p className="min-w-0 flex-1 basis-56 text-[13px] text-suave">Ao salvar, a conta das vendas dos últimos 90 dias é refeita com os valores novos.</p>
         </div>
+      )}
+    </ActionForm>
+  )
+}
+
+/** Tipos que fazem sentido para um caso anotado à mão. */
+const TIPOS_DO_CASO_MANUAL = [
+  { valor: 'extravio', rotulo: 'Extravio' },
+  { valor: 'roubo', rotulo: 'Roubo' },
+  { valor: 'avaria', rotulo: 'Avaria' },
+  { valor: 'devolucao', rotulo: 'Devolução' },
+  { valor: 'mediacao', rotulo: 'Reclamação' },
+  { valor: 'outro', rotulo: 'Outro' },
+]
+
+/** Anotar à mão uma promessa do Mercado Livre que não aparece na leitura automática. */
+export function FormularioCasoManual({ acao }: { acao: AcaoFormulario }) {
+  return (
+    <ActionForm action={acao} className="space-y-4" limparAoConcluir>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Produto ou assunto" name="produtos" obrigatorio className="sm:col-span-2">
+          <Input name="produtos" autoComplete="off" maxLength={300} placeholder="Ex.: 12 Guinness perdidas no centro do Full" />
+        </Field>
+        <Field label="Tipo" name="tipo">
+          <Select name="tipo" defaultValue="extravio">
+            {TIPOS_DO_CASO_MANUAL.map((t) => (
+              <option key={t.valor} value={t.valor}>
+                {t.rotulo}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Quanto prometeram" name="valor" dica="Deixe vazio se não disseram o valor.">
+          <MoneyInput name="valor" />
+        </Field>
+        <Field label="Prometido para" name="prazo" dica="A data que o Mercado Livre deu.">
+          <Input name="prazo" type="date" />
+        </Field>
+        <Field label="Nº da venda" name="venda" dica="Se for de uma venda.">
+          <Input name="venda" inputMode="numeric" autoComplete="off" className="tipo-dado" placeholder="2000012345678901" />
+        </Field>
+        <Field label="O que foi combinado" name="motivo" className="sm:col-span-2" dica="Quem atendeu, protocolo, o que disseram.">
+          <Textarea name="motivo" rows={2} maxLength={1500} />
+        </Field>
+      </div>
+      <SubmitButton variante="escuro">
+        <NotebookPen aria-hidden /> Anotar caso
+      </SubmitButton>
+    </ActionForm>
+  )
+}
+
+export function FormularioResumoDeCasos({ acao, ligado, podeEditar }: { acao: AcaoFormulario; ligado: boolean; podeEditar: boolean }) {
+  return (
+    <ActionForm action={acao} className="space-y-4">
+      <fieldset disabled={!podeEditar}>
+        <Checkbox
+          name="casos_resumo_diario"
+          defaultChecked={ligado}
+          label="Mandar o resumo diário no grupo da equipe"
+          descricao="Uma mensagem por dia, de manhã, com o que ainda falta receber ou conferir. Dia sem caso pendente não manda nada."
+        />
+      </fieldset>
+      {podeEditar && (
+        <SubmitButton variante="escuro">
+          <Save aria-hidden /> Salvar
+        </SubmitButton>
       )}
     </ActionForm>
   )

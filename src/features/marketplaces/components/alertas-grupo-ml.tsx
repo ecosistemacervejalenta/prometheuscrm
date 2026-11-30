@@ -1,4 +1,4 @@
-import { BellRing, CircleHelp, FlaskConical, MessageSquareText, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { BellRing, CircleHelp, ClipboardList, FlaskConical, MessageSquareText, TriangleAlert, type LucideIcon } from 'lucide-react'
 
 import { ActionButton } from '@/components/ui/action-button'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +15,7 @@ const TIPOS: Record<AlertaMlNaTela['tipo'], { rotulo: string; icone: LucideIcon;
   mensagem: { rotulo: 'Mensagem', icone: MessageSquareText, chip: 'bg-vip-50 text-vip-700' },
   reclamacao: { rotulo: 'Reclamação', icone: TriangleAlert, chip: 'bg-alerta-50 text-alerta' },
   teste: { rotulo: 'Teste', icone: FlaskConical, chip: 'bg-ink/5 text-suave' },
+  resumo_casos: { rotulo: 'Resumo de devoluções e estornos', icone: ClipboardList, chip: 'bg-volt-100 text-volt-700' },
 }
 
 const ENTREGA: Record<EntregaAlertaMl, { rotulo: string; tom: Tom }> = {

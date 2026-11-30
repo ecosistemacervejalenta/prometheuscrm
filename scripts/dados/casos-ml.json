@@ -1,0 +1,997 @@
+{
+ "origem": "Reclamações, devoluções e envios reais do Mercado Livre (lidos em 2026-11-29), só com os campos usados. Situações, valores, datas e textos do Mercado Livre são os reais; números de reclamação, pedido, pagamento e envio e os nomes dos produtos foram trocados por fictícios, e não há dado do comprador.",
+ "casos": [
+  {
+   "nome": "ml_cobriu_no_full",
+   "reclamacao": {
+    "id": 9100000001,
+    "resource": "order",
+    "resource_id": 5100000001,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9972",
+    "date_created": "2026-11-27T07:48:12.000-04:00",
+    "last_updated": "2026-11-27T07:49:14.000-04:00",
+    "resolution": {
+     "reason": "coverage_decision",
+     "date_created": "2026-11-27T07:48:21.000-04:00",
+     "benefited": [
+      "respondent",
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": {
+    "title": "Liberamos o dinheiro da venda para você e reembolsamos o comprador",
+    "description": "O assistente confirmou que não foi sua responsabilidade e resolveu a reclamação.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "Chegou bem",
+   "pedidos": [
+    {
+     "id": 5100000001,
+     "pack_id": 7100000001,
+     "status": "cancelled",
+     "date_created": "2026-11-16T10:14:17.000-04:00",
+     "last_updated": "2026-11-27T07:48:24.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR1"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 1.1"
+       },
+       "quantity": 1,
+       "unit_price": 34.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000001,
+     "status": "refunded",
+     "status_detail": "bpp_covered",
+     "transaction_amount": 34.9,
+     "transaction_amount_refunded": 34.9,
+     "transaction_details": {
+      "net_received_amount": 28.41
+     },
+     "money_release_date": "2026-11-16T19:42:46.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000001,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-11-27T07:48:30.847-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "mediacao_aberta_com_devolucao",
+   "reclamacao": {
+    "id": 9100000002,
+    "resource": "order",
+    "resource_id": 5100000002,
+    "status": "opened",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9972",
+    "date_created": "2026-11-19T05:47:27.000-04:00",
+    "last_updated": "2026-11-27T22:34:42.000-04:00",
+    "resolution": null
+   },
+   "detalhe": {
+    "title": "Reclamação com devolução habilitada",
+    "description": "Avisamos a pessoa que efetuou a compra que já pode iniciar a devolução.",
+    "problem": "O comprador disse que o produto está aberto ou avariado",
+    "due_date": null,
+    "action_responsible": "complainant"
+   },
+   "motivo": "Chegou bem",
+   "pedidos": [
+    {
+     "id": 5100000002,
+     "pack_id": 7100000002,
+     "status": "paid",
+     "date_created": "2026-11-10T07:52:30.000-04:00",
+     "last_updated": "2026-11-19T05:48:29.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR2"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 2.1"
+       },
+       "quantity": 1,
+       "unit_price": 65.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000002,
+     "status": "in_mediation",
+     "status_detail": "pending",
+     "transaction_amount": 65.9,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 48.22
+     },
+     "money_release_date": "2026-11-25T17:37:36.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000002,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-11-17T18:34:30.848-04:00"
+   },
+   "devolucao": {
+    "status": "label_generated",
+    "status_money": "retained",
+    "date_closed": null,
+    "shipments": [
+     {
+      "status": "ready_to_ship",
+      "type": "return",
+      "destination": {
+       "name": "seller_address"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nome": "credito_prometido_a_parte",
+   "reclamacao": {
+    "id": 9100000003,
+    "resource": "order",
+    "resource_id": 5100000003,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9944",
+    "date_created": "2026-10-06T16:13:59.000-04:00",
+    "last_updated": "2026-10-19T16:10:54.000-04:00",
+    "resolution": {
+     "reason": "coverage_decision",
+     "date_created": "2026-10-19T16:10:54.000-04:00",
+     "benefited": [
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": {
+    "title": "Liberamos o valor do produto que devolveram para você",
+    "description": "Analisamos seu caso e decidimos creditar o valor correspondente no Mercado Pago em 19 de outubro.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "Descumpre as características do anúncio",
+   "pedidos": [
+    {
+     "id": 5100000003,
+     "pack_id": 7100000003,
+     "status": "cancelled",
+     "date_created": "2026-09-28T09:25:15.000-04:00",
+     "last_updated": "2026-10-19T16:10:57.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR3"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 3.1"
+       },
+       "quantity": 1,
+       "unit_price": 52.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000003,
+     "status": "refunded",
+     "status_detail": "bpp_refunded",
+     "transaction_amount": 52.9,
+     "transaction_amount_refunded": 52.9,
+     "transaction_details": {
+      "net_received_amount": 45.49
+     },
+     "money_release_date": "2026-10-14T15:05:29.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000003,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-10-19T16:11:00.409-04:00"
+   },
+   "devolucao": {
+    "status": "delivered",
+    "status_money": "refunded",
+    "date_closed": "2026-10-19T16:10:54.207-04:00",
+    "shipments": [
+     {
+      "status": "delivered",
+      "type": "return",
+      "destination": {
+       "name": "seller_address"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nome": "cancelamento_antes_do_envio",
+   "reclamacao": {
+    "id": 9100000004,
+    "resource": "shipment",
+    "resource_id": 6100000004,
+    "status": "closed",
+    "type": "cancel_purchase",
+    "stage": "none",
+    "reason_id": "PNR9620",
+    "date_created": "2026-11-28T17:09:35.000-04:00",
+    "last_updated": "2026-11-28T17:12:18.000-04:00",
+    "resolution": {
+     "reason": "coverage_decision",
+     "date_created": "2026-11-28T17:12:18.000-04:00",
+     "benefited": [
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": null,
+   "motivo": "Preciso receber antes",
+   "pedidos": [
+    {
+     "id": 5100000004,
+     "pack_id": 7100000004,
+     "status": "cancelled",
+     "date_created": "2026-11-27T18:03:15.000-04:00",
+     "last_updated": "2026-11-28T17:12:20.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR4"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 4.1"
+       },
+       "quantity": 3,
+       "unit_price": 34.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000004,
+     "status": "refunded",
+     "status_detail": "bpp_refunded",
+     "transaction_amount": 104.7,
+     "transaction_amount_refunded": 104.7,
+     "transaction_details": {
+      "net_received_amount": 70.08
+     },
+     "money_release_date": "2026-11-28T17:12:20.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000004,
+    "status": "cancelled",
+    "substatus": null,
+    "last_updated": "2026-11-28T17:12:24.877-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "venda_mantida",
+   "reclamacao": {
+    "id": 9100000005,
+    "resource": "order",
+    "resource_id": 5100000005,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9939",
+    "date_created": "2026-11-14T17:55:09.000-04:00",
+    "last_updated": "2026-11-14T17:56:12.000-04:00",
+    "resolution": {
+     "reason": "no_bpp",
+     "date_created": "2026-11-14T17:55:15.000-04:00",
+     "benefited": [
+      "respondent"
+     ],
+     "applied_coverage": false
+    }
+   },
+   "detalhe": {
+    "title": "Reclamação encerrada. Devolvemos o dinheiro",
+    "description": "Você pode vê-lo na sua conta Mercado Pago.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "A minha compra chegou em boas condições, mas eu não a quero mais",
+   "pedidos": [
+    {
+     "id": 5100000005,
+     "pack_id": 7100000005,
+     "status": "paid",
+     "date_created": "2026-11-10T08:58:44.000-04:00",
+     "last_updated": "2026-11-14T17:55:14.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR5"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 5.1"
+       },
+       "quantity": 4,
+       "unit_price": 53.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000005,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 215.6,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 151.6
+     },
+     "money_release_date": "2026-11-16T19:42:46.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000005,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-11-14T12:23:48.042-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "devolucao_concluida",
+   "reclamacao": {
+    "id": 9100000006,
+    "resource": "order",
+    "resource_id": 5100000006,
+    "status": "closed",
+    "type": "returns",
+    "stage": "claim",
+    "reason_id": "PDD9939",
+    "date_created": "2026-10-26T07:55:28.000-04:00",
+    "last_updated": "2026-11-04T20:01:22.000-04:00",
+    "resolution": {
+     "reason": "item_returned",
+     "date_created": "2026-10-28T16:13:35.000-04:00",
+     "benefited": [
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": {
+    "title": "Devolução finalizada com reembolso para o comprador",
+    "description": "O pacote chegou terça-feira, 3 de novembro.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "A minha compra chegou em boas condições, mas eu não a quero mais",
+   "pedidos": [
+    {
+     "id": 5100000006,
+     "pack_id": 7100000006,
+     "status": "cancelled",
+     "date_created": "2026-10-12T11:17:50.000-04:00",
+     "last_updated": "2026-10-28T16:13:38.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR6"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 6.1"
+       },
+       "quantity": 1,
+       "unit_price": 35.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000006,
+     "status": "refunded",
+     "status_detail": "bpp_refunded",
+     "transaction_amount": 35.9,
+     "transaction_amount_refunded": 35.9,
+     "transaction_details": {
+      "net_received_amount": 24.82
+     },
+     "money_release_date": "2026-10-28T16:13:43.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000006,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-10-28T16:13:46.110-04:00"
+   },
+   "devolucao": {
+    "status": "delivered",
+    "status_money": "refunded",
+    "date_closed": "2026-10-28T16:13:34.866-04:00",
+    "shipments": [
+     {
+      "status": "delivered",
+      "type": "return",
+      "destination": {
+       "name": "seller_address"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nome": "cobertura_parcial",
+   "reclamacao": {
+    "id": 9100000007,
+    "resource": "order",
+    "resource_id": 5100000007,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9955",
+    "date_created": "2026-08-12T08:10:21.000-04:00",
+    "last_updated": "2026-09-11T08:16:00.000-04:00",
+    "resolution": {
+     "reason": "coverage_decision",
+     "date_created": "2026-08-12T08:10:57.000-04:00",
+     "benefited": [
+      "respondent",
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": {
+    "title": "Reclamação encerrada. Devolvemos o dinheiro",
+    "description": "Você pode vê-lo na sua conta Mercado Pago.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "Chegou bem",
+   "pedidos": [
+    {
+     "id": 5100000007,
+     "pack_id": 7100000007,
+     "status": "partially_refunded",
+     "date_created": "2026-08-08T08:15:48.000-04:00",
+     "last_updated": "2026-09-05T08:30:45.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR7"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 7.1"
+       },
+       "quantity": 6,
+       "unit_price": 32.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000007,
+     "status": "approved",
+     "status_detail": "partially_bpp_covered",
+     "transaction_amount": 197.4,
+     "transaction_amount_refunded": 164.5,
+     "transaction_details": {
+      "net_received_amount": 147.9
+     },
+     "money_release_date": "2026-08-11T14:20:48.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000007,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-08-11T09:46:05.428-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "reembolso_parcial",
+   "reclamacao": {
+    "id": 9100000008,
+    "resource": "order",
+    "resource_id": 5100000008,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9973",
+    "date_created": "2026-07-29T19:50:28.000-04:00",
+    "last_updated": "2026-08-29T00:19:25.000-04:00",
+    "resolution": {
+     "reason": "coverage_decision",
+     "date_created": "2026-07-29T22:38:44.000-04:00",
+     "benefited": [
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": {
+    "title": "Mediação finalizada com reembolso para o comprador",
+    "description": "O comprador não poderá reiniciar uma reclamação por esta venda.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "A embalagem estava danificada",
+   "pedidos": [
+    {
+     "id": 5100000008,
+     "pack_id": 7100000008,
+     "status": "partially_refunded",
+     "date_created": "2026-07-29T09:07:08.000-04:00",
+     "last_updated": "2026-08-26T09:20:39.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR8"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 8.1"
+       },
+       "quantity": 2,
+       "unit_price": 34.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000008,
+     "status": "approved",
+     "status_detail": "partially_bpp_refunded",
+     "transaction_amount": 69.8,
+     "transaction_amount_refunded": 34.9,
+     "transaction_details": {
+      "net_received_amount": 43.24
+     },
+     "money_release_date": "2026-08-04T18:13:49.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000008,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-07-29T19:33:03.439-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "coberto_com_devolucao_cancelada",
+   "reclamacao": {
+    "id": 9100000009,
+    "resource": "order",
+    "resource_id": 5100000009,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9952",
+    "date_created": "2026-09-22T15:37:13.000-04:00",
+    "last_updated": "2026-10-23T06:20:23.000-04:00",
+    "resolution": {
+     "reason": "coverage_decision",
+     "date_created": "2026-09-23T06:15:01.000-04:00",
+     "benefited": [
+      "respondent",
+      "complainant"
+     ],
+     "applied_coverage": true
+    }
+   },
+   "detalhe": {
+    "title": "Devolução finalizada com reembolso para o comprador",
+    "description": "Entendemos que você recebeu o produto conforme o esperado.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "Chegou bem",
+   "pedidos": [
+    {
+     "id": 5100000009,
+     "pack_id": 7100000009,
+     "status": "cancelled",
+     "date_created": "2026-09-18T13:28:37.000-04:00",
+     "last_updated": "2026-09-23T06:15:04.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR9"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 9.1"
+       },
+       "quantity": 1,
+       "unit_price": 32.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000009,
+     "status": "refunded",
+     "status_detail": "bpp_covered",
+     "transaction_amount": 32.9,
+     "transaction_amount_refunded": 32.9,
+     "transaction_details": {
+      "net_received_amount": 24.25
+     },
+     "money_release_date": "2026-09-23T06:15:05.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000009,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-09-23T06:15:06.347-04:00"
+   },
+   "devolucao": {
+    "status": "cancelled",
+    "status_money": "refunded",
+    "date_closed": "2026-09-23T06:15:01.210-04:00",
+    "shipments": [
+     {
+      "status": "cancelled",
+      "type": "return",
+      "destination": {
+       "name": "seller_address"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nome": "mantida_com_devolucao_expirada",
+   "reclamacao": {
+    "id": 9100000010,
+    "resource": "order",
+    "resource_id": 5100000010,
+    "status": "closed",
+    "type": "mediations",
+    "stage": "dispute",
+    "reason_id": "PDD9942",
+    "date_created": "2026-07-11T12:04:47.000-04:00",
+    "last_updated": "2026-08-21T06:25:31.000-04:00",
+    "resolution": {
+     "reason": "no_bpp",
+     "date_created": "2026-07-22T06:20:23.000-04:00",
+     "benefited": [
+      "respondent"
+     ],
+     "applied_coverage": false
+    }
+   },
+   "detalhe": {
+    "title": "Reclamação encerrada. Devolvemos o dinheiro",
+    "description": "Você pode vê-lo na sua conta Mercado Pago.",
+    "problem": null,
+    "due_date": null,
+    "action_responsible": null
+   },
+   "motivo": "Recebi outro tipo de produto",
+   "pedidos": [
+    {
+     "id": 5100000010,
+     "pack_id": 7100000010,
+     "status": "paid",
+     "date_created": "2026-07-06T09:27:57.000-04:00",
+     "last_updated": "2026-08-03T09:41:10.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR10"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 10.1"
+       },
+       "quantity": 2,
+       "unit_price": 45.68
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000010,
+     "status": "approved",
+     "status_detail": "accredited",
+     "transaction_amount": 91.36,
+     "transaction_amount_refunded": 0,
+     "transaction_details": {
+      "net_received_amount": 60.29
+     },
+     "money_release_date": "2026-07-18T08:34:23.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000010,
+    "status": "delivered",
+    "substatus": null,
+    "last_updated": "2026-07-10T09:26:40.899-04:00"
+   },
+   "devolucao": {
+    "status": "expired",
+    "status_money": "retained",
+    "date_closed": "2026-07-22T06:20:23.091-04:00",
+    "shipments": [
+     {
+      "status": "cancelled",
+      "type": "return",
+      "destination": {
+       "name": "seller_address"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nome": "cancelada_pela_loja",
+   "reclamacao": {
+    "id": 9100000011,
+    "resource": "shipment",
+    "resource_id": 6100000011,
+    "status": "closed",
+    "type": "cancel_sale",
+    "stage": "none",
+    "reason_id": "CS9534",
+    "date_created": "2026-09-14T11:36:46.000-04:00",
+    "last_updated": "2026-09-14T11:36:52.000-04:00",
+    "resolution": null
+   },
+   "detalhe": null,
+   "motivo": "Outros",
+   "pedidos": [
+    {
+     "id": 5100000011,
+     "pack_id": 7100000011,
+     "status": "cancelled",
+     "date_created": "2026-09-13T14:37:34.000-04:00",
+     "last_updated": "2026-09-14T11:37:26.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR11"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 11.1"
+       },
+       "quantity": 1,
+       "unit_price": 60
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000011,
+     "status": "refunded",
+     "status_detail": "refunded",
+     "transaction_amount": 60,
+     "transaction_amount_refunded": 60,
+     "transaction_details": {
+      "net_received_amount": 42.45
+     },
+     "money_release_date": "2026-09-14T11:39:10.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000011,
+    "status": "cancelled",
+    "substatus": null,
+    "last_updated": "2026-09-14T11:37:03.722-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "avaria_coberta",
+   "reclamacao": null,
+   "detalhe": null,
+   "motivo": null,
+   "pedidos": [
+    {
+     "id": 5100000012,
+     "pack_id": 7100000012,
+     "status": "cancelled",
+     "date_created": "2026-11-24T09:57:18.000-04:00",
+     "last_updated": "2026-11-28T10:28:18.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR12"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 12.1"
+       },
+       "quantity": 1,
+       "unit_price": 167.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000012,
+     "status": "refunded",
+     "status_detail": "bpp_covered",
+     "transaction_amount": 167.9,
+     "transaction_amount_refunded": 167.9,
+     "transaction_details": {
+      "net_received_amount": 120.04
+     },
+     "money_release_date": "2026-11-28T10:28:27.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000012,
+    "status": "not_delivered",
+    "substatus": "damaged",
+    "last_updated": "2026-11-28T10:28:18.080-04:00"
+   },
+   "devolucao": null
+  },
+  {
+   "nome": "retorno_a_loja",
+   "reclamacao": null,
+   "detalhe": null,
+   "motivo": null,
+   "pedidos": [
+    {
+     "id": 5100000013,
+     "pack_id": 7100000013,
+     "status": "cancelled",
+     "date_created": "2026-11-12T12:56:37.000-04:00",
+     "last_updated": "2026-11-18T12:38:07.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR13"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 13.1"
+       },
+       "quantity": 1,
+       "unit_price": 65.9
+      }
+     ]
+    },
+    {
+     "id": 5100000014,
+     "pack_id": 7100000013,
+     "status": "cancelled",
+     "date_created": "2026-11-12T12:56:37.000-04:00",
+     "last_updated": "2026-11-18T12:38:49.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR13"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 13.2"
+       },
+       "quantity": 1,
+       "unit_price": 38.9
+      }
+     ]
+    },
+    {
+     "id": 5100000015,
+     "pack_id": 7100000013,
+     "status": "cancelled",
+     "date_created": "2026-11-12T12:56:37.000-04:00",
+     "last_updated": "2026-11-18T12:38:07.000-04:00",
+     "buyer": {
+      "nickname": "COMPRADOR13"
+     },
+     "order_items": [
+      {
+       "item": {
+        "title": "Cerveja de teste 13.3"
+       },
+       "quantity": 1,
+       "unit_price": 56.9
+      }
+     ]
+    }
+   ],
+   "pagamentos": [
+    {
+     "id": 8100000013,
+     "status": "refunded",
+     "status_detail": "bpp_refunded",
+     "transaction_amount": 65.9,
+     "transaction_amount_refunded": 65.9,
+     "transaction_details": {
+      "net_received_amount": 32.62
+     },
+     "money_release_date": "2026-11-18T12:38:27.000-04:00",
+     "money_release_status": "released"
+    },
+    {
+     "id": 8100000014,
+     "status": "refunded",
+     "status_detail": "bpp_refunded",
+     "transaction_amount": 38.9,
+     "transaction_amount_refunded": 38.9,
+     "transaction_details": {
+      "net_received_amount": 33.45
+     },
+     "money_release_date": "2026-11-18T12:38:36.000-04:00",
+     "money_release_status": "released"
+    },
+    {
+     "id": 8100000015,
+     "status": "refunded",
+     "status_detail": "bpp_refunded",
+     "transaction_amount": 56.9,
+     "transaction_amount_refunded": 56.9,
+     "transaction_details": {
+      "net_received_amount": 48.93
+     },
+     "money_release_date": "2026-11-18T12:38:43.000-04:00",
+     "money_release_status": "released"
+    }
+   ],
+   "envio": {
+    "id": 6100000013,
+    "status": "not_delivered",
+    "substatus": "returned",
+    "last_updated": "2026-11-23T10:07:52.916-04:00"
+   },
+   "devolucao": null
+  }
+ ]
+}

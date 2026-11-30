@@ -6,6 +6,8 @@ import { inicioDoDia, somarDias } from '@/lib/datas'
 import { termoBusca } from '@/lib/utils'
 import type { Database } from '@/types/database.types'
 
+import { aReceberDoCaso, pedeConferencia, urgenciaDoCaso, type VisaoDeCasos } from './casos-rotulos'
+import type { TipoDeCaso } from './casos'
 import type { FiltroSituacao } from './rotulos'
 
 type Supabase = Awaited<ReturnType<typeof exigirEquipe>>['supabase']
@@ -38,7 +40,14 @@ export async function estadoDaConferencia() {
   // Tabela ainda não criada (migration por aplicar): a tela avisa em vez de quebrar.
   const semTabela = config.error?.code === 'PGRST205' || config.error?.code === '42P01'
   if (config.error && !semTabela) throw config.error
-  return { conectado: status.mercado_livre.conectado, config: semTabela ? null : config.data, admin: perfil.papel === 'admin' }
+  // Casos para acompanhar (contagem da aba). Nulo enquanto a tabela dos casos não existe.
+  const casos = semTabela ? null : await supabase.from('ml_casos').select('id', { count: 'exact', head: true }).is('conferido_em', null).filter('pendencias', 'neq', '{}')
+  return {
+    conectado: status.mercado_livre.conectado,
+    config: semTabela ? null : config.data,
+    admin: perfil.papel === 'admin',
+    casosParaAcompanhar: casos && !casos.error ? (casos.count ?? 0) : null,
+  }
 }
 
 type SomaDaVenda = Pick<VendaMl, 'status' | 'situacao' | 'valor_produtos' | 'tarifas' | 'frete_loja' | 'liquido' | 'custo_produtos' | 'resultado' | 'itens_com_prejuizo' | 'imposto' | 'custo_extra' | 'revisar'>
@@ -173,4 +182,111 @@ export async function resumoDoCatalogo(supabase: Supabase) {
     supabase.from('olist_custos').select('olist_id', { count: 'exact', head: true }).eq('situacao', 'A').lte('preco_custo', 0).lte('custo_medio', 0),
   ])
   return { produtos: total.count ?? 0, ativosSemCusto: semCusto.count ?? 0 }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Devoluções e estornos
+
+export type CasoMlNaTela = Database['public']['Tables']['ml_casos']['Row'] & {
+  conferente: { nome: string } | null
+  autor: { nome: string } | null
+  /** A venda está na conferência (dá para abrir a conta dela). */
+  vendaConferida: boolean
+}
+
+export const CASOS_POR_PAGINA = 20
+
+export type FiltrosDeCasos = { ver: VisaoDeCasos; tipo?: TipoDeCaso; busca?: string }
+
+export type ResumoDosCasosMl = {
+  paraAcompanhar: number
+  /** Dependem de alguém da equipe conferir (o resto sai sozinho quando o Mercado Livre anda). */
+  pedemConferencia: number
+  responder: number
+  retido: number
+  aLiberar: number
+  prometido: number
+  produtosVoltando: number
+  produtosParaConferir: number
+  /** Últimos 90 dias. */
+  cobertos: number
+  valorCoberto: number
+  perdas: number
+  valorPerdido: number
+}
+
+const DIAS_DO_BALANCO = 90
+
+/** Casos (paginados) + os números do topo da tela. Nulo: a tabela dos casos ainda não existe. */
+export async function listarCasosMl(filtros: FiltrosDeCasos, pagina = 1) {
+  const { supabase } = await exigirEquipe()
+  const inicio = (pagina - 1) * CASOS_POR_PAGINA
+
+  let lista = supabase
+    .from('ml_casos')
+    .select('*, conferente:perfis!ml_casos_conferido_por_fkey(nome), autor:perfis!ml_casos_criado_por_fkey(nome)', { count: 'exact' })
+  switch (filtros.ver) {
+    case 'acompanhar':
+      lista = lista.is('conferido_em', null).filter('pendencias', 'neq', '{}')
+      break
+    case 'perdas':
+      lista = lista.eq('desfecho', 'perda')
+      break
+    case 'cobertos':
+      lista = lista.eq('desfecho', 'ml_cobriu')
+      break
+    case 'conferidos':
+      lista = lista.not('conferido_em', 'is', null)
+      break
+  }
+  if (filtros.tipo) lista = lista.eq('tipo', filtros.tipo)
+  const termo = filtros.busca ? termoBusca(filtros.busca).replace(/["\\:*]/g, ' ').replace(/^#/, '').trim() : ''
+  if (/^\d{6,19}$/.test(termo)) lista = lista.or(`venda_id.eq.${termo},pedido_id.eq.${termo},claim_id.eq.${termo},envio_id.eq.${termo}`)
+  else if (termo) lista = lista.or(`produtos.ilike.%${termo}%,comprador.ilike.%${termo}%`)
+
+  const [pagina_, somas] = await Promise.all([
+    lista.order('aberto_em', { ascending: false }).range(inicio, inicio + CASOS_POR_PAGINA - 1),
+    supabase.from('ml_casos').select('origem, desfecho, pendencias, conferido_em, valor, valor_loja, aberto_em, encerrado_em').limit(10_000),
+  ])
+  const semTabela = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
+  if (semTabela(pagina_.error) || semTabela(somas.error)) return null
+  if (pagina_.error) throw pagina_.error
+  if (somas.error) throw somas.error
+
+  const linhas = pagina_.data ?? []
+  const idsDasVendas = [...new Set(linhas.map((c) => c.venda_id).filter((v): v is number => v !== null))]
+  const { data: vendas } = idsDasVendas.length ? await supabase.from('ml_vendas').select('id').in('id', idsDasVendas) : { data: [] }
+  const conferidas = new Set((vendas ?? []).map((v) => v.id))
+  const casos = linhas.map((c) => ({ ...c, vendaConferida: c.venda_id !== null && conferidas.has(c.venda_id) })) as CasoMlNaTela[]
+  // Na lista "para acompanhar", o que pede ação primeiro (a consulta já vem do mais novo para o mais antigo).
+  if (filtros.ver === 'acompanhar') casos.sort((a, b) => urgenciaDoCaso(a.pendencias) - urgenciaDoCaso(b.pendencias))
+
+  const resumo: ResumoDosCasosMl = {
+    paraAcompanhar: 0, pedemConferencia: 0, responder: 0, retido: 0, aLiberar: 0, prometido: 0, produtosVoltando: 0, produtosParaConferir: 0,
+    cobertos: 0, valorCoberto: 0, perdas: 0, valorPerdido: 0,
+  }
+  const corte = Date.now() - DIAS_DO_BALANCO * 86_400_000
+  for (const c of somas.data ?? []) {
+    if (Date.parse(c.encerrado_em ?? c.aberto_em) >= corte) {
+      // Crédito prometido por fora da venda só conta como coberto depois de conferido.
+      if (c.desfecho === 'ml_cobriu' && (c.conferido_em || !c.pendencias.includes('conferir_credito'))) {
+        resumo.cobertos++
+        resumo.valorCoberto += Number(c.valor_loja) > 0.004 ? Number(c.valor_loja) : Number(c.valor)
+      } else if (c.desfecho === 'perda') {
+        resumo.perdas++
+        resumo.valorPerdido += Number(c.valor)
+      }
+    }
+    if (c.conferido_em || c.pendencias.length === 0) continue
+    resumo.paraAcompanhar++
+    if (pedeConferencia(c.pendencias)) resumo.pedemConferencia++
+    if (c.pendencias.includes('responder')) resumo.responder++
+    if (c.pendencias.includes('produto_voltando')) resumo.produtosVoltando++
+    if (c.pendencias.includes('conferir_produto')) resumo.produtosParaConferir++
+    const receber = aReceberDoCaso(c)
+    resumo.retido += receber.retido
+    resumo.aLiberar += receber.aLiberar
+    resumo.prometido += receber.prometido
+  }
+  return { casos, total: pagina_.count ?? 0, resumo, diasDoBalanco: DIAS_DO_BALANCO }
 }

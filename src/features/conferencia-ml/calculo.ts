@@ -74,7 +74,15 @@ export type PagamentoMp = {
 
 export type CustosDoEnvioMl = { senders?: Array<{ cost?: number | null }> | null; receiver?: { cost?: number | null } | null }
 
-export type EnvioMl = { id?: number | null; status?: string | null; logistic?: { type?: string | null } | null; logistic_type?: string | null }
+export type EnvioMl = {
+  id?: number | null
+  status?: string | null
+  /** Detalhe do status: em "not_delivered", damaged / lost / stolen / returned... */
+  substatus?: string | null
+  last_updated?: string | null
+  logistic?: { type?: string | null } | null
+  logistic_type?: string | null
+}
 
 // ---------------------------------------------------------------------------------------------
 // Resultado das contas (os mesmos nomes das colunas de ml_vendas / ml_venda_itens)

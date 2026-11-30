@@ -8,7 +8,7 @@ export type EntregaAlertaMl = 'aguardando' | 'na_fila' | 'tentando' | 'entregue'
 
 export type AlertaMlNaTela = {
   id: string
-  tipo: 'pergunta' | 'mensagem' | 'reclamacao' | 'teste'
+  tipo: 'pergunta' | 'mensagem' | 'reclamacao' | 'teste' | 'resumo_casos'
   titulo: string
   link: string | null
   criado_em: string

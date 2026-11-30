@@ -6,9 +6,9 @@ import { ActionButton } from '@/components/ui/action-button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
-import { atualizarCustosAgora, salvarAvisos, salvarParametros, sincronizarAgora, testarAvisoDePrejuizo } from '@/features/conferencia-ml/actions'
+import { atualizarCustosAgora, salvarAvisos, salvarParametros, salvarResumoDeCasos, sincronizarAgora, testarAvisoDePrejuizo } from '@/features/conferencia-ml/actions'
 import { brl, TOLERANCIA_PADRAO_DO_AVISO } from '@/features/conferencia-ml/calculo'
-import { FormularioAvisos, FormularioParametros } from '@/features/conferencia-ml/components/formularios'
+import { FormularioAvisos, FormularioParametros, FormularioResumoDeCasos } from '@/features/conferencia-ml/components/formularios'
 import { AbasConferencia, EstadoDaConferencia } from '@/features/conferencia-ml/components/pecas'
 import { SeloDaIntegracao } from '@/features/conferencia-ml/components/selo-da-integracao'
 import { estadoDaConferencia, resumoDoCatalogo, ultimosAvisosDePrejuizo } from '@/features/conferencia-ml/queries'
@@ -39,7 +39,7 @@ export default async function PaginaAjustesMl() {
   return (
     <>
       <PageHeader titulo="Avisos e ajustes" contexto="Mercado Livre · conferência de vendas" descricao={<SeloDaIntegracao className="mt-2" />} />
-      <AbasConferencia ativa="ajustes" />
+      <AbasConferencia ativa="ajustes" casos={estado.casosParaAcompanhar} />
       <EstadoDaConferencia conectado={estado.conectado} config={config} />
 
       {config && (
@@ -94,6 +94,28 @@ export default async function PaginaAjustesMl() {
               </ul>
             )}
           </Card>
+
+          {/* Só depois da migration 20261130120000 (antes dela a coluna não existe). */}
+          {typeof config.casos_resumo_diario === 'boolean' && (
+            <Card>
+              <CardHeader
+                titulo="Devoluções e estornos no grupo"
+                descricao="O que o Mercado Livre ainda deve para a loja: dinheiro retido ou a liberar, produto voltando, crédito prometido."
+              />
+              <CardContent>
+                <FormularioResumoDeCasos acao={salvarResumoDeCasos} ligado={config.casos_resumo_diario} podeEditar={estado.admin} />
+                <p className="mt-4 text-[13px] text-suave">
+                  Sai entre 9h e 19h no mesmo grupo dos alertas do Mercado Livre, com o link para{' '}
+                  <Link href="/mercado-livre/casos" className="font-semibold underline">
+                    Devoluções e estornos
+                  </Link>
+                  . Os casos são lidos a cada 30 minutos
+                  {config.casos_sincronizado_em ? ` (última leitura em ${formatarDataHora(config.casos_sincronizado_em)})` : ''}.
+                </p>
+                {!estado.admin && <SomenteAdmin>Só um administrador liga ou desliga o resumo.</SomenteAdmin>}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader

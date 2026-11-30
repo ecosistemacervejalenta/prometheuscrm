@@ -8,11 +8,12 @@ import { exigirAdmin, exigirEquipe } from '@/lib/auth'
 import { hojeISO, inicioDoDia, somarDias } from '@/lib/datas'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { urlDoSite } from '@/lib/url'
-import { checkbox, dinheiroOpcional, formParaObjeto } from '@/lib/validacao'
+import { checkbox, dataOpcional, dinheiroOpcional, formParaObjeto, texto, textoOpcional, uuid } from '@/lib/validacao'
 import { normalizarWhatsapp } from '@/lib/whatsapp'
 
 import { enviarAvisoDeTeste } from './avisos'
 import { brl, TOLERANCIA_PADRAO_DO_AVISO } from './calculo'
+import { sincronizarCasos } from './casos-sincronizacao'
 import { atualizarCatalogoDeCustos } from './custos'
 import { conferirVenda, montarContexto, refazerContas, sincronizarConferencia } from './sincronizacao'
 
@@ -196,4 +197,115 @@ export async function testarAvisoDePrejuizo(): Promise<EstadoAcao> {
   } catch (erro) {
     return falha(mensagemDe(erro))
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Devoluções e estornos
+
+/** Lê agora as reclamações e os envios não entregues (até ~40 s) e reconfere os casos com pendência. */
+export async function sincronizarCasosAgora(): Promise<EstadoAcao> {
+  await exigirEquipe()
+  try {
+    const r = await sincronizarCasos(createAdminClient(), await urlDoSite(), 60_000)
+    atualizarTelas()
+    if (!r.conectado) return falha(SEM_MERCADO_LIVRE)
+    if (!r.ok) return falha(`A leitura parou no meio: ${r.mensagem ?? 'erro'}. Ela continua sozinha na próxima rodada.`)
+    return sucesso(
+      [
+        r.lidos ? `${plural(r.lidos, 'caso lido', 'casos lidos')} no Mercado Livre` : 'Nenhum caso novo ou mexido',
+        r.erros ? `${plural(r.erros, 'caso não pôde ser lido', 'casos não puderam ser lidos')} (tenta de novo sozinho)` : null,
+        r.historico ? 'o histórico dos últimos meses entra aos poucos' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') + '.',
+    )
+  } catch (erro) {
+    return falha(mensagemDe(erro))
+  }
+}
+
+/** Alguém da equipe conferiu o caso (o produto chegou, o crédito caiu...): sai da lista "para acompanhar". */
+export async function conferirCaso(id: string, _: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
+  const { supabase } = await exigirEquipe()
+  if (!uuid.safeParse(id).success) return falha('Caso inválido.')
+  const nota = String(formData.get('nota') ?? '').trim().slice(0, 2000)
+  const { error } = await supabase.rpc('conferir_caso_ml', { p_id: id, p_nota: nota || null })
+  if (error) return falha(traduzirErro(error))
+  atualizarTelas()
+  return sucesso('Caso marcado como conferido.')
+}
+
+/** Devolve o caso para a lista "para acompanhar". */
+export async function reabrirCaso(id: string): Promise<EstadoAcao> {
+  const { supabase } = await exigirEquipe()
+  if (!uuid.safeParse(id).success) return falha('Caso inválido.')
+  const { error } = await supabase.rpc('reabrir_caso_ml', { p_id: id })
+  if (error) return falha(traduzirErro(error))
+  atualizarTelas()
+  return sucesso('Caso de volta na lista para acompanhar.')
+}
+
+const esquemaCasoManual = z.object({
+  tipo: z.enum(['avaria', 'extravio', 'roubo', 'devolucao', 'mediacao', 'cancelamento', 'retorno', 'outro'], { error: 'Escolha o tipo.' }),
+  produtos: texto('Diga qual é o produto ou o assunto.').max(300, 'Use até 300 letras.'),
+  valor: dinheiroOpcional,
+  venda: z.preprocess((v) => String(v ?? '').replace(/\D/g, ''), z.string().regex(/^(\d{6,19})?$/, 'Confira o número da venda.')),
+  prazo: dataOpcional,
+  motivo: textoOpcional.refine((v) => !v || v.length <= 1500, 'Use até 1.500 letras.'),
+})
+
+/**
+ * Anota à mão uma promessa do Mercado Livre que a API não mostra (combinada no atendimento,
+ * perda no centro do Full...). Fica na lista até alguém conferir que o dinheiro caiu.
+ */
+export async function anotarCaso(_: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
+  const { perfil } = await exigirEquipe()
+  const dados = esquemaCasoManual.safeParse(formParaObjeto(formData))
+  if (!dados.success) return errosDeValidacao(dados.error)
+  const d = dados.data
+  const { error } = await createAdminClient()
+    .from('ml_casos')
+    .insert({
+      chave: `manual:${crypto.randomUUID()}`,
+      origem: 'manual',
+      tipo: d.tipo,
+      venda_id: d.venda ? Number(d.venda) : null,
+      aberto_em: new Date().toISOString(),
+      aberto: true,
+      produtos: d.produtos,
+      valor: d.valor,
+      valor_loja: d.valor,
+      motivo: d.motivo,
+      // Meio-dia de Brasília: a data não "volta um dia" em nenhum fuso.
+      prazo: d.prazo ? `${d.prazo}T12:00:00-03:00` : null,
+      dinheiro: 'indefinido',
+      produto: 'indefinido',
+      desfecho: 'em_andamento',
+      pendencias: ['conferir_credito'],
+      criado_por: perfil.id,
+    })
+  if (error) return falha(traduzirErro(error))
+  atualizarTelas()
+  return sucesso('Caso anotado. Ele fica na lista (e no resumo diário do grupo) até alguém marcar como conferido.')
+}
+
+/** Apaga um caso anotado à mão (os lidos do Mercado Livre não podem ser apagados). */
+export async function excluirCasoManual(id: string): Promise<EstadoAcao> {
+  await exigirEquipe()
+  if (!uuid.safeParse(id).success) return falha('Caso inválido.')
+  const { data, error } = await createAdminClient().from('ml_casos').delete().eq('id', id).eq('origem', 'manual').select('id')
+  if (error) return falha(traduzirErro(error))
+  if (!data?.length) return falha('Só dá para apagar caso anotado à mão.')
+  atualizarTelas()
+  return sucesso('Caso apagado.')
+}
+
+/** Liga/desliga o resumo diário das devoluções e estornos no grupo da equipe. */
+export async function salvarResumoDeCasos(_: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
+  const { supabase } = await exigirAdmin()
+  const ligado = checkbox.parse(formData.get('casos_resumo_diario'))
+  const { error } = await supabase.from('ml_conferencia').update({ casos_resumo_diario: ligado }).eq('id', 1)
+  if (error) return falha(traduzirErro(error))
+  atualizarTelas()
+  return sucesso(ligado ? 'Resumo diário ligado: sai no grupo de manhã, só quando houver caso para acompanhar.' : 'Resumo diário desligado.')
 }

@@ -16,11 +16,13 @@ import { SITUACAO_ML } from '../rotulos'
 const ABAS = [
   { chave: 'vendas', href: '/mercado-livre', rotulo: 'Vendas' },
   { chave: 'produtos', href: '/mercado-livre/produtos', rotulo: 'Por produto' },
+  { chave: 'casos', href: '/mercado-livre/casos', rotulo: 'Devoluções e estornos' },
   { chave: 'ajustes', href: '/mercado-livre/ajustes', rotulo: 'Avisos e ajustes' },
 ] as const
 
-export function AbasConferencia({ ativa }: { ativa: (typeof ABAS)[number]['chave'] }) {
-  return <TabsLinks ativa={ativa} abas={[...ABAS]} />
+/** `casos`: quantos casos de devolução e estorno estão para acompanhar (aparece na aba). */
+export function AbasConferencia({ ativa, casos }: { ativa: (typeof ABAS)[number]['chave']; casos?: number | null }) {
+  return <TabsLinks ativa={ativa} abas={ABAS.map((aba) => (aba.chave === 'casos' && casos ? { ...aba, contagem: casos } : { ...aba }))} />
 }
 
 /** Valor em reais; negativo em vermelho e, se `positivoVerde`, positivo em verde. */

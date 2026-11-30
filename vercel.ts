@@ -33,6 +33,8 @@ export const config: VercelConfig = {
     { path: '/api/cron/marketplaces?modo=alertas', schedule: '3,13,23,33,43,53 * * * *' },
     // Mercado Livre: conferência de vendas (quanto o ML paga × custo na Olist) e avisos de prejuízo (a cada 10 min).
     { path: '/api/cron/mercado-livre-vendas', schedule: '6,16,26,36,46,56 * * * *' },
+    // Mercado Livre: devoluções e estornos (reclamações, envios não entregues) e o resumo diário no grupo (a cada 30 min).
+    { path: '/api/cron/mercado-livre-vendas?modo=casos', schedule: '9,39 * * * *' },
     // Mercado Pago: confere os PIX pendentes caso algum aviso do webhook se perca (a cada 10 min).
     { path: '/api/cron/mercado-pago', schedule: '*/10 * * * *' },
     // Estoque da Olist nas pré-vendas: envia as baixas/devoluções que ficaram na fila, cancela

@@ -49,7 +49,7 @@ export default async function PaginaProdutosMl({ searchParams }: PageProps<'/mer
           </>
         }
       />
-      <AbasConferencia ativa="produtos" />
+      <AbasConferencia ativa="produtos" casos={estado.casosParaAcompanhar} />
       <EstadoDaConferencia conectado={estado.conectado} config={estado.config} />
 
       <div className="mb-4">

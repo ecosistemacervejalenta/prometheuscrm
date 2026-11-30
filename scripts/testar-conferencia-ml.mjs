@@ -21,6 +21,7 @@ import {
   temPrejuizo,
   ultimaAtualizacao,
 } from '../src/features/conferencia-ml/calculo.ts'
+import { emAnalise, mensagemDoResumoDeCasos, montarCaso, prometeCredito } from '../src/features/conferencia-ml/casos.ts'
 
 let falhas = 0
 const igual = (rotulo, atual, esperado) => {
@@ -281,5 +282,129 @@ try {
 }
 igual('pagamento aprovado que não foi lido no Mercado Pago acusa (a rotina tenta de novo)', acusou, true)
 
-console.log(falhas ? `\n✗ ${falhas} verificação(ões) falharam` : '\n✓ contas da conferência OK')
+// =============================================================================
+// Devoluções e estornos (casos.ts): reclamações, devoluções e envios REAIS em
+// scripts/dados/casos-ml.json (lidos em 2026-11-29; ids e nomes fictícios).
+// Cada linha: origem, tipo, aberto, valor dos produtos, onde está o dinheiro,
+// quanto ficou com a loja, quanto voltou ao comprador, liberado, coberto pelo
+// Mercado Livre, onde está o produto, desfecho e o que falta (pendências).
+// =============================================================================
+const arquivoDeCasos = JSON.parse(readFileSync(new URL('./dados/casos-ml.json', import.meta.url), 'utf8'))
+const linhaDoCaso = (r) => r && [r.origem, r.tipo, r.aberto, r.valor, r.dinheiro, r.valor_loja, r.valor_devolvido, r.liberado, r.cobertura, r.produto, r.desfecho, r.pendencias]
+const CASOS_ESPERADOS = {
+  // Reclamação no Full: o Mercado Livre reembolsou o comprador e a loja ficou com a venda.
+  ml_cobriu_no_full: ['reclamacao', 'mediacao', false, 34.9, 'com_a_loja', 28.41, 0, true, true, 'com_o_comprador', 'ml_cobriu', []],
+  // Mediação aberta: dinheiro retido e devolução autorizada (etiqueta gerada, ainda não postada).
+  mediacao_aberta_com_devolucao: ['reclamacao', 'mediacao', true, 65.9, 'retido', 48.22, 0, false, false, 'aguardando_postagem', 'em_andamento', ['dinheiro_retido', 'produto_voltando']],
+  // O dinheiro voltou ao comprador, o produto voltou e o Mercado Livre prometeu creditar por fora.
+  credito_prometido_a_parte: ['reclamacao', 'mediacao', false, 52.9, 'devolvido', 0, 52.9, false, false, 'voltou', 'ml_cobriu', ['conferir_produto', 'conferir_credito']],
+  cancelamento_antes_do_envio: ['reclamacao', 'cancelamento', false, 104.7, 'devolvido', 0, 104.7, false, false, 'nao_enviado', 'venda_desfeita', []],
+  venda_mantida: ['reclamacao', 'mediacao', false, 215.6, 'com_a_loja', 151.6, 0, true, false, 'com_o_comprador', 'venda_mantida', []],
+  // Devolução entregue na loja: falta alguém conferir se chegou (e como).
+  devolucao_concluida: ['reclamacao', 'devolucao', false, 35.9, 'devolvido', 0, 35.9, false, false, 'voltou', 'venda_desfeita', ['conferir_produto']],
+  cobertura_parcial: ['reclamacao', 'mediacao', false, 197.4, 'com_a_loja', 147.9, 0, true, true, 'com_o_comprador', 'ml_cobriu', []],
+  // Reembolso parcial: o líquido informado é o da venda cheia; fica com a loja o que sobra do reembolso.
+  reembolso_parcial: ['reclamacao', 'mediacao', false, 69.8, 'parcial', 8.34, 34.9, true, false, 'com_o_comprador', 'reembolso_parcial', []],
+  coberto_com_devolucao_cancelada: ['reclamacao', 'mediacao', false, 32.9, 'com_a_loja', 24.25, 0, true, true, 'devolucao_cancelada', 'ml_cobriu', []],
+  mantida_com_devolucao_expirada: ['reclamacao', 'mediacao', false, 91.36, 'com_a_loja', 60.29, 0, true, false, 'devolucao_cancelada', 'venda_mantida', []],
+  // Cancelamento feito pela própria loja: não há o que acompanhar.
+  cancelada_pela_loja: null,
+  // Envio sem reclamação: pacote avariado, coberto pelo Mercado Livre.
+  avaria_coberta: ['envio', 'avaria', false, 167.9, 'com_a_loja', 120.04, 0, true, true, 'avariado', 'ml_cobriu', []],
+  // Envio sem reclamação: não entregue, voltou para a loja.
+  retorno_a_loja: ['envio', 'retorno', false, 161.7, 'devolvido', 0, 161.7, false, false, 'voltou', 'venda_desfeita', ['conferir_produto']],
+}
+igual('casos: todos os do arquivo têm resultado esperado', arquivoDeCasos.casos.map((c) => c.nome).sort(), Object.keys(CASOS_ESPERADOS).sort())
+for (const c of arquivoDeCasos.casos) igual(`caso real: ${c.nome}`, linhaDoCaso(montarCaso(c)), CASOS_ESPERADOS[c.nome])
+
+const casoReal = (nome) => arquivoDeCasos.casos.find((c) => c.nome === nome)
+const aberta = montarCaso(casoReal('mediacao_aberta_com_devolucao'))
+igual('caso aberto: chave, venda (carrinho) e sem data de encerramento', [aberta.chave, aberta.venda_id, aberta.encerrado_em, aberta.claim_id !== null], [`reclamacao:${aberta.claim_id}`, casoReal('mediacao_aberta_com_devolucao').pedidos[0].pack_id, null, true])
+const avaria = montarCaso(casoReal('avaria_coberta'))
+igual('caso de envio: chave pelo envio e motivo escrito pelo CRM', [avaria.chave, avaria.claim_id, avaria.motivo], [`envio:${avaria.envio_id}`, null, 'Pacote avariado no transporte.'])
+
+// Variações sobre um caso real: o que muda quando o Mercado Livre anda.
+const variar = (nome, mudar) => {
+  const copia = structuredClone(casoReal(nome))
+  mudar(copia)
+  return montarCaso(copia)
+}
+const resposta = variar('mediacao_aberta_com_devolucao', (c) => {
+  c.detalhe = { ...c.detalhe, action_responsible: 'seller', due_date: '2026-12-02T12:00:00.000-04:00' }
+})
+igual('reclamação esperando a loja: "responder" vem primeiro, com o prazo', [resposta.pendencias[0], resposta.responsavel, resposta.prazo], ['responder', 'seller', '2026-12-02T16:00:00.000Z'])
+const postada = variar('mediacao_aberta_com_devolucao', (c) => {
+  c.devolucao.status = 'shipped'
+})
+igual('devolução postada: produto voltando', [postada.produto, postada.pendencias.includes('produto_voltando')], ['voltando', true])
+const aLiberar = variar('avaria_coberta', (c) => {
+  for (const p of c.pagamentos) p.money_release_status = 'pending'
+})
+igual('coberto mas ainda não liberado: fica na lista até liberar', [aLiberar.desfecho, aLiberar.liberado, aLiberar.pendencias], ['ml_cobriu', false, ['dinheiro_a_liberar']])
+const semCobertura = (substatus) =>
+  variar('avaria_coberta', (c) => {
+    c.envio.substatus = substatus
+    for (const p of c.pagamentos) Object.assign(p, { status: 'refunded', status_detail: 'bpp_refunded' })
+  })
+igual(
+  'avaria, extravio e roubo sem cobertura: perda, e fica na lista para cobrar',
+  ['damaged', 'lost', 'stolen'].map((s) => {
+    const r = semCobertura(s)
+    return [r.tipo, r.produto, r.dinheiro, r.desfecho, r.pendencias]
+  }),
+  [
+    ['avaria', 'avariado', 'devolvido', 'perda', ['sem_cobertura']],
+    ['extravio', 'extraviado', 'devolvido', 'perda', ['sem_cobertura']],
+    ['roubo', 'roubado', 'devolvido', 'perda', ['sem_cobertura']],
+  ],
+)
+igual('envio entregue e sem reclamação não vira caso', variar('avaria_coberta', (c) => Object.assign(c.envio, { status: 'delivered', substatus: null })), null)
+const noFull = variar('devolucao_concluida', (c) => {
+  c.devolucao.shipments = [{ status: 'delivered', type: 'return', destination: { name: 'warehouse' } }]
+})
+igual('devolução que volta para o centro do Full não pede conferência da loja', [noFull.produto, noFull.devolucao_destino, noFull.pendencias], ['voltou', 'warehouse', []])
+
+// Caso real (2026-09): a loja contestou a devolução e a reclamação ficou encerrada com este texto.
+const emAnaliseNoMl = variar('devolucao_concluida', (c) => {
+  c.detalhe = { ...c.detalhe, title: 'Estamos analisando o que aconteceu com sua devolução', description: 'Acompanhe a conversa para oferecermos uma solução.', problem: null }
+})
+igual('reclamação encerrada com o Mercado Livre "analisando": fica na lista para cobrar a resposta', [emAnaliseNoMl.aberto, emAnaliseNoMl.dinheiro, emAnaliseNoMl.pendencias], [false, 'devolvido', ['conferir_produto', 'analise_ml']])
+igual(
+  '"analisando" só pesa com a reclamação encerrada e o dinheiro fora da loja',
+  [
+    variar('mediacao_aberta_com_devolucao', (c) => { c.detalhe = { ...c.detalhe, title: 'Estamos analisando o caso' } }).pendencias.includes('analise_ml'),
+    variar('venda_mantida', (c) => { c.detalhe = { ...c.detalhe, title: 'Estamos analisando o caso' } }).pendencias.includes('analise_ml'),
+    variar('credito_prometido_a_parte', (c) => { c.detalhe = { ...c.detalhe, description: `${c.detalhe.description} Estamos analisando.` } }).pendencias,
+  ],
+  [false, false, ['conferir_produto', 'conferir_credito']],
+)
+igual('texto de análise', ['Estamos analisando o que aconteceu com sua devolução', 'Seu caso está em análise.', 'Devolução finalizada com reembolso para o comprador'].map(emAnalise), [true, true, false])
+
+igual(
+  'promessa de crédito por fora da venda',
+  [
+    'Decidimos creditar o valor correspondente no Mercado Pago em 19 de outubro.',
+    'Vamos te reembolsar o valor do produto.',
+    'O comprador recebeu o reembolso.',
+    'Aguardando a resposta do comprador.',
+  ].map(prometeCredito),
+  [true, true, false, false],
+)
+
+const resumoDeCasos = mensagemDoResumoDeCasos(
+  arquivoDeCasos.casos.map(montarCaso).filter((c) => c && c.pendencias.length > 0),
+  'https://crm.test/mercado-livre/casos',
+).replace(/\s/g, ' ')
+igual(
+  'resumo diário: quantos casos, quanto a receber e o que falta em cada um',
+  ['4 casos para acompanhar', 'R$ 48,22 a receber', 'R$ 48,22 retidos até a decisão · produto voltando para a loja', 'conferir se o produto chegou · conferir se o crédito prometido caiu', 'https://crm.test/mercado-livre/casos'].map((trecho) => resumoDeCasos.includes(trecho)),
+  [true, true, true, true, true],
+)
+igual(
+  'resumo diário: promessa anotada à mão mostra o valor',
+  mensagemDoResumoDeCasos([{ tipo: 'extravio', produtos: 'Caixa perdida no Full', pendencias: ['conferir_credito'], valor: 120, valor_loja: 120, prazo: null, venda_id: null }], 'https://crm.test').replace(/\s/g, ' ').includes('R$ 120,00 prometidos: conferir se caiu'),
+  true,
+)
+
+console.log(falhas ? `\n✗ ${falhas} verificação(ões) falharam` : '\n✓ contas da conferência e casos OK')
 process.exit(falhas ? 1 : 0)

@@ -2518,6 +2518,150 @@ export type Database = {
           },
         ]
       }
+      ml_casos: {
+        Row: {
+          aberto: boolean
+          aberto_em: string
+          atualizado_ml_em: string | null
+          chave: string
+          claim_id: number | null
+          cobertura: boolean
+          comprador: string | null
+          conferido_em: string | null
+          conferido_pendencias: string[] | null
+          conferido_por: string | null
+          criado_em: string
+          criado_por: string | null
+          desfecho: string
+          devolucao_destino: string | null
+          devolucao_status: string | null
+          dinheiro: string
+          encerrado_em: string | null
+          envio_id: number | null
+          id: string
+          liberacao_em: string | null
+          liberado: boolean
+          motivo: string | null
+          nota: string | null
+          origem: string
+          pedido_id: number | null
+          pendencias: string[]
+          prazo: string | null
+          produto: string
+          produtos: string | null
+          resolucao: string | null
+          responsavel: string | null
+          sincronizado_em: string
+          texto_ml: string | null
+          tipo: string
+          titulo_ml: string | null
+          unidades: number
+          valor: number
+          valor_devolvido: number
+          valor_loja: number
+          venda_id: number | null
+        }
+        Insert: {
+          aberto?: boolean
+          aberto_em: string
+          atualizado_ml_em?: string | null
+          chave: string
+          claim_id?: number | null
+          cobertura?: boolean
+          comprador?: string | null
+          conferido_em?: string | null
+          conferido_pendencias?: string[] | null
+          conferido_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desfecho: string
+          devolucao_destino?: string | null
+          devolucao_status?: string | null
+          dinheiro: string
+          encerrado_em?: string | null
+          envio_id?: number | null
+          id?: string
+          liberacao_em?: string | null
+          liberado?: boolean
+          motivo?: string | null
+          nota?: string | null
+          origem: string
+          pedido_id?: number | null
+          pendencias?: string[]
+          prazo?: string | null
+          produto: string
+          produtos?: string | null
+          resolucao?: string | null
+          responsavel?: string | null
+          sincronizado_em?: string
+          texto_ml?: string | null
+          tipo: string
+          titulo_ml?: string | null
+          unidades?: number
+          valor?: number
+          valor_devolvido?: number
+          valor_loja?: number
+          venda_id?: number | null
+        }
+        Update: {
+          aberto?: boolean
+          aberto_em?: string
+          atualizado_ml_em?: string | null
+          chave?: string
+          claim_id?: number | null
+          cobertura?: boolean
+          comprador?: string | null
+          conferido_em?: string | null
+          conferido_pendencias?: string[] | null
+          conferido_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          desfecho?: string
+          devolucao_destino?: string | null
+          devolucao_status?: string | null
+          dinheiro?: string
+          encerrado_em?: string | null
+          envio_id?: number | null
+          id?: string
+          liberacao_em?: string | null
+          liberado?: boolean
+          motivo?: string | null
+          nota?: string | null
+          origem?: string
+          pedido_id?: number | null
+          pendencias?: string[]
+          prazo?: string | null
+          produto?: string
+          produtos?: string | null
+          resolucao?: string | null
+          responsavel?: string | null
+          sincronizado_em?: string
+          texto_ml?: string | null
+          tipo?: string
+          titulo_ml?: string | null
+          unidades?: number
+          valor?: number
+          valor_devolvido?: number
+          valor_loja?: number
+          venda_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ml_casos_conferido_por_fkey"
+            columns: ["conferido_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ml_casos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ml_conferencia: {
         Row: {
           atualizadas_ate: string | null
@@ -2526,6 +2670,10 @@ export type Database = {
           aviso_ativo: boolean
           aviso_numeros: string[]
           aviso_tolerancia: number
+          casos_erro: string | null
+          casos_lidos_ate: string | null
+          casos_resumo_diario: boolean
+          casos_sincronizado_em: string | null
           custo_extra_venda: number
           custo_flex: number
           custos_erro: string | null
@@ -2546,6 +2694,10 @@ export type Database = {
           aviso_ativo?: boolean
           aviso_numeros?: string[]
           aviso_tolerancia?: number
+          casos_erro?: string | null
+          casos_lidos_ate?: string | null
+          casos_resumo_diario?: boolean
+          casos_sincronizado_em?: string | null
           custo_extra_venda?: number
           custo_flex?: number
           custos_erro?: string | null
@@ -2566,6 +2718,10 @@ export type Database = {
           aviso_ativo?: boolean
           aviso_numeros?: string[]
           aviso_tolerancia?: number
+          casos_erro?: string | null
+          casos_lidos_ate?: string | null
+          casos_resumo_diario?: boolean
+          casos_sincronizado_em?: string | null
           custo_extra_venda?: number
           custo_flex?: number
           custos_erro?: string | null
@@ -5484,6 +5640,18 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      conferir_caso_ml: {
+        Args: { p_id: string; p_nota?: string | null }
+        Returns: undefined
+      }
+      gravar_caso_ml: {
+        Args: { p_caso: Json; p_historico?: boolean }
+        Returns: undefined
+      }
+      reabrir_caso_ml: {
+        Args: { p_id: string }
+        Returns: undefined
       }
       gravar_venda_ml: {
         Args: { p_itens: Json; p_venda: Json }

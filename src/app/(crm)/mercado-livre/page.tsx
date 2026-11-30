@@ -70,7 +70,7 @@ export default async function PaginaConferenciaMl({ searchParams }: PageProps<'/
           )
         }
       />
-      <AbasConferencia ativa="vendas" />
+      <AbasConferencia ativa="vendas" casos={estado.casosParaAcompanhar} />
       <EstadoDaConferencia conectado={estado.conectado} config={estado.config} />
 
       {resumo && (

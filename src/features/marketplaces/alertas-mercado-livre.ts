@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { sincronizarCasoDaReclamacao } from '@/features/conferencia-ml/casos-sincronizacao'
 import { conferirPedidoNotificado } from '@/features/conferencia-ml/sincronizacao'
 import { entregarEventoAgora, type EntregaEvento } from '@/features/integracoes/eventos'
 import { formatarDataHora, formatarMoeda } from '@/lib/format'
@@ -17,6 +18,7 @@ import { acessoMercadoLivre } from './rotina'
  *   • messages       → mensagem pós-venda recebida (subtópico "created");
  *   • post_purchase  → reclamação, devolução, troca ou cancelamento aberto pelo comprador,
  *                      e de novo quando a reclamação vai para mediação com o Mercado Livre;
+ *                      a reclamação também entra em Mercado Livre › Devoluções e estornos;
  *   • orders_v2      → venda nova ou mexida: vai para a conferência de vendas (conferencia-ml),
  *                      que faz a conta do resultado e avisa por WhatsApp se deu prejuízo.
  * Quem fala com o grupo é o n8n: o CRM manda o evento mercado_livre.alerta pela fila de webhooks
@@ -39,7 +41,7 @@ export type NotificacaoMercadoLivre = {
   sent?: string
 }
 
-export type TipoAlertaMl = 'pergunta' | 'mensagem' | 'reclamacao' | 'teste'
+export type TipoAlertaMl = 'pergunta' | 'mensagem' | 'reclamacao' | 'teste' | 'resumo_casos'
 
 /** Páginas do vendedor no site do Mercado Livre (botão da mensagem no grupo). */
 export const LINKS_ML = {
@@ -405,16 +407,22 @@ export async function processarNotificacaoMercadoLivre(supabase: Admin, aviso: N
   if (!conta) return
 
   let alerta: AlertaMl | null = null
+  let claimId: string | undefined
   if (topico === 'questions') alerta = await alertaDePergunta(conta.acesso, conta.contaId, aviso.resource)
   else if (topico === 'messages') alerta = await alertaDeMensagem(conta.acesso, conta.contaId, aviso.resource)
   else {
-    const claimId = aviso.resource.match(/claims\/(\d+)/)?.[1]
+    claimId = aviso.resource.match(/claims\/(\d+)/)?.[1]
     if (claimId) alerta = await alertaDeReclamacao(conta.acesso, conta.contaId, claimId)
   }
-  if (!alerta) return
-
-  const entrega = await registrarEEntregar(supabase, alerta)
-  if (entrega?.status === 'falhou') console.error('[mercado-livre] alerta não chegou ao n8n (fica na fila)', entrega.erro)
+  if (alerta) {
+    const entrega = await registrarEEntregar(supabase, alerta)
+    if (entrega?.status === 'falhou') console.error('[mercado-livre] alerta não chegou ao n8n (fica na fila)', entrega.erro)
+  }
+  // Devoluções e estornos: a reclamação (aberta, mexida ou encerrada) atualiza o caso na hora.
+  // Falha aqui não é grave: a rotina dos casos relê a cada 30 min.
+  if (claimId) {
+    await sincronizarCasoDaReclamacao(supabase, Number(claimId)).catch((erro) => console.error('[casos-ml] reclamação notificada', claimId, erro))
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
