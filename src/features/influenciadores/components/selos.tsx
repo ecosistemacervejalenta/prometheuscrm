@@ -45,6 +45,7 @@ export function Cupom({ codigo, apagado = false, className }: { codigo: string |
 const ABAS = [
   { chave: 'visao', href: '/influenciadores', rotulo: 'Visão geral' },
   { chave: 'lista', href: '/influenciadores/lista', rotulo: 'Influenciadores' },
+  { chave: 'prospeccao', href: '/influenciadores/prospeccao', rotulo: 'Prospecção' },
   { chave: 'vendas', href: '/influenciadores/vendas', rotulo: 'Vendas' },
   { chave: 'pagamentos', href: '/influenciadores/pagamentos', rotulo: 'Repasses' },
   { chave: 'ajustes', href: '/influenciadores/ajustes', rotulo: 'Ajustes' },
@@ -52,8 +53,9 @@ const ABAS = [
 
 export type AbaInfluenciadores = (typeof ABAS)[number]['chave']
 
-export function AbasInfluenciadores({ ativa, aPagar }: { ativa: AbaInfluenciadores; aPagar?: number }) {
-  return <TabsLinks ativa={ativa} abas={ABAS.map((a) => (a.chave === 'pagamentos' && aPagar ? { ...a, contagem: aPagar } : { ...a }))} />
+export function AbasInfluenciadores({ ativa, aPagar, retornos }: { ativa: AbaInfluenciadores; aPagar?: number; retornos?: number }) {
+  const contagem = (chave: AbaInfluenciadores) => (chave === 'pagamentos' && aPagar ? aPagar : chave === 'prospeccao' && retornos ? retornos : undefined)
+  return <TabsLinks ativa={ativa} abas={ABAS.map((a) => ({ ...a, contagem: contagem(a.chave) }))} />
 }
 
 /** Controle segmentado de período; o período vai na URL (`?periodo=`), junto dos outros filtros. */

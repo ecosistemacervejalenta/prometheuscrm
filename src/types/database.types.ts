@@ -1898,6 +1898,67 @@ export type Database = {
           },
         ]
       }
+      influenciador_contatos: {
+        Row: {
+          autor_id: string | null
+          canal: string
+          criado_em: string
+          etapa: Database["public"]["Enums"]["etapa_prospeccao"]
+          feito_em: string
+          id: string
+          nota: string | null
+          prospecto_id: string
+          resposta: string
+          retornar_em: string | null
+        }
+        Insert: {
+          autor_id?: string | null
+          canal: string
+          criado_em?: string
+          etapa: Database["public"]["Enums"]["etapa_prospeccao"]
+          feito_em?: string
+          id?: string
+          nota?: string | null
+          prospecto_id: string
+          resposta: string
+          retornar_em?: string | null
+        }
+        Update: {
+          autor_id?: string | null
+          canal?: string
+          criado_em?: string
+          etapa?: Database["public"]["Enums"]["etapa_prospeccao"]
+          feito_em?: string
+          id?: string
+          nota?: string | null
+          prospecto_id?: string
+          resposta?: string
+          retornar_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "influenciador_contatos_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_contatos_prospecto_id_fkey"
+            columns: ["prospecto_id"]
+            isOneToOne: false
+            referencedRelation: "influenciador_prospectos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_contatos_prospecto_id_fkey"
+            columns: ["prospecto_id"]
+            isOneToOne: false
+            referencedRelation: "vw_influenciador_prospectos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       influenciador_pagamentos: {
         Row: {
           ajuste: number
@@ -1959,6 +2020,98 @@ export type Database = {
             columns: ["influenciador_id"]
             isOneToOne: false
             referencedRelation: "vw_influenciadores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      influenciador_prospectos: {
+        Row: {
+          atualizado_em: string
+          audiencia: string | null
+          criado_em: string
+          criado_por: string | null
+          email: string | null
+          etapa: Database["public"]["Enums"]["etapa_prospeccao"]
+          id: string
+          influenciador_id: string | null
+          instagram: string | null
+          lista: string | null
+          nicho: string | null
+          nome: string | null
+          observacoes: string | null
+          potencial: string | null
+          responsavel_id: string | null
+          retornar_em: string | null
+          seguidores: number | null
+          whatsapp: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          audiencia?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          email?: string | null
+          etapa?: Database["public"]["Enums"]["etapa_prospeccao"]
+          id?: string
+          influenciador_id?: string | null
+          instagram?: string | null
+          lista?: string | null
+          nicho?: string | null
+          nome?: string | null
+          observacoes?: string | null
+          potencial?: string | null
+          responsavel_id?: string | null
+          retornar_em?: string | null
+          seguidores?: number | null
+          whatsapp?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          audiencia?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          email?: string | null
+          etapa?: Database["public"]["Enums"]["etapa_prospeccao"]
+          id?: string
+          influenciador_id?: string | null
+          instagram?: string | null
+          lista?: string | null
+          nicho?: string | null
+          nome?: string | null
+          observacoes?: string | null
+          potencial?: string | null
+          responsavel_id?: string | null
+          retornar_em?: string | null
+          seguidores?: number | null
+          whatsapp?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "influenciador_prospectos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_prospectos_influenciador_id_fkey"
+            columns: ["influenciador_id"]
+            isOneToOne: false
+            referencedRelation: "influenciadores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_prospectos_influenciador_id_fkey"
+            columns: ["influenciador_id"]
+            isOneToOne: false
+            referencedRelation: "vw_influenciadores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_prospectos_responsavel_id_fkey"
+            columns: ["responsavel_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
             referencedColumns: ["id"]
           },
         ]
@@ -5571,6 +5724,70 @@ export type Database = {
           },
         ]
       }
+      vw_influenciador_prospectos: {
+        Row: {
+          atualizado_em: string | null
+          audiencia: string | null
+          contatos: number | null
+          criado_em: string | null
+          criado_por: string | null
+          email: string | null
+          etapa: Database["public"]["Enums"]["etapa_prospeccao"] | null
+          id: string | null
+          influenciador_cupom: string | null
+          influenciador_id: string | null
+          influenciador_nome: string | null
+          instagram: string | null
+          lista: string | null
+          nicho: string | null
+          nome: string | null
+          observacoes: string | null
+          potencial: string | null
+          prioridade: number | null
+          responsavel_id: string | null
+          responsavel_nome: string | null
+          retornar_em: string | null
+          retorno_pendente: boolean | null
+          seguidores: number | null
+          ultima_nota: string | null
+          ultima_resposta: string | null
+          ultimo_autor_id: string | null
+          ultimo_autor_nome: string | null
+          ultimo_canal: string | null
+          ultimo_contato_em: string | null
+          whatsapp: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "influenciador_prospectos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_prospectos_influenciador_id_fkey"
+            columns: ["influenciador_id"]
+            isOneToOne: false
+            referencedRelation: "influenciadores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_prospectos_influenciador_id_fkey"
+            columns: ["influenciador_id"]
+            isOneToOne: false
+            referencedRelation: "vw_influenciadores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "influenciador_prospectos_responsavel_id_fkey"
+            columns: ["responsavel_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vw_influenciador_vendas: {
         Row: {
           alerta: string | null
@@ -6295,6 +6512,18 @@ export type Database = {
         Args: { p_ajuste?: number; p_ajuste_motivo?: string; p_influenciador_id: string; p_observacoes?: string; p_pago_em?: string }
         Returns: string
       }
+      registrar_contato_prospecto: {
+        Args: {
+          p_canal: string
+          p_etapa?: Database["public"]["Enums"]["etapa_prospeccao"]
+          p_feito_em?: string
+          p_nota?: string
+          p_prospecto_id: string
+          p_resposta: string
+          p_retornar_em?: string
+        }
+        Returns: string
+      }
       registrar_venda_influenciador: { Args: { p_venda: Json }; Returns: Json }
       resumo_influenciadores: {
         Args: { p_fim: string; p_influenciador_id?: string; p_inicio: string }
@@ -6811,6 +7040,13 @@ export type Database = {
       email_status: "ativo" | "bounce" | "spam"
       canal_venda: "grupo_vip" | "whatsapp" | "loja" | "shopify" | "app"
       direcao_mensagem: "entrada" | "saida"
+      etapa_prospeccao:
+        | "a_contatar"
+        | "aguardando"
+        | "em_conversa"
+        | "fechado"
+        | "recusou"
+        | "arquivado"
       natureza_financeira: "pagar" | "receber"
       origem_cliente: "manual" | "pre_venda" | "shopify" | "app" | "importacao"
       origem_pedido: "link" | "manual" | "shopify" | "app" | "api"
@@ -7008,6 +7244,7 @@ export const Constants = {
       email_status: ["ativo", "bounce", "spam"],
       canal_venda: ["grupo_vip", "whatsapp", "loja", "shopify", "app"],
       direcao_mensagem: ["entrada", "saida"],
+      etapa_prospeccao: ["a_contatar", "aguardando", "em_conversa", "fechado", "recusou", "arquivado"],
       natureza_financeira: ["pagar", "receber"],
       origem_cliente: ["manual", "pre_venda", "shopify", "app", "importacao"],
       origem_pedido: ["link", "manual", "shopify", "app", "api"],

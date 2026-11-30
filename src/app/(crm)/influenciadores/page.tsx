@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { GraficoDeVendas } from '@/features/influenciadores/components/grafico-de-vendas'
 import { AbasInfluenciadores, Cupom, SeletorDePeriodo } from '@/features/influenciadores/components/selos'
 import { AvisoDaShopify } from '@/features/influenciadores/components/shopify'
+import { retornosPendentes } from '@/features/influenciadores/prospeccao/queries'
 import { influenciadoresAPagar, integracaoDoPrograma, listarInfluenciadores, rankingDoPeriodo, resumoDoPrograma } from '@/features/influenciadores/queries'
 import { intervalosDoPeriodo, periodoValido } from '@/features/vendas/periodos'
 import { hojeISO } from '@/lib/datas'
@@ -31,13 +32,14 @@ export default async function PaginaInfluenciadores({ searchParams }: PageProps<
   const periodo = periodoValido(param(busca.periodo) ?? '30d')
   const { atual, anterior, descricao, comparacao } = intervalosDoPeriodo(periodo, hojeISO())
 
-  const [integracao, influenciadores, resumo, resumoAnterior, ranking, aPagar] = await Promise.all([
+  const [integracao, influenciadores, resumo, resumoAnterior, ranking, aPagar, retornos] = await Promise.all([
     integracaoDoPrograma(),
     listarInfluenciadores(),
     resumoDoPrograma(atual.inicio, atual.fim),
     resumoDoPrograma(anterior.inicio, anterior.fim),
     rankingDoPeriodo(atual.inicio, atual.fim, 10),
     influenciadoresAPagar(),
+    retornosPendentes(),
   ])
 
   const ativos = influenciadores.filter((i) => i.status === 'ativo').length
@@ -57,7 +59,7 @@ export default async function PaginaInfluenciadores({ searchParams }: PageProps<
           </ButtonLink>
         }
       />
-      <AbasInfluenciadores ativa="visao" aPagar={aPagar.length} />
+      <AbasInfluenciadores ativa="visao" aPagar={aPagar.length} retornos={retornos} />
       <AvisoDaShopify integracao={integracao} />
 
       {influenciadores.length === 0 ? (

@@ -10,6 +10,7 @@ import { buscarEnderecoDaLoja, salvarRegras } from '@/features/influenciadores/a
 import { FormularioRegras } from '@/features/influenciadores/components/formularios'
 import { AbasInfluenciadores } from '@/features/influenciadores/components/selos'
 import { AvisoDaShopify, GuiaDePermissoes, SituacaoDaShopify } from '@/features/influenciadores/components/shopify'
+import { retornosPendentes } from '@/features/influenciadores/prospeccao/queries'
 import { integracaoDoPrograma, regrasDoPrograma } from '@/features/influenciadores/queries'
 import { exigirEquipe } from '@/lib/auth'
 import { urlDoSite } from '@/lib/url'
@@ -18,14 +19,14 @@ export const metadata: Metadata = { title: 'Ajustes do programa de influenciador
 
 export default async function PaginaAjustesDoPrograma() {
   const { perfil } = await exigirEquipe()
-  const [integracao, regras, site] = await Promise.all([integracaoDoPrograma(), regrasDoPrograma(), urlDoSite()])
+  const [integracao, regras, site, retornos] = await Promise.all([integracaoDoPrograma(), regrasDoPrograma(), urlDoSite(), retornosPendentes()])
   const admin = perfil.papel === 'admin'
   const tudoLiberado = integracao.conectada && integracao.cupons && integracao.pedidos
 
   return (
     <>
       <PageHeader titulo="Ajustes do programa" contexto="Regras das comissões, ligação com a Shopify e Portal do influenciador" />
-      <AbasInfluenciadores ativa="ajustes" />
+      <AbasInfluenciadores ativa="ajustes" retornos={retornos} />
       <AvisoDaShopify integracao={integracao} naTelaDeAjustes />
 
       <Pilha estreita>

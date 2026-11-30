@@ -15,6 +15,14 @@ import { TIPOS_CHAVE_PIX } from '../rotulos'
 import { lerPercentual } from '../simulacao'
 import { SimuladorDePedido } from './simulador'
 
+/** Primeiro nome + desconto ("LU10"). */
+function sugestaoDeCupom(nome: string, desconto: number) {
+  const base = nome.trim().split(/\s+/)[0]?.normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 14) ?? ''
+  return base.length >= 2 ? `${base}${Math.round(desconto)}` : ''
+}
+
+const formatarWhatsappOpcional = (numero: string | null | undefined) => (numero ? formatarWhatsapp(numero) : '')
+
 const paraCampo = (valor: number | null | undefined) => (valor === null || valor === undefined ? '' : String(Number(valor)).replace('.', ','))
 
 /** Campo de porcentagem: número com o "%" fixo à direita. */
@@ -76,14 +84,17 @@ export function FormularioInfluenciador({
   influenciador,
   padroes,
   hoje,
+  sugestao,
 }: {
   acao: AcaoFormulario
   influenciador?: Influenciador | null
   padroes: { comissao: number; desconto: number; criaCupomSozinho: boolean }
   hoje: string
+  /** Dados já conhecidos (ex.: perfil da prospecção que fechou a parceria), só no cadastro novo. */
+  sugestao?: { prospectoId?: string | null; nome: string | null; email: string | null; whatsapp: string | null; instagram: string | null }
 }) {
-  const [nome, setNome] = useState(influenciador?.nome ?? '')
-  const [cupom, setCupom] = useState(influenciador?.cupom ?? '')
+  const [nome, setNome] = useState(influenciador?.nome ?? sugestao?.nome ?? '')
+  const [cupom, setCupom] = useState(influenciador?.cupom ?? (sugestao?.nome ? sugestaoDeCupom(sugestao.nome, padroes.desconto) : ''))
   const [cupomEditado, setCupomEditado] = useState(false)
   const descontoInicial = paraCampo(influenciador?.desconto_percentual ?? padroes.desconto)
   const comissaoInicial = paraCampo(influenciador?.comissao_percentual ?? padroes.comissao)
@@ -92,14 +103,13 @@ export function FormularioInfluenciador({
   const voltar = influenciador ? `/influenciadores/${influenciador.id}` : '/influenciadores/lista'
 
   /** Sugestão do cupom: primeiro nome + desconto ("LU10"). Para de sugerir quando a pessoa digita o próprio. */
-  const sugerir = (novoNome: string) => {
-    const base = novoNome.trim().split(/\s+/)[0]?.normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 14) ?? ''
-    return base.length >= 2 ? `${base}${Math.round(padroes.desconto)}` : ''
-  }
+  const sugerir = (novoNome: string) => sugestaoDeCupom(novoNome, padroes.desconto)
 
   return (
     <Card className="px-5 pt-6 sm:px-6">
       <ActionForm action={acao}>
+        {/* Veio da prospecção: o cadastro liga o perfil a esta ficha, mesmo que o Instagram mude. */}
+        {!influenciador && sugestao?.prospectoId && <input type="hidden" name="prospecto_id" value={sugestao.prospectoId} />}
         <FormSection titulo="Quem é" descricao="O e-mail é o login do Portal, onde o influenciador acompanha as vendas e as comissões.">
           <Field label="Nome" name="nome" obrigatorio className="sm:col-span-6">
             <Input
@@ -113,13 +123,13 @@ export function FormularioInfluenciador({
             />
           </Field>
           <Field label="E-mail" name="email" obrigatorio className="sm:col-span-3">
-            <Input name="email" type="email" autoComplete="off" defaultValue={influenciador?.email ?? ''} placeholder="nome@email.com" />
+            <Input name="email" type="email" autoComplete="off" defaultValue={influenciador?.email ?? sugestao?.email ?? ''} placeholder="nome@email.com" />
           </Field>
           <Field label="WhatsApp" name="whatsapp" className="sm:col-span-3">
-            <Input name="whatsapp" type="tel" defaultValue={influenciador?.whatsapp ? formatarWhatsapp(influenciador.whatsapp) : ''} placeholder="(11) 98765-4321" />
+            <Input name="whatsapp" type="tel" defaultValue={formatarWhatsappOpcional(influenciador?.whatsapp ?? sugestao?.whatsapp)} placeholder="(11) 98765-4321" />
           </Field>
           <Field label="Instagram" name="instagram" className="sm:col-span-3">
-            <Input name="instagram" autoComplete="off" spellCheck={false} defaultValue={influenciador?.instagram ? `@${influenciador.instagram}` : ''} placeholder="@usuario" />
+            <Input name="instagram" autoComplete="off" spellCheck={false} defaultValue={(influenciador?.instagram ?? sugestao?.instagram) ? `@${influenciador?.instagram ?? sugestao?.instagram}` : ''} placeholder="@usuario" />
           </Field>
         </FormSection>
 

@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { desfazerPagamento } from '@/features/influenciadores/actions'
 import { AbasInfluenciadores, Cupom } from '@/features/influenciadores/components/selos'
+import { retornosPendentes } from '@/features/influenciadores/prospeccao/queries'
 import { influenciadoresAPagar, listarPagamentos } from '@/features/influenciadores/queries'
 import { TIPOS_CHAVE_PIX, type TipoChavePix } from '@/features/influenciadores/rotulos'
 import { exigirEquipe } from '@/lib/auth'
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: 'Repasses aos influenciadores' }
 
 export default async function PaginaRepasses() {
   const { perfil } = await exigirEquipe()
-  const [aPagar, pagamentos] = await Promise.all([influenciadoresAPagar(), listarPagamentos({ limite: 200 })])
+  const [aPagar, pagamentos, retornos] = await Promise.all([influenciadoresAPagar(), listarPagamentos({ limite: 200 }), retornosPendentes()])
 
   const totalAPagar = aPagar.reduce((s, i) => s + Number(i.saldo_disponivel ?? 0), 0)
   const emBreve = aPagar.reduce((s, i) => s + Number(i.saldo_a_liberar ?? 0), 0)
@@ -31,7 +32,7 @@ export default async function PaginaRepasses() {
   return (
     <>
       <PageHeader titulo="Repasses" contexto="Comissões a pagar e já pagas aos influenciadores" />
-      <AbasInfluenciadores ativa="pagamentos" aPagar={aPagar.length} />
+      <AbasInfluenciadores ativa="pagamentos" aPagar={aPagar.length} retornos={retornos} />
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:mb-6 lg:grid-cols-3 lg:gap-4">
         <Kpi rotulo="A pagar agora" valor={formatarMoeda(totalAPagar)} detalhe={`${aPagar.length} influenciador(es)`} destaque />

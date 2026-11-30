@@ -2277,6 +2277,97 @@ await db.exec(`reset role;`)
   }
 }
 
+// -----------------------------------------------------------------------------
+// Prospecção de influenciadores: lista de perfis, contatos da equipe, retorno e RLS.
+// -----------------------------------------------------------------------------
+{
+  const como = (id) => `reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false);`
+  const contato = (id, canal, resposta, nota = null, retorno = null, feito = null) =>
+    um(`select registrar_contato_prospecto($1, $2, $3, $4, ${retorno ?? 'null'}, ${feito ?? 'null'}) id`, [id, canal, resposta, nota])
+  const situacao = (id) =>
+    um(`select etapa, retornar_em = hoje_brasilia() + 3 retorno_em_3_dias, retornar_em, contatos, ultima_resposta, ultimo_autor_nome is not null tem_autor,
+          responsavel_id is not null tem_responsavel, retorno_pendente, prioridade from vw_influenciador_prospectos where id = $1`, [id])
+
+  await db.exec(`reset role;`)
+  // Perfis fictícios (a lista de verdade fica só no banco de produção: o repositório é público).
+  await q(`insert into influenciador_prospectos (instagram, nicho, audiencia, potencial, lista, criado_em)
+           select v.instagram, v.nicho, v.audiencia, v.potencial, 'Lista de exemplo', now() + v.ordem * interval '1 millisecond'
+           from (values (1, 'cervejeira_exemplo', 'Cervejas artesanais', 'Iniciantes', 'Educação'),
+                        (2, 'malte_exemplo', 'Reviews', 'Avançada', 'Autoridade técnica'),
+                        (3, 'lupulo_exemplo', 'Humor cervejeiro', 'Popular', 'Topo de funil')) as v (ordem, instagram, nicho, audiencia, potencial)`)
+  expectEq('lista colada entra na ordem e começa em "a contatar"',
+    await um(`select count(*)::int n, (array_agg(instagram order by criado_em))[1] primeiro, (array_agg(instagram order by criado_em))[3] ultimo,
+                count(*) filter (where etapa = 'a_contatar')::int a_contatar
+              from influenciador_prospectos where lista = 'Lista de exemplo'`),
+    { n: 3, primeiro: 'cervejeira_exemplo', ultimo: 'lupulo_exemplo', a_contatar: 3 })
+
+  await db.exec(como(uid2))
+  const garota = (await um(`select id from influenciador_prospectos where instagram = 'cervejeira_exemplo'`)).id
+  const held = (await um(`select id from influenciador_prospectos where instagram = 'malte_exemplo'`)).id
+
+  await contato(garota, 'instagram', 'sem_resposta', 'Mandei direct apresentando o curso', 'hoje_brasilia() + 3')
+  expectEq('1º contato sem resposta: aguardando, retorno marcado e quem falou vira responsável',
+    { ...(await situacao(garota)), retornar_em: undefined },
+    { etapa: 'aguardando', retorno_em_3_dias: true, contatos: 1, ultima_resposta: 'sem_resposta', tem_autor: true, tem_responsavel: true, retorno_pendente: false, prioridade: 3 })
+
+  await contato(garota, 'whatsapp', 'vai_pensar', 'Gostou, vai ver a agenda', 'hoje_brasilia()')
+  expectEq('"vai pensar" com retorno hoje: em conversa e no topo da lista',
+    (({ etapa, contatos, retorno_pendente, prioridade }) => ({ etapa, contatos, retorno_pendente, prioridade }))(await situacao(garota)),
+    { etapa: 'em_conversa', contatos: 2, retorno_pendente: true, prioridade: 0 })
+
+  await contato(garota, 'instagram', 'sem_resposta')
+  expectEq('sem resposta numa conversa já aberta: continua em conversa e o retorno some',
+    (({ etapa, retornar_em, contatos }) => ({ etapa, retornar_em, contatos }))(await situacao(garota)),
+    { etapa: 'em_conversa', retornar_em: null, contatos: 3 })
+
+  await expectError('retorno antes do contato é recusado', `select registrar_contato_prospecto($1, 'instagram', 'interessado', null, hoje_brasilia() - 1)`, [garota])
+  await expectError('contato com data no futuro é recusado', `select registrar_contato_prospecto($1, 'instagram', 'interessado', null, null, hoje_brasilia() + 1)`, [garota])
+  await expectError('resposta fora da lista é recusada', `select registrar_contato_prospecto($1, 'instagram', 'talvez')`, [garota])
+  await expectError('ninguém grava contato em nome de outra pessoa',
+    `insert into influenciador_contatos (prospecto_id, autor_id, canal, resposta, etapa) values ($1, $2, 'instagram', 'interessado', 'em_conversa')`, [garota, uid])
+  await expectError('Instagram não se repete na prospecção', `insert into influenciador_prospectos (instagram) values ('cervejeira_exemplo')`)
+  await expectError('perfil precisa de nome ou Instagram', `insert into influenciador_prospectos (lista) values ('Outra lista')`)
+  await expectError('histórico de contatos não se edita', `update influenciador_contatos set nota = 'mudei' where prospecto_id = $1`, [garota])
+
+  await contato(held, 'telefone', 'recusou', 'Não faz parceria com curso', null, 'hoje_brasilia() - 2')
+  expectEq('recusou: etapa "recusou" e o contato fica no dia informado',
+    await um(`select p.etapa, (c.feito_em at time zone 'America/Sao_Paulo')::date = hoje_brasilia() - 2 dia_certo, c.etapa etapa_no_contato
+              from influenciador_prospectos p join influenciador_contatos c on c.prospecto_id = p.id where p.id = $1`, [held]),
+    { etapa: 'recusou', dia_certo: true, etapa_no_contato: 'recusou' })
+
+  await q(`delete from influenciador_prospectos where id = $1`, [held])
+  expectEq('membro não exclui perfil da prospecção', (await um(`select count(*)::int n from influenciador_prospectos where id = $1`, [held])).n, 1)
+
+  await db.exec(como(uid))
+  const doAdmin = (await contato(held, 'email', 'pediu_proposta', 'Pediu mídia kit e valores')).id
+  expectEq('nova conversa reabre o perfil que tinha recusado', (await situacao(held)).etapa, 'em_conversa')
+  await db.exec(como(uid2))
+  await q(`delete from influenciador_contatos where id = $1`, [doAdmin])
+  expectEq('membro não apaga contato de outra pessoa', (await um(`select count(*)::int n from influenciador_contatos where id = $1`, [doAdmin])).n, 1)
+  await db.exec(como(uid))
+  await q(`delete from influenciador_contatos where id = $1`, [doAdmin])
+  expectEq('admin apaga contato de qualquer pessoa', (await um(`select count(*)::int n from influenciador_contatos where id = $1`, [doAdmin])).n, 0)
+
+  const cadastro = await um(`insert into influenciadores (nome, email, cupom, desconto_percentual, comissao_percentual, instagram)
+    values ('Cervejeira Exemplo', 'cervejeira.exemplo@exemplo.com', 'EXEMPLO10', 10, 10, 'cervejeira_exemplo') returning id`)
+  expectEq('cadastrar o influenciador com o mesmo Instagram fecha e liga o perfil',
+    await um(`select etapa, influenciador_id = $2 ligado, influenciador_cupom, retornar_em from vw_influenciador_prospectos where id = $1`, [garota, cadastro.id]),
+    { etapa: 'fechado', ligado: true, influenciador_cupom: 'EXEMPLO10', retornar_em: null })
+
+  // Sem Instagram o gatilho não tem como ligar: o cadastro liga pelo id do perfil (o mesmo update da tela).
+  await db.exec(como(uid2))
+  const soNome = (await um(`insert into influenciador_prospectos (nome) values ('Perfil Sem Instagram') returning id`)).id
+  await q(`update influenciador_prospectos set influenciador_id = $2, etapa = 'fechado', retornar_em = null where id = $1 and influenciador_id is null`, [soNome, cadastro.id])
+  expectEq('perfil sem Instagram é ligado ao cadastro pelo id',
+    await um(`select etapa, influenciador_id = $2 ligado from vw_influenciador_prospectos where id = $1`, [soNome, cadastro.id]),
+    { etapa: 'fechado', ligado: true })
+
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);`)
+  await expectError('visitante não lê a prospecção', `select count(*) from vw_influenciador_prospectos`)
+  await expectError('visitante não registra contato', `select registrar_contato_prospecto($1, 'instagram', 'interessado')`, [garota])
+  await db.exec(`reset role;`)
+}
+
 if (falhas > 0) {
   console.error(`\n✗ ${falhas} verificação(ões) falharam`)
   process.exit(1)

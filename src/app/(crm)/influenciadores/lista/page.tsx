@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { AbasInfluenciadores, Cupom, SeloCupomNaShopify, SeloStatusInfluenciador } from '@/features/influenciadores/components/selos'
 import { AvisoDaShopify } from '@/features/influenciadores/components/shopify'
+import { retornosPendentes } from '@/features/influenciadores/prospeccao/queries'
 import { integracaoDoPrograma, listarInfluenciadores } from '@/features/influenciadores/queries'
 import { arroba, formatarPercentual, STATUS_INFLUENCIADOR } from '@/features/influenciadores/rotulos'
 import { formatarMoeda, formatarNumero } from '@/lib/format'
@@ -26,9 +27,10 @@ export default async function PaginaListaDeInfluenciadores({ searchParams }: Pag
   const status = param(busca.status) as StatusInfluenciador | undefined
   const filtrado = Boolean(q || status)
 
-  const [integracao, influenciadores] = await Promise.all([
+  const [integracao, influenciadores, retornos] = await Promise.all([
     integracaoDoPrograma(),
     listarInfluenciadores({ busca: q, status: status && status in STATUS_INFLUENCIADOR ? status : undefined }),
+    retornosPendentes(),
   ])
   const aPagar = influenciadores.filter((i) => Number(i.saldo_disponivel) > 0).length
 
@@ -43,7 +45,7 @@ export default async function PaginaListaDeInfluenciadores({ searchParams }: Pag
           </ButtonLink>
         }
       />
-      <AbasInfluenciadores ativa="lista" aPagar={filtrado ? undefined : aPagar} />
+      <AbasInfluenciadores ativa="lista" aPagar={filtrado ? undefined : aPagar} retornos={retornos} />
       <AvisoDaShopify integracao={integracao} />
 
       <Card>

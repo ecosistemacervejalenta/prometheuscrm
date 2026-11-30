@@ -11,6 +11,7 @@ import { Pagination } from '@/components/ui/pagination'
 import { AbasInfluenciadores } from '@/features/influenciadores/components/selos'
 import { AvisoDaShopify } from '@/features/influenciadores/components/shopify'
 import { TabelaDeVendas } from '@/features/influenciadores/components/tabela-de-vendas'
+import { retornosPendentes } from '@/features/influenciadores/prospeccao/queries'
 import { integracaoDoPrograma, listarVendas, opcoesDeInfluenciadores, VENDAS_POR_PAGINA, type FiltrosDeVendas } from '@/features/influenciadores/queries'
 import { SITUACAO_VENDA, type SituacaoVenda } from '@/features/influenciadores/rotulos'
 import { formatarMoeda, formatarNumero } from '@/lib/format'
@@ -33,7 +34,12 @@ export default async function PaginaVendasDosInfluenciadores({ searchParams }: P
   }
   const pagina = Math.max(1, Number(param(busca.pagina) ?? 1) || 1)
 
-  const [integracao, opcoes, { vendas, total, somas }] = await Promise.all([integracaoDoPrograma(), opcoesDeInfluenciadores(), listarVendas(filtros, pagina)])
+  const [integracao, opcoes, { vendas, total, somas }, retornos] = await Promise.all([
+    integracaoDoPrograma(),
+    opcoesDeInfluenciadores(),
+    listarVendas(filtros, pagina),
+    retornosPendentes(),
+  ])
 
   const parametros = { influenciador: filtros.influenciadorId, situacao: filtros.situacao, inicio: filtros.inicio, fim: filtros.fim, q: filtros.busca }
   const exportar = new URLSearchParams(Object.entries(parametros).filter((p): p is [string, string] => Boolean(p[1]))).toString()
@@ -52,7 +58,7 @@ export default async function PaginaVendasDosInfluenciadores({ searchParams }: P
           )
         }
       />
-      <AbasInfluenciadores ativa="vendas" />
+      <AbasInfluenciadores ativa="vendas" retornos={retornos} />
       <AvisoDaShopify integracao={integracao} />
 
       <div className="mb-5 grid grid-cols-3 gap-3 lg:mb-6 lg:gap-4">

@@ -49,6 +49,18 @@ export async function criarInfluenciador(_: EstadoAcao, formData: FormData): Pro
   const { data, error } = await supabase.from('influenciadores').insert(influenciador).select('id').single()
   if (error) return falha(traduzirErro(error))
 
+  // Veio da prospecção ("Cadastrar como influenciador"): o perfil fecha e fica ligado a esta ficha, mesmo sem
+  // Instagram ou com o @ diferente. Com o mesmo Instagram o gatilho do banco já ligou e isto não acha nada.
+  const prospectoId = formData.get('prospecto_id')
+  if (typeof prospectoId === 'string' && idValido(prospectoId)) {
+    const { error: erroDoVinculo } = await supabase
+      .from('influenciador_prospectos')
+      .update({ influenciador_id: data.id, etapa: 'fechado', retornar_em: null })
+      .eq('id', prospectoId)
+      .is('influenciador_id', null)
+    if (erroDoVinculo) console.error('Influenciador criado, mas o perfil da prospecção não foi ligado.', erroDoVinculo.message)
+  }
+
   // Cupom na Shopify (cria ou liga o que já existe). Se não der, o cadastro fica e a tela explica o que falta.
   const admin = createAdminClient()
   await sincronizarCupomNaShopify(admin, data.id)

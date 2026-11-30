@@ -42,6 +42,8 @@ export type Lote = Tables<'lotes'>
 export type Influenciador = Tables<'influenciadores'>
 export type VendaInfluenciador = Tables<'influenciador_vendas'>
 export type PagamentoInfluenciador = Tables<'influenciador_pagamentos'>
+export type ProspectoInfluenciador = Tables<'influenciador_prospectos'>
+export type ContatoProspecto = Tables<'influenciador_contatos'>
 
 // Visões
 export type ClienteResumo = Tables<'vw_clientes'>
@@ -57,6 +59,7 @@ export type CampanhaResumo = Tables<'vw_campanhas'>
 export type TarefaResumo = Tables<'vw_tarefas'>
 export type InfluenciadorResumo = Tables<'vw_influenciadores'>
 export type VendaInfluenciadorDetalhe = Tables<'vw_influenciador_vendas'>
+export type ProspectoResumo = Tables<'vw_influenciador_prospectos'>
 
 // Enums
 export type CanalVenda = Enums<'canal_venda'>
@@ -80,6 +83,7 @@ export type StatusTarefa = Enums<'status_tarefa'>
 export type PrioridadeTarefa = Enums<'prioridade_tarefa'>
 export type StatusInfluenciador = Enums<'status_influenciador'>
 export type StatusComissao = Enums<'status_comissao'>
+export type EtapaProspeccao = Enums<'etapa_prospeccao'>
 
 export type MetricasPainel = {
   receita: number
