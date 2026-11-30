@@ -181,7 +181,7 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
                     <ItemMobile
                       key={c.id}
                       href={`/lotes/${c.id}`}
-                      inicio={<FotoProduto url={c.foto_url} nome={c.nome} />}
+                      inicio={<FotoProduto url={c.foto_url} nome={c.nome} className="size-16" />}
                       titulo={c.nome}
                       subtitulo={`SKU ${c.sku} · ${c.lotes.length ? `${unidades(c.semLote)} sem lote` : `${unidades(c.estoque_olist)} na Olist, nenhum lote`}`}
                     />
@@ -201,7 +201,7 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
                       <TR key={c.id} className="hover:bg-papel/60">
                         <TD>
                           <Link href={`/lotes/${c.id}`} className="flex items-center gap-3">
-                            <FotoProduto url={c.foto_url} nome={c.nome} />
+                            <FotoProduto url={c.foto_url} nome={c.nome} className="size-16" />
                             <span className="font-semibold">{c.nome}</span>
                           </Link>
                         </TD>
@@ -226,7 +226,7 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
                     <ItemMobile
                       key={l.id}
                       href={`/lotes/${l.cerveja.id}`}
-                      inicio={<FotoProduto url={l.cerveja.foto_url} nome={l.cerveja.nome} />}
+                      inicio={<FotoProduto url={l.cerveja.foto_url} nome={l.cerveja.nome} className="size-16" />}
                       titulo={l.cerveja.nome}
                       subtitulo={`Lote ${l.lote} · ${l.quantidade === null ? 'falta a quantidade' : unidades(l.quantidade)}`}
                       extra={
@@ -253,7 +253,7 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
                       <TR key={l.id} className="hover:bg-papel/60">
                         <TD>
                           <Link href={`/lotes/${l.cerveja.id}`} className="flex items-center gap-3">
-                            <FotoProduto url={l.cerveja.foto_url} nome={l.cerveja.nome} />
+                            <FotoProduto url={l.cerveja.foto_url} nome={l.cerveja.nome} className="size-16" />
                             <span className="min-w-0">
                               <span className="block font-semibold">{l.cerveja.nome}</span>
                               <span className="tipo-dado block text-[12px] text-suave">SKU {l.cerveja.sku}</span>
