@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/pagination'
 import { sincronizarAgora } from '@/features/conferencia-ml/actions'
 import { brl } from '@/features/conferencia-ml/calculo'
 import { AbasConferencia, EstadoDaConferencia, margemEmTexto } from '@/features/conferencia-ml/components/pecas'
+import { SeloDaIntegracao } from '@/features/conferencia-ml/components/selo-da-integracao'
 import { TabelaDeVendasMl } from '@/features/conferencia-ml/components/tabela-de-vendas'
 import { estadoDaConferencia, listarVendasMl, VENDAS_ML_POR_PAGINA } from '@/features/conferencia-ml/queries'
 import { FILTROS_SITUACAO, filtroSituacaoValido } from '@/features/conferencia-ml/rotulos'
@@ -54,7 +55,12 @@ export default async function PaginaConferenciaMl({ searchParams }: PageProps<'/
       <PageHeader
         titulo="Conferência de vendas"
         contexto={`Mercado Livre · ${descricao}${estado.config?.sincronizado_em ? ` · atualizado em ${formatarDataHora(estado.config.sincronizado_em)}` : ''}`}
-        descricao="Quanto o Mercado Livre paga por cada venda, o custo dos produtos na Olist e o que sobra — direto da fonte."
+        descricao={
+          <>
+            <p>Quanto o Mercado Livre paga por cada venda, o custo dos produtos na Olist e o que sobra — direto da fonte.</p>
+            <SeloDaIntegracao className="mt-3" />
+          </>
+        }
         acoes={
           estado.conectado &&
           pronto && (

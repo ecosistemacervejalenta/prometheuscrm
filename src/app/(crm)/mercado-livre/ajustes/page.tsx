@@ -10,6 +10,7 @@ import { atualizarCustosAgora, salvarAvisos, salvarParametros, sincronizarAgora,
 import { brl, TOLERANCIA_PADRAO_DO_AVISO } from '@/features/conferencia-ml/calculo'
 import { FormularioAvisos, FormularioParametros } from '@/features/conferencia-ml/components/formularios'
 import { AbasConferencia, EstadoDaConferencia } from '@/features/conferencia-ml/components/pecas'
+import { SeloDaIntegracao } from '@/features/conferencia-ml/components/selo-da-integracao'
 import { estadoDaConferencia, resumoDoCatalogo, ultimosAvisosDePrejuizo } from '@/features/conferencia-ml/queries'
 import { Dado, Dados, Pilha, Recolhivel, SomenteAdmin } from '@/features/configuracoes/components/blocos'
 import { exigirEquipe } from '@/lib/auth'
@@ -37,7 +38,7 @@ export default async function PaginaAjustesMl() {
 
   return (
     <>
-      <PageHeader titulo="Avisos e ajustes" contexto="Mercado Livre · conferência de vendas" />
+      <PageHeader titulo="Avisos e ajustes" contexto="Mercado Livre · conferência de vendas" descricao={<SeloDaIntegracao className="mt-2" />} />
       <AbasConferencia ativa="ajustes" />
       <EstadoDaConferencia conectado={estado.conectado} config={config} />
 

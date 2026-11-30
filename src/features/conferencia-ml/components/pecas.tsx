@@ -34,7 +34,9 @@ export function Dinheiro({ valor, positivoVerde = false, className }: { valor: n
 export function margemEmTexto(margem: number | null | undefined): string | null {
   if (margem === null || margem === undefined) return null
   const n = Number(margem) * 100
-  return `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+  // Margem de centésimos (venda no zero a zero) ganha duas casas: "−0,04%" em vez de "−0,0%".
+  const casas = n !== 0 && Math.abs(n) < 0.1 ? 2 : 1
+  return `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`
 }
 
 export function SeloSituacao({ venda }: { venda: Pick<VendaMl, 'situacao' | 'itens_com_prejuizo' | 'status'> }) {

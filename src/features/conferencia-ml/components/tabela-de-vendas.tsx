@@ -38,7 +38,7 @@ function Produtos({ v }: { v: VendaMlComItens }) {
 }
 
 function Descontos({ v }: { v: VendaMlComItens }) {
-  if (v.status !== 'paga') return <span className="text-sutil">—</span>
+  if (v.status !== 'paga') return <p className="text-right text-sutil">—</p>
   const outros = Number(v.outros_ajustes)
   return (
     <div className="tipo-dado text-right text-[12px] leading-[18px] whitespace-nowrap text-suave">
@@ -78,18 +78,22 @@ export function TabelaDeVendasMl({ vendas }: { vendas: VendaMlComItens[] }) {
               subtitulo={
                 <span className="tipo-dado text-[12px]">
                   {formatarDataCurta(v.vendida_em)} {formatarHora(v.vendida_em)}
-                  {resto.length > 0 && ` · +${resto.length}`} · vendeu {brl(Number(v.valor_produtos))}
+                  {resto.length > 0 && ` · +${resto.length} ${resto.length === 1 ? 'produto' : 'produtos'}`}
                 </span>
               }
               extra={
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="space-y-1.5">
                   <SeloSituacao venda={v} />
-                  {v.status === 'paga' && (
-                    <span className="tipo-dado text-[12px] text-suave">
-                      ML paga {brl(Number(v.liquido))}
-                      {v.custo_produtos !== null && ` · custo ${brl(Number(v.custo_produtos))}`}
-                    </span>
-                  )}
+                  <p className="tipo-dado text-[12px] leading-[18px] text-suave">
+                    vendeu {brl(Number(v.valor_produtos))}
+                    {v.status === 'paga' && (
+                      <>
+                        {' '}
+                        · ML paga {brl(Number(v.liquido))}
+                        {v.custo_produtos !== null && v.itens_sem_custo === 0 && ` · custo ${brl(Number(v.custo_produtos))}`}
+                      </>
+                    )}
+                  </p>
                 </div>
               }
               fim={<Resultado v={v} />}

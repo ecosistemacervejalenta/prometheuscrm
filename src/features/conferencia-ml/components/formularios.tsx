@@ -58,10 +58,11 @@ export function FormularioAvisos({
         <Field
           label="Só avisar quando o prejuízo passar de"
           name="aviso_tolerancia"
-          className="sm:max-w-[260px]"
           dica="Vale para a venda e para cada produto dela. Com R$ 0,50, um prejuízo de centavos não avisa. Use 0 para avisar qualquer centavo."
         >
-          <MoneyInput name="aviso_tolerancia" defaultValue={valorParaInput(tolerancia)} />
+          <div className="sm:max-w-[220px]">
+            <MoneyInput name="aviso_tolerancia" defaultValue={valorParaInput(tolerancia)} />
+          </div>
         </Field>
       </fieldset>
       {podeEditar && (

@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { brl, marcaDoSku } from '@/features/conferencia-ml/calculo'
 import { AbasConferencia, Dinheiro, EstadoDaConferencia, margemEmTexto } from '@/features/conferencia-ml/components/pecas'
+import { SeloDaIntegracao } from '@/features/conferencia-ml/components/selo-da-integracao'
 import { estadoDaConferencia, resultadoPorProduto } from '@/features/conferencia-ml/queries'
 import { SeletorDePeriodo } from '@/features/influenciadores/components/selos'
 import { intervalosDoPeriodo, PERIODOS, type ChavePeriodo } from '@/features/vendas/periodos'
@@ -41,7 +42,12 @@ export default async function PaginaProdutosMl({ searchParams }: PageProps<'/mer
       <PageHeader
         titulo="Resultado por produto"
         contexto={`Mercado Livre · ${descricao}`}
-        descricao="Cada produto vendido no período, do que mais perde para o que mais ganha por unidade. O frete do carrinho é dividido entre os produtos pelo valor."
+        descricao={
+          <>
+            <p>Cada produto vendido no período, do que mais perde para o que mais ganha por unidade. O frete do carrinho é dividido entre os produtos pelo valor.</p>
+            <SeloDaIntegracao className="mt-3" />
+          </>
+        }
       />
       <AbasConferencia ativa="produtos" />
       <EstadoDaConferencia conectado={estado.conectado} config={estado.config} />

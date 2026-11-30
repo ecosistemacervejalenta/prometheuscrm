@@ -303,7 +303,48 @@
   animation: entrar-lateral 0.32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/* Conferência de vendas: Prometheus e Mercado Livre trocando informações (um ponto vai, outro volta). */
+@keyframes trocar-ida {
+  from {
+    transform: translateX(-6px);
+    opacity: 0;
+  }
+  18%,
+  82% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+
+@keyframes trocar-volta {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+  18%,
+  82% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-6px);
+    opacity: 0;
+  }
+}
+
+@utility animar-ida {
+  animation: trocar-ida 2.6s linear infinite;
+}
+
+@utility animar-volta {
+  animation: trocar-volta 2.6s linear 1.3s infinite backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animar-ida,
+  .animar-volta,
   .animar-folha,
   .animar-fundo,
   .animar-passo,
