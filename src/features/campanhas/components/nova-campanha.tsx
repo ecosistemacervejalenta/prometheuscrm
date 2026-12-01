@@ -48,13 +48,14 @@ import {
   tamanhoNaMeta,
   TEXTO_BOTAO_SAIR,
   TIPOS_IMAGEM,
+  urlImagemCampanha,
   validarMensagem,
   VARIAVEL_NOME,
   type MensagemCampanha,
 } from '../mensagem'
 import { formatarCusto, PRECOS_META, type PrecoMensagem } from '../custo'
 import { limiteDiario, rotuloLimite } from '../meta'
-import type { ListaParaCampanha } from '../queries'
+import type { ListaParaCampanha, RascunhoCampanha } from '../queries'
 import { HORARIO_PADRAO, REGEX_HORARIO } from '../horario'
 import { CONTATOS_POR_LOTE } from '../schema'
 import { descreverDdds, FiltroDdd } from './filtro-ddd'
@@ -72,6 +73,8 @@ const NOME_EXEMPLO = 'Mariana Costa'
  * campanha. Depois de criada, "Tentar de novo" continua os contatos de onde parou.
  */
 type Disparo = {
+  /** Já clicou em disparar (o botão vira "Tentar de novo"). */
+  iniciado: boolean
   executando: boolean
   etapa: string
   erro: string | null
@@ -245,6 +248,7 @@ function ResumoLeitura({ leitura }: { leitura: Leitura }) {
 export function NovaCampanha({
   listas,
   listaInicial,
+  rascunho,
   nomeLoja,
   limiteTier,
   preco,
@@ -253,6 +257,8 @@ export function NovaCampanha({
   listas: ListaParaCampanha[]
   /** Lista já marcada ao abrir (ex.: "Criar campanha com esta lista" em Clientes › Por estilo). */
   listaInicial?: string
+  /** Campanha salva e ainda não disparada: o formulário abre preenchido e o disparo continua nela. */
+  rascunho?: RascunhoCampanha | null
   nomeLoja: string
   limiteTier: string | null
   /** Preço por mensagem de marketing entregue (medido na conta ou da tabela da Meta). */
@@ -274,29 +280,31 @@ export function NovaCampanha({
 
   // Passo 2 — mensagem
   const [mensagem, setMensagem] = useState<MensagemCampanha>({
-    texto: '',
-    nomePadrao: 'cliente',
-    rodape: '',
-    botaoLink: null,
-    botaoSair: true,
+    texto: rascunho?.texto ?? '',
+    nomePadrao: rascunho?.nomePadrao ?? 'cliente',
+    rodape: rascunho?.rodape ?? '',
+    botaoLink: rascunho?.botaoTexto && rascunho.botaoUrl ? { texto: rascunho.botaoTexto, url: rascunho.botaoUrl } : null,
+    botaoSair: rascunho?.botaoSair ?? true,
   })
   const [imagem, setImagem] = useState<{ arquivo: File; url: string } | null>(null)
   const [erroImagem, setErroImagem] = useState<string | null>(null)
   const campoTexto = useRef<HTMLTextAreaElement>(null)
 
   // Passo 3 — revisão
-  const [nome, setNome] = useState('')
+  const [nome, setNome] = useState(rascunho?.nome ?? '')
   // Padrão: sai num horário comercial depois da aprovação (a Meta aprova a qualquer hora, até de noite).
-  const [quando, setQuando] = useState<'agora' | 'horario' | 'agendar'>('horario')
-  const [horario, setHorario] = useState(HORARIO_PADRAO)
+  const [quando, setQuando] = useState<'agora' | 'horario' | 'agendar'>(rascunho && !rascunho.horarioEnvio ? 'agora' : 'horario')
+  const [horario, setHorario] = useState(rascunho?.horarioEnvio ?? HORARIO_PADRAO)
   const [agendarPara, setAgendarPara] = useState('')
+  // Rascunho: o disparo continua na mesma campanha (e com a foto que ela já tem).
   const [disparo, setDisparo] = useState<Disparo>({
+    iniciado: false,
     executando: false,
     etapa: '',
     erro: null,
-    campanhaId: null,
+    campanhaId: rascunho?.id ?? null,
     criada: false,
-    imagemPath: null,
+    imagemPath: rascunho?.imagemPath ?? null,
     enviados: 0,
   })
   const bloqueado = disparo.executando || disparo.criada
@@ -438,7 +446,7 @@ export function NovaCampanha({
     const parar = (erro: string) => setDisparo((d) => ({ ...d, executando: false, etapa: '', erro }))
     const etapa = (texto: string) => setDisparo((d) => ({ ...d, etapa: texto }))
     let { imagemPath, enviados } = disparo
-    setDisparo((d) => ({ ...d, executando: true, erro: null }))
+    setDisparo((d) => ({ ...d, iniciado: true, executando: true, erro: null }))
     try {
       const campanhaId = disparo.campanhaId ?? crypto.randomUUID()
       setDisparo((d) => ({ ...d, campanhaId }))
@@ -494,11 +502,18 @@ export function NovaCampanha({
     }
   }
 
-  const previa = <PreviaWhatsapp mensagem={mensagem} imagem={imagem?.url ?? null} nomeLoja={nomeLoja} nomeContato={nomeContato} />
+  // Foto que o rascunho já tem (vale enquanto ninguém escolher outra nem remover).
+  const fotoSalva = imagem ? null : urlImagemCampanha(disparo.imagemPath)
+  const previa = <PreviaWhatsapp mensagem={mensagem} imagem={imagem?.url ?? fotoSalva} nomeLoja={nomeLoja} nomeContato={nomeContato} />
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
       <div className="min-w-0 space-y-5 lg:space-y-6">
+        {rascunho && (
+          <Alert tom="info" titulo="Rascunho">
+            Nada foi enviado nem foi para a análise da Meta. Ajuste o que quiser abaixo e dispare no fim da página.
+          </Alert>
+        )}
         <fieldset disabled={bloqueado} className="min-w-0 space-y-5 lg:space-y-6">
           {/* 1 · Público */}
           <Passo numero={1} titulo="Para quem enviar" descricao="Suba uma lista, escolha uma ou mais do Banco de Leads ou cole os números." feito={totalPublico > 0}>
@@ -737,6 +752,15 @@ export function NovaCampanha({
                       }}
                       aria-label="Remover foto"
                     >
+                      <X />
+                    </Button>
+                  </div>
+                ) : fotoSalva ? (
+                  <div className="flex items-center gap-3 rounded-xl bg-papel p-2.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- foto do rascunho, no Storage público das campanhas */}
+                    <img src={fotoSalva} alt="" className="size-12 rounded-lg object-cover" />
+                    <p className="min-w-0 flex-1 truncate text-[14px]">Foto salva no rascunho</p>
+                    <Button tamanho="icone" variante="fantasma" onClick={() => setDisparo((d) => ({ ...d, imagemPath: null }))} aria-label="Remover foto">
                       <X />
                     </Button>
                   </div>
@@ -1038,8 +1062,8 @@ export function NovaCampanha({
               onClick={disparar}
             >
               {quando === 'agendar' ? <CalendarClock /> : <Send />}
-              {disparo.campanhaId ? 'Tentar de novo' : quando === 'agendar' ? 'Agendar campanha' : 'Disparar campanha'}
-              {!disparo.campanhaId && totalPublico > 0 && ` · ${formatarNumero(totalPublico)}`}
+              {disparo.iniciado ? 'Tentar de novo' : quando === 'agendar' ? 'Agendar campanha' : 'Disparar campanha'}
+              {!disparo.iniciado && totalPublico > 0 && ` · ${formatarNumero(totalPublico)}`}
             </Button>
           </div>
         </div>

@@ -51,8 +51,9 @@ function Aviso({ campanha, limite }: { campanha: NonNullable<Awaited<ReturnType<
   switch (campanha.status) {
     case 'preparando':
       return (
-        <Alert tom="alerta" titulo="Campanha incompleta">
-          Os contatos não terminaram de subir. Exclua e monte a campanha de novo.
+        <Alert tom="info" titulo="Rascunho">
+          Nada foi enviado nem foi para a análise da Meta. Confira a mensagem e o público e, quando estiver tudo certo, toque em “Revisar e
+          disparar”.
         </Alert>
       )
     case 'aguardando_aprovacao':
@@ -212,7 +213,8 @@ export default async function PaginaCampanha({ params }: PageProps<'/campanhas/[
   const status = campanha.status ?? 'preparando'
   const situacao = situacaoDaCampanha(campanha)
   const modelo = campanha.modelo_status ? STATUS_MODELO[campanha.modelo_status] : null
-  const contatos = (campanha.total ?? 0) - (campanha.ignoradas ?? 0)
+  // Rascunho: vale o que já está carregado (o total só é fechado quando a campanha vai para a Meta).
+  const contatos = status === 'preparando' ? (campanha.pendentes ?? 0) : (campanha.total ?? 0) - (campanha.ignoradas ?? 0)
   const enviadas = campanha.enviadas ?? 0
   const processados = contatos - (campanha.pendentes ?? 0)
   const andamento = contatos ? Math.round((processados / contatos) * 100) : 0
@@ -226,6 +228,11 @@ export default async function PaginaCampanha({ params }: PageProps<'/campanhas/[
         titulo={campanha.nome}
         acoes={
           <>
+            {status === 'preparando' && (
+              <ButtonLink href={`/campanhas/nova?rascunho=${id}`} variante="primario" tamanho="md">
+                <Send /> Revisar e disparar
+              </ButtonLink>
+            )}
             {STATUS_ATIVOS.includes(status) && (
               <ActionButton acao={pausarCampanha.bind(null, id)} tamanho="md">
                 <Pause /> Pausar

@@ -25,7 +25,8 @@ const COMO_FUNCIONA = [
 
 export default async function PaginaCampanhas() {
   const [conexao, campanhas] = await Promise.all([conexaoMeta(), listarCampanhas()])
-  const contatos = (c: (typeof campanhas)[number]) => (c.total ?? 0) - (c.ignoradas ?? 0)
+  // Rascunho: vale o que já está carregado (o total só é fechado quando a campanha vai para a Meta).
+  const contatos = (c: (typeof campanhas)[number]) => (c.status === 'preparando' ? (c.pendentes ?? 0) : (c.total ?? 0) - (c.ignoradas ?? 0))
   const preco = precoDaConexao(conexao)
   /** Gasto até agora (entregues × preço ou o informado pela Meta); "—" antes da 1ª entrega. */
   const custo = (c: (typeof campanhas)[number]) => {

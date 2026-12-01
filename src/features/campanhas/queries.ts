@@ -93,6 +93,49 @@ export const obterCampanha = cache(async (id: string) => {
   return { ...data, autor: autor?.nome ?? null }
 })
 
+/** Campanha salva e ainda não disparada: o formulário de nova campanha abre já preenchido com ela. */
+export type RascunhoCampanha = {
+  id: string
+  nome: string
+  texto: string
+  nomePadrao: string
+  rodape: string
+  botaoTexto: string | null
+  botaoUrl: string | null
+  botaoSair: boolean
+  imagemPath: string | null
+  /** "10:00" (nulo = assim que a Meta aprovar). */
+  horarioEnvio: string | null
+  /** Lista do Banco de Leads que forma o público (nula quando os contatos vieram de arquivo ou colados). */
+  listaId: string | null
+}
+
+/** Rascunho (campanha que ainda não foi para a análise da Meta) pelo id; nulo se não existe ou já foi disparada. */
+export async function obterRascunho(id: string): Promise<RascunhoCampanha | null> {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null
+  const { supabase } = await exigirEquipe()
+  const { data } = await supabase
+    .from('campanhas')
+    .select('id, nome, texto, nome_padrao, rodape, botao_texto, botao_url, botao_sair, imagem_path, horario_envio, origem, lista_id')
+    .eq('id', id)
+    .eq('status', 'preparando')
+    .maybeSingle()
+  if (!data) return null
+  return {
+    id: data.id,
+    nome: data.nome,
+    texto: data.texto,
+    nomePadrao: data.nome_padrao,
+    rodape: data.rodape ?? '',
+    botaoTexto: data.botao_texto,
+    botaoUrl: data.botao_url,
+    botaoSair: data.botao_sair,
+    imagemPath: data.imagem_path,
+    horarioEnvio: data.horario_envio ? data.horario_envio.slice(0, 5) : null,
+    listaId: data.origem === 'leads' ? data.lista_id : null,
+  }
+}
+
 /** Quem respondeu (mais recentes primeiro). */
 export async function respostasDaCampanha(id: string) {
   const { supabase, perfil } = await exigirEquipe()

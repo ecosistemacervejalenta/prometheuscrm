@@ -3,7 +3,8 @@ import type { StatusCampanha } from '@/types'
 
 /** Texto e cor de cada situação da campanha (badges da lista e do detalhe). */
 export const STATUS_CAMPANHA: Record<StatusCampanha, { rotulo: string; tom: Tom }> = {
-  preparando: { rotulo: 'Incompleta', tom: 'neutro' },
+  // Salva e ainda não disparada (também é assim que fica um disparo que parou no meio).
+  preparando: { rotulo: 'Rascunho', tom: 'neutro' },
   aguardando_aprovacao: { rotulo: 'Em análise na Meta', tom: 'alerta' },
   agendada: { rotulo: 'Agendada', tom: 'shopify' },
   enviando: { rotulo: 'Enviando', tom: 'volt' },
