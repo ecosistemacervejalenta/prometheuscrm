@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Ban, Copy, Pencil, Trash2 } from 'lucide-react'
+import { Suspense } from 'react'
 
 import { ActionButton } from '@/components/ui/action-button'
 import { Alert } from '@/components/ui/alert'
@@ -16,6 +17,8 @@ import { AtualizacaoAutomatica } from '@/features/email/components/atualizacao-a
 import { FormularioTeste } from '@/features/email/components/formulario-teste'
 import { MotivoDesabilitado } from '@/features/email/components/interruptor'
 import { PreviaEmail } from '@/features/email/components/previa-email'
+import { EsqueletoVendasDaCampanha, VendasDaCampanha } from '@/features/email/components/vendas-da-campanha'
+import { campanhaTemVendas } from '@/features/email/conversao'
 import { configEmail, eventosDaCampanhaEmail, obterCampanhaEmail, type CampanhaEmail } from '@/features/email/queries'
 import { campanhaExcluivel, mascararEmail, percentualSobre, TOM_EVENTO, TOM_STATUS_CAMPANHA } from '@/features/email/rotulos'
 import { ROTULO_EVENTO, ROTULO_STATUS_CAMPANHA } from '@/features/email/schema'
@@ -188,6 +191,12 @@ export default async function PaginaCampanhaEmail({ params }: PageProps<'/email/
               tendencia={m.descadastros ? 'negativa' : 'neutra'}
             />
           </div>
+        )}
+
+        {campanhaTemVendas(campanha) && (
+          <Suspense fallback={<EsqueletoVendasDaCampanha />}>
+            <VendasDaCampanha campanha={campanha} entregues={m.entregues} />
+          </Suspense>
         )}
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-6">

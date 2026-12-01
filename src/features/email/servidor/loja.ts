@@ -249,6 +249,67 @@ export async function prepararProdutosDaCampanha(admin: ClienteAdmin, html: stri
   return comUtmCampanha(corrigirLinksDaLoja(resultado), nomeCampanha)
 }
 
+// Vendas da campanha ------------------------------------------------------------------------------
+
+const SEM_PERMISSAO_PEDIDOS = 'O app da Shopify não tem a permissão de pedidos (read_orders).'
+
+const ORIGEM_DOS_PEDIDOS = `query OrigemDosPedidos($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on Order {
+      legacyResourceId
+      discountCodes
+      customerJourneySummary {
+        firstVisit { utmParameters { source campaign } }
+        lastVisit { utmParameters { source campaign } }
+      }
+    }
+  }
+}`
+
+type UtmShopify = { source: string | null; campaign: string | null } | null
+type OrigemShopify = {
+  legacyResourceId?: string
+  discountCodes?: string[]
+  customerJourneySummary?: { firstVisit: { utmParameters: UtmShopify } | null; lastVisit: { utmParameters: UtmShopify } | null } | null
+} | null
+
+export type OrigemDoPedido = { visitas: UtmShopify[]; cupons: string[] }
+
+/**
+ * Para as vendas da campanha: a campanha (UTM) que a Shopify guardou na 1ª e na última visita de
+ * cada pedido e os cupons usados. Só leitura (read_orders). Pedido que sumiu da Shopify fica de fora.
+ */
+export async function origemDosPedidos(admin: ClienteAdmin, ids: string[]): Promise<ResultadoLoja<[string, OrigemDoPedido]>> {
+  const unicos = [...new Set(ids.filter((id) => /^\d{1,20}$/.test(id)))]
+  if (unicos.length === 0) return { ok: true, itens: [] }
+  try {
+    const itens: Array<[string, OrigemDoPedido]> = []
+    for (let i = 0; i < unicos.length; i += 100) {
+      const lote = unicos.slice(i, i + 100)
+      const dados = await comAcesso(admin, (acesso) =>
+        graphql<{ nodes: OrigemShopify[] }>(acesso, ORIGEM_DOS_PEDIDOS, { ids: lote.map((id) => `gid://shopify/Order/${id}`) }, ESPERA_CONFERIR_MS, SEM_PERMISSAO_PEDIDOS),
+      )
+      if (!dados) return { ok: false, mensagem: SEM_CONEXAO_LOJA }
+      for (const no of dados.nodes) {
+        if (!no?.legacyResourceId) continue
+        const jornada = no.customerJourneySummary
+        itens.push([
+          no.legacyResourceId,
+          {
+            visitas: [jornada?.firstVisit?.utmParameters ?? null, jornada?.lastVisit?.utmParameters ?? null],
+            cupons: (no.discountCodes ?? []).filter((c) => typeof c === 'string' && c.trim() !== ''),
+          },
+        ])
+      }
+    }
+    return { ok: true, itens }
+  } catch (e) {
+    console.error('[email] origem dos pedidos na Shopify', e instanceof Error ? e.message : e)
+    if (e instanceof ErroShopify && e.tipo === 'permissao') return { ok: false, mensagem: SEM_PERMISSAO_PEDIDOS }
+    return { ok: false, mensagem: mensagemDaFalha(e) }
+  }
+}
+
 export type ConferenciaDaLoja =
   | { ok: true; produtos: ConferidoNaLoja[]; /** Marcas de preço editadas à mão (não dá para conferir). */ quebrados: number }
   | { ok: false; mensagem: string }

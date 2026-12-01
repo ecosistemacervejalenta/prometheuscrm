@@ -68,6 +68,19 @@ import {
   urlDaColecao,
   urlDoProduto,
 } from '../src/features/email/loja.ts'
+import {
+  JANELA_CONVERSAO_DIAS,
+  campanhaTemVendas,
+  campanhasNosLinks,
+  inicioDaJanela,
+  janelaDaConversao,
+  maisAntigo,
+  marcosPorEmail,
+  montarVendas,
+  origemDaVenda,
+  pedidoVeioDoEmail,
+  resumoDasVendas,
+} from '../src/features/email/conversao.ts'
 
 let falhas = 0
 const igual = (rotulo, atual, esperado) => {
@@ -744,6 +757,213 @@ igual(
   [auto, autoTeste].map((i) => destinoPelasTravas(i, travas({ modoTeste: true }), travas({ modoTeste: true }))),
   ['soltar', 'enviar'],
 )
+
+// ---- Vendas da campanha (conversão) — dados inventados (o repositório é público) ---------------
+igual(
+  'vendas: quadro só em campanha que saiu para clientes (Broadcast, não teste; enviando/enviada/falhou)',
+  [
+    campanhaTemVendas({ status: 'enviada', modo_teste: false, resend_broadcast_id: 'b1' }),
+    campanhaTemVendas({ status: 'enviando', modo_teste: false, resend_broadcast_id: 'b1' }),
+    campanhaTemVendas({ status: 'falhou', modo_teste: false, resend_broadcast_id: 'b1' }),
+    campanhaTemVendas({ status: 'enviada', modo_teste: null, resend_broadcast_id: 'b1' }),
+    campanhaTemVendas({ status: 'enviada', modo_teste: true, resend_broadcast_id: 'b1' }),
+    campanhaTemVendas({ status: 'enviando', modo_teste: false, resend_broadcast_id: null }),
+    campanhaTemVendas({ status: 'falhou', modo_teste: false, resend_broadcast_id: null }),
+    campanhaTemVendas({ status: 'rascunho', modo_teste: null, resend_broadcast_id: null }),
+    campanhaTemVendas({ status: 'agendada', modo_teste: false, resend_broadcast_id: null }),
+  ],
+  [true, true, true, true, false, false, false, false, false],
+)
+igual(
+  'vendas: a janela começa na 1ª entrega ou no envio do Resend (o que vier antes); sem nenhum → ninguém recebeu',
+  [
+    inicioDaJanela('2026-03-02T10:00:03Z', '2026-03-02T10:00:06Z'),
+    inicioDaJanela(null, '2026-03-02T10:00:06Z'),
+    inicioDaJanela('2026-03-02T10:00:03Z', null),
+    inicioDaJanela(null, null),
+  ],
+  ['2026-03-02T10:00:03Z', '2026-03-02T10:00:06Z', '2026-03-02T10:00:03Z', null],
+)
+const janela = janelaDaConversao('2026-03-02T10:00:00.000Z', Date.parse('2026-03-04T12:00:00Z'))
+igual(
+  `vendas: janela de ${JANELA_CONVERSAO_DIAS} dias (aberta antes do fim, fechada no fim)`,
+  [janela, janelaDaConversao('2026-03-02T10:00:00.000Z', Date.parse('2026-03-09T10:00:00Z')).aberta],
+  [{ de: '2026-03-02T10:00:00.000Z', ate: '2026-03-09T10:00:00.000Z', aberta: true }, false],
+)
+igual(
+  'vendas: campanhas dos links (com &amp;, %20 e repetidas; ignora link sem utm_campaign)',
+  campanhasNosLinks(
+    '<a href="https://loja.com/produto/x?utm_source=email&amp;utm_medium=email&amp;utm_campaign=teste-campanha">a</a>' +
+      '<a href="https://loja.com/?utm_source=email&utm_campaign=Outra%20Coisa#topo">b</a>' +
+      '<a href="https://loja.com/produto/y?utm_campaign=teste-campanha">c</a><a href="https://loja.com/">d</a>',
+  ),
+  ['teste-campanha', 'outra coisa'],
+)
+igual('vendas: sem HTML → nenhuma campanha', [campanhasNosLinks(null), campanhasNosLinks('<p>oi</p>')], [[], []])
+const doEmail = ['teste-campanha']
+igual(
+  'vendas: pedido veio do e-mail pela 1ª ou pela última visita (maiúsculas e sem origem valem)',
+  [
+    pedidoVeioDoEmail([{ source: 'email', campaign: 'teste-campanha' }, null], doEmail),
+    pedidoVeioDoEmail([null, { source: 'EMAIL', campaign: 'Teste-Campanha' }], doEmail),
+    pedidoVeioDoEmail([{ source: null, campaign: 'teste-campanha' }, null], doEmail),
+  ],
+  [true, true, true],
+)
+igual(
+  'vendas: não veio do e-mail — outra origem com o mesmo nome, outra campanha, sem UTM, campanha sem links',
+  [
+    pedidoVeioDoEmail([{ source: 'whatsapp', campaign: 'teste-campanha' }, null], doEmail),
+    pedidoVeioDoEmail([{ source: 'email', campaign: 'outra' }, { source: 'email', campaign: '' }], doEmail),
+    pedidoVeioDoEmail([null, null], doEmail),
+    pedidoVeioDoEmail([], doEmail),
+    pedidoVeioDoEmail([{ source: 'email', campaign: 'teste-campanha' }], []),
+  ],
+  [false, false, false, false, false],
+)
+const COMPRA = '2026-03-03T15:30:00Z'
+igual(
+  'vendas: origem — link vence; clique/abertura contam se vieram antes ou na mesma hora da compra',
+  [
+    origemDaVenda({ veioDoEmail: true, primeiroCliqueEm: null, primeiraAberturaEm: null, compradoEm: COMPRA }),
+    origemDaVenda({ veioDoEmail: false, primeiroCliqueEm: '2026-03-03T15:20:00Z', primeiraAberturaEm: '2026-03-03T15:19:00Z', compradoEm: COMPRA }),
+    origemDaVenda({ veioDoEmail: false, primeiroCliqueEm: COMPRA, primeiraAberturaEm: null, compradoEm: COMPRA }),
+    origemDaVenda({ veioDoEmail: false, primeiroCliqueEm: '2026-03-03T16:00:00Z', primeiraAberturaEm: '2026-03-02T11:00:00Z', compradoEm: COMPRA }),
+    origemDaVenda({ veioDoEmail: false, primeiroCliqueEm: null, primeiraAberturaEm: '2026-03-03T18:00:00Z', compradoEm: COMPRA }),
+    origemDaVenda({ veioDoEmail: null, primeiroCliqueEm: '2026-03-03T15:20:00Z', primeiraAberturaEm: null, compradoEm: COMPRA }),
+  ],
+  ['link', 'clicou', 'clicou', 'abriu', 'recebeu', 'clicou'],
+)
+igual(
+  'vendas: marcos por e-mail (1ª entrega/abertura/clique; bounce, suprimido e falhou = não chegou)',
+  Object.fromEntries(
+    marcosPorEmail([
+      { email: 'a@exemplo.com', tipo: 'aberto', ocorrido_em: '2026-03-03T09:00:00Z' },
+      { email: 'a@exemplo.com', tipo: 'aberto', ocorrido_em: '2026-03-02T12:00:00Z' },
+      { email: 'a@exemplo.com', tipo: 'clicado', ocorrido_em: '2026-03-03T09:05:00Z' },
+      { email: 'a@exemplo.com', tipo: 'entregue', ocorrido_em: '2026-03-02T10:00:05Z' },
+      { email: 'a@exemplo.com', tipo: 'enviado', ocorrido_em: '2026-03-02T10:00:01Z' },
+      { email: null, tipo: 'aberto', ocorrido_em: '2026-03-02T10:30:00Z' },
+      { email: 'b@exemplo.com', tipo: 'bounce', ocorrido_em: '2026-03-02T10:00:09Z' },
+      { email: 'c@exemplo.com', tipo: 'suprimido', ocorrido_em: '2026-03-02T10:00:09Z' },
+    ]),
+  ),
+  {
+    'a@exemplo.com': { entregue: '2026-03-02T10:00:05Z', aberto: '2026-03-02T12:00:00Z', clicado: '2026-03-03T09:05:00Z', naoChegou: false },
+    'b@exemplo.com': { entregue: null, aberto: null, clicado: null, naoChegou: true },
+    'c@exemplo.com': { entregue: null, aberto: null, clicado: null, naoChegou: true },
+  },
+)
+igual(
+  'vendas: devolução não apaga quem recebeu (entregue/abriu/clicou e depois veio bounce ou falhou)',
+  [
+    ...marcosPorEmail([
+      { email: 'x@exemplo.com', tipo: 'entregue', ocorrido_em: '2026-03-02T10:00:05Z' },
+      { email: 'x@exemplo.com', tipo: 'bounce', ocorrido_em: '2026-03-02T12:00:00Z' },
+      { email: 'y@exemplo.com', tipo: 'falhou', ocorrido_em: '2026-03-02T10:00:01Z' },
+      { email: 'y@exemplo.com', tipo: 'clicado', ocorrido_em: '2026-03-03T09:00:00Z' },
+    ]).values(),
+  ].map((m) => m.naoChegou),
+  [false, false],
+)
+igual('vendas: o mais antigo entre vários ISO', [maisAntigo([null, '2026-03-03T09:00:00Z', undefined, '2026-03-02T11:00:00Z']), maisAntigo([])], [
+  '2026-03-02T11:00:00Z',
+  null,
+])
+
+// Montagem: cliente que não recebeu, e-mail devolvido, dois e-mails, Shopify fora, links sem campanha.
+const baseMontagem = {
+  pedidos: [
+    { id: '901', numero: '#901', clienteId: 'cli-link', compradoEm: '2026-03-03T15:30:00Z', valor: 100.1 },
+    { id: '902', numero: '#902', clienteId: 'cli-dois-emails', compradoEm: '2026-03-04T08:00:00Z', valor: 50.25 },
+    { id: '903', numero: '#903', clienteId: 'cli-fora-da-lista', compradoEm: '2026-03-04T09:00:00Z', valor: 70 },
+    { id: '904', numero: '#904', clienteId: 'cli-devolvido', compradoEm: '2026-03-04T10:00:00Z', valor: 30 },
+    { id: '905', numero: '#905', clienteId: 'cli-sem-entrega', compradoEm: '2026-03-02T20:00:00Z', valor: 10.2 },
+  ],
+  emailsDoCliente: new Map([
+    ['cli-link', ['link@exemplo.com']],
+    ['cli-dois-emails', ['um@exemplo.com', 'dois@exemplo.com']],
+    ['cli-devolvido', ['volta@exemplo.com']],
+    ['cli-sem-entrega', ['talvez@exemplo.com']],
+  ]),
+  eventos: [
+    { email: 'link@exemplo.com', tipo: 'entregue', ocorrido_em: '2026-03-02T10:00:05Z' },
+    { email: 'link@exemplo.com', tipo: 'clicado', ocorrido_em: '2026-03-03T15:25:00Z' },
+    { email: 'um@exemplo.com', tipo: 'entregue', ocorrido_em: '2026-03-02T10:00:05Z' },
+    { email: 'um@exemplo.com', tipo: 'aberto', ocorrido_em: '2026-03-03T20:00:00Z' },
+    { email: 'dois@exemplo.com', tipo: 'entregue', ocorrido_em: '2026-03-02T10:00:06Z' },
+    { email: 'dois@exemplo.com', tipo: 'aberto', ocorrido_em: '2026-03-02T11:00:00Z' },
+    { email: 'volta@exemplo.com', tipo: 'bounce', ocorrido_em: '2026-03-02T10:00:07Z' },
+  ],
+  itens: [
+    { compraId: '901', titulo: 'Cerveja Teste IPA', quantidade: 2, produtoId: 'p-email' },
+    { compraId: '901', titulo: 'Copo Teste', quantidade: 1, produtoId: 'p-outro' },
+    { compraId: '902', titulo: 'Kit Teste', quantidade: 1, produtoId: null },
+  ],
+  nomes: new Map([['cli-link', 'Cliente Link']]),
+  produtosDoEmail: ['p-email'],
+  campanhasDoEmail: ['teste-campanha'],
+  origens: new Map([
+    ['901', { visitas: [{ source: 'email', campaign: 'teste-campanha' }, null], cupons: ['TESTE10'] }],
+    ['902', { visitas: [null, null], cupons: [] }],
+  ]),
+}
+const montadas = montarVendas(baseMontagem)
+igual(
+  'vendas: montagem — só quem recebeu (fora da lista e e-mail devolvido saem), mais novos primeiro',
+  montadas.map((v) => v.pedidoId),
+  ['902', '901', '905'],
+)
+igual(
+  'vendas: montagem — origem, entrega, cupom, nome e produto do e-mail',
+  montadas.map((v) => [v.pedidoId, v.origem, v.entregue, v.cupons, v.cliente, v.itens.map((i) => i.doEmail)]),
+  [
+    ['902', 'abriu', true, [], null, [false]],
+    ['901', 'link', true, ['TESTE10'], 'Cliente Link', [true, false]],
+    ['905', 'recebeu', false, [], null, []],
+  ],
+)
+igual(
+  'vendas: montagem — Shopify fora ou links sem campanha → origem só por clique/abertura (nunca "link")',
+  [montarVendas({ ...baseMontagem, origens: null }), montarVendas({ ...baseMontagem, campanhasDoEmail: [] })].map((l) =>
+    l.map((v) => [v.pedidoId, v.origem, v.cupons]),
+  ),
+  [
+    [
+      ['902', 'abriu', []],
+      ['901', 'clicou', []],
+      ['905', 'recebeu', []],
+    ],
+    [
+      ['902', 'abriu', []],
+      ['901', 'clicou', ['TESTE10']],
+      ['905', 'recebeu', []],
+    ],
+  ],
+)
+igual(
+  'vendas: resumo (centavos certos, clientes sem repetir, conversão só com entrega confirmada)',
+  resumoDasVendas([
+    ...montadas,
+    { valor: 0.1, clienteId: 'cli-dois-emails', origem: 'abriu', entregue: true },
+    { valor: 0.2, clienteId: 'cli-sem-entrega', origem: 'recebeu', entregue: false },
+  ]),
+  {
+    receita: 160.85,
+    pedidos: 5,
+    compradores: 3,
+    compradoresEntregues: 2,
+    receitaPeloLink: 100.1,
+    pedidosPeloLink: 1,
+    porOrigem: {
+      link: { pedidos: 1, receita: 100.1 },
+      clicou: { pedidos: 0, receita: 0 },
+      abriu: { pedidos: 2, receita: 50.35 },
+      recebeu: { pedidos: 2, receita: 10.4 },
+    },
+  },
+)
+igual('vendas: resumo vazio', [resumoDasVendas([]).receita, resumoDasVendas([]).compradoresEntregues], [0, 0])
 
 // ---- Rota pública /descadastro no proxy ----------------------------------------------------
 // Lê a lista e a regra direto de src/lib/supabase/proxy.ts (o arquivo importa o Next e não roda no Node puro).
