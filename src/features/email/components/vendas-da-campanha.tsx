@@ -7,7 +7,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { formatarDataHora, formatarHaQuanto, formatarMoeda, plural } from '@/lib/format'
 import type { Tom } from '@/lib/rotulos'
 
-import { JANELA_CONVERSAO_DIAS, ROTULO_ORIGEM_VENDA, type OrigemDaVenda, type VendaDaCampanha } from '../conversao'
+import { JANELA_CONVERSAO_DIAS, PRAZO_CONFIRMAR_ENTREGA_H, ROTULO_ORIGEM_VENDA, type OrigemDaVenda, type VendaDaCampanha } from '../conversao'
 import { percentualSobre } from '../rotulos'
 import { vendasDaCampanhaEmail } from '../vendas'
 
@@ -25,7 +25,7 @@ function Numero({ rotulo, valor, detalhe }: { rotulo: string; valor: string; det
   )
 }
 
-function Itens({ venda }: { venda: VendaDaCampanha }) {
+function Itens({ venda, confirmarAte }: { venda: VendaDaCampanha; confirmarAte: string }) {
   if (venda.itens.length === 0 && venda.cupons.length === 0 && venda.entregue) return null
   return (
     <span className="mt-0.5 block text-[12px] leading-5 text-suave">
@@ -41,7 +41,11 @@ function Itens({ venda }: { venda: VendaDaCampanha }) {
           Cupom <span className="tipo-dado font-semibold text-ink">{venda.cupons.join(', ').toUpperCase()}</span>
         </span>
       )}
-      {!venda.entregue && <span className="block text-alerta">O Resend não confirmou a entrega do e-mail (fica fora da conversão).</span>}
+      {!venda.entregue && (
+        <span className="block text-alerta">
+          O Resend ainda não confirmou a entrega do e-mail. Se não confirmar até {formatarDataHora(confirmarAte)}, o pedido sai da conta.
+        </span>
+      )}
     </span>
   )
 }
@@ -136,7 +140,7 @@ export async function VendasDaCampanha({ campanha, entregues }: { campanha: Para
                     <Link href={`/clientes/${v.clienteId}`} className="text-[14px] font-semibold hover:text-volt-700">
                       {v.cliente ?? 'Cliente'}
                     </Link>
-                    <Itens venda={v} />
+                    <Itens venda={v} confirmarAte={dados.confirmarEntregaAte} />
                   </TD>
                   <TD className="text-[13px] whitespace-nowrap">
                     <span className="tipo-dado font-medium">{v.numero ?? `Pedido ${v.pedidoId}`}</span>
@@ -150,6 +154,32 @@ export async function VendasDaCampanha({ campanha, entregues }: { campanha: Para
               ))}
             </TBody>
           </Table>
+        )}
+
+        {dados.semEntrega.vendas.length > 0 && (
+          <details className="rounded-lg border border-linha px-3 py-2 text-[13px] text-suave">
+            <summary className="cursor-pointer font-medium hover:text-ink">
+              Fora da conta: {plural(dados.semEntrega.vendas.length, 'pedido')} ({formatarMoeda(dados.semEntrega.receita)}) de quem não teve a
+              entrega confirmada
+            </summary>
+            <p className="mt-2">
+              O Resend não confirmou a entrega do e-mail a estes clientes em {PRAZO_CONFIRMAR_ENTREGA_H} h — provavelmente não receberam. Por
+              isso estes pedidos não entram nas vendas nem na conversão.
+            </p>
+            <ul className="mt-2 space-y-1">
+              {dados.semEntrega.vendas.map((v) => (
+                <li key={v.pedidoId} className="flex flex-wrap justify-between gap-x-3">
+                  <span>
+                    <Link href={`/clientes/${v.clienteId}`} className="font-medium text-ink hover:text-volt-700">
+                      {v.cliente ?? 'Cliente'}
+                    </Link>{' '}
+                    · <span className="tipo-dado">{v.numero ?? `Pedido ${v.pedidoId}`}</span> · {formatarDataHora(v.compradoEm)}
+                  </span>
+                  <span className="tipo-dado font-medium text-ink">{formatarMoeda(v.valor)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
 
         {!dados.peloLink.ok && (
@@ -178,6 +208,9 @@ export async function VendasDaCampanha({ campanha, entregues }: { campanha: Para
             <li>
               Quem teve o e-mail devolvido não entra. Quem comprou com outro cadastro ou outro e-mail, ou recebeu o e-mail encaminhado,
               também não.
+            </li>
+            <li>
+              Sem a entrega confirmada pelo Resend em {PRAZO_CONFIRMAR_ENTREGA_H} h, o pedido sai da conta (aparece à parte, recolhido).
             </li>
             <li>Conversão = clientes com a entrega confirmada que compraram ÷ e-mails entregues.</li>
             <li>

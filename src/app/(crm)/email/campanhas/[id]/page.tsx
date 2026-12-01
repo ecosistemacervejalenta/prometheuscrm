@@ -24,7 +24,7 @@ import { campanhaExcluivel, mascararEmail, percentualSobre, TOM_EVENTO, TOM_STAT
 import { ROTULO_EVENTO, ROTULO_STATUS_CAMPANHA } from '@/features/email/schema'
 import { comPonto } from '@/features/email/servidor/regras'
 import { exigirEquipe } from '@/lib/auth'
-import { formatarDataHora, formatarHaQuanto, formatarNumero } from '@/lib/format'
+import { formatarDataHora, formatarHaQuanto, formatarNumero, plural } from '@/lib/format'
 
 export async function generateMetadata({ params }: PageProps<'/email/campanhas/[id]'>): Promise<Metadata> {
   await exigirEquipe()
@@ -77,6 +77,16 @@ function Aviso({ campanha }: { campanha: CampanhaEmail }) {
         </Alert>
       )
     case 'falhou':
+      // O prazo de 72 h estourou com o Broadcast já saindo: houve entregas — duplicar mandaria de novo.
+      if (campanha.resend_broadcast_id && campanha.metricas.entregues > 0) {
+        return (
+          <Alert tom="alerta" titulo="Saiu, mas o fim do envio não foi confirmado">
+            O Resend entregou {plural(campanha.metricas.entregues, 'e-mail')} desta campanha, mas o CRM não conseguiu confirmar que o envio
+            terminou. {comPonto(campanha.erro ?? 'Confira o envio no painel do Resend')} Não duplique para reenviar: quem já recebeu receberia de
+            novo.
+          </Alert>
+        )
+      }
       return (
         <Alert tom="erro" titulo="A campanha não saiu">
           {campanha.erro ?? 'O Resend recusou o envio.'} Duplique a campanha para tentar de novo.

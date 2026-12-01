@@ -11,6 +11,7 @@ import {
   janelaDaConversao,
   montarVendas,
   resumoDasVendas,
+  separarSemEntrega,
   type ResumoDasVendas,
   type VendaDaCampanha,
 } from './conversao'
@@ -28,8 +29,13 @@ export type { VendaDaCampanha }
 
 export type VendasDaCampanha = {
   janela: { de: string; ate: string; aberta: boolean }
+  /** Os pedidos que contam (com a entrega confirmada, ou ainda dentro do prazo de confirmar). */
   vendas: VendaDaCampanha[]
   resumo: ResumoDasVendas
+  /** Fora da conta: o Resend não confirmou a entrega do e-mail no prazo (provavelmente não recebeu). */
+  semEntrega: { vendas: VendaDaCampanha[]; receita: number }
+  /** Até quando uma entrega ainda pode ser confirmada (depois, o pedido sai da conta). */
+  confirmarEntregaAte: string
   /** Deu para saber quais pedidos vieram pelo link? (Shopify respondeu e os links levam a campanha). */
   peloLink: { ok: true } | { ok: false; motivo: string }
   /** Última leitura dos pedidos da Shopify (a rotina roda a cada 30 min). */
@@ -130,6 +136,8 @@ export async function vendasDaCampanhaEmail(c: CampanhaParaVendas): Promise<Vend
       janela,
       vendas: [],
       resumo: resumoDasVendas([]),
+      semEntrega: { vendas: [], receita: 0 },
+      confirmarEntregaAte: separarSemEntrega([], inicio).confirmarAte,
       peloLink: campanhasDoEmail.length ? { ok: true } : semCampanhaNosLinks,
       pedidosLidosEm,
     }
@@ -174,7 +182,7 @@ export async function vendasDaCampanhaEmail(c: CampanhaParaVendas): Promise<Vend
     for (const cl of r.data ?? []) nomes.set(cl.id, cl.nome)
   }
 
-  const vendas = montarVendas({
+  const todas = montarVendas({
     pedidos,
     emailsDoCliente,
     eventos: eventos.flat(),
@@ -185,10 +193,14 @@ export async function vendasDaCampanhaEmail(c: CampanhaParaVendas): Promise<Vend
     origens: naShopify.ok ? new Map(naShopify.itens) : null,
   })
 
+  const { contam, semEntrega, confirmarAte } = separarSemEntrega(todas, inicio)
+
   return {
     janela,
-    vendas,
-    resumo: resumoDasVendas(vendas),
+    vendas: contam,
+    resumo: resumoDasVendas(contam),
+    semEntrega: { vendas: semEntrega, receita: resumoDasVendas(semEntrega).receita },
+    confirmarEntregaAte: confirmarAte,
     peloLink: !naShopify.ok
       ? { ok: false, motivo: `Não deu para ver na Shopify quais pedidos vieram pelo link: ${naShopify.mensagem}` }
       : campanhasDoEmail.length

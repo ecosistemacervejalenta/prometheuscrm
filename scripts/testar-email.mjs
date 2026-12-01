@@ -80,6 +80,7 @@ import {
   origemDaVenda,
   pedidoVeioDoEmail,
   resumoDasVendas,
+  separarSemEntrega,
 } from '../src/features/email/conversao.ts'
 
 let falhas = 0
@@ -962,6 +963,33 @@ igual(
       recebeu: { pedidos: 2, receita: 10.4 },
     },
   },
+)
+const semConfirmar = [
+  { pedidoId: 'a', entregue: true },
+  { pedidoId: 'b', entregue: false },
+]
+const separar = (agora) => {
+  const s = separarSemEntrega(semConfirmar, '2026-03-02T10:00:00.000Z', Date.parse(agora))
+  return [s.contam.map((v) => v.pedidoId), s.semEntrega.map((v) => v.pedidoId), s.confirmarAte]
+}
+igual(
+  'vendas: sem entrega confirmada conta até 24 h depois do início; depois sai da conta (à parte)',
+  [separar('2026-03-03T09:59:00Z'), separar('2026-03-03T10:00:00Z'), separar('2026-03-09T12:00:00Z')],
+  [
+    [['a', 'b'], [], '2026-03-03T10:00:00.000Z'],
+    [['a'], ['b'], '2026-03-03T10:00:00.000Z'],
+    [['a'], ['b'], '2026-03-03T10:00:00.000Z'],
+  ],
+)
+igual(
+  'vendas: abriu ou clicou conta como recebido mesmo sem o evento "entregue" (aviso perdido)',
+  montarVendas({
+    ...baseMontagem,
+    pedidos: [{ id: '906', numero: '#906', clienteId: 'cli-sem-aviso', compradoEm: '2026-03-03T12:00:00Z', valor: 20 }],
+    emailsDoCliente: new Map([['cli-sem-aviso', ['sem-aviso@exemplo.com']]]),
+    eventos: [{ email: 'sem-aviso@exemplo.com', tipo: 'aberto', ocorrido_em: '2026-03-03T11:00:00Z' }],
+  }).map((v) => [v.pedidoId, v.origem, v.entregue]),
+  [['906', 'abriu', true]],
 )
 igual('vendas: resumo vazio', [resumoDasVendas([]).receita, resumoDasVendas([]).compradoresEntregues], [0, 0])
 

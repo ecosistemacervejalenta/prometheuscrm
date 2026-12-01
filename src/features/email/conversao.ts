@@ -12,6 +12,12 @@
 
 export const JANELA_CONVERSAO_DIAS = 7
 const DIA_MS = 86_400_000
+/**
+ * O Resend confirma a entrega em segundos ou minutos. Passadas estas horas da 1ª entrega da
+ * campanha sem o evento "entregue" para o cliente, ele provavelmente não recebeu: o pedido sai da
+ * conta (e aparece à parte).
+ */
+export const PRAZO_CONFIRMAR_ENTREGA_H = 24
 
 export type OrigemDaVenda = 'link' | 'clicou' | 'abriu' | 'recebeu'
 
@@ -166,7 +172,7 @@ export type VendaDaCampanha = {
   compradoEm: string
   valor: number
   origem: OrigemDaVenda
-  /** O Resend confirmou a entrega a este cliente (entra na conversão). */
+  /** Recebeu: o Resend confirmou a entrega, ou o cliente abriu/clicou (o aviso de entrega pode se perder). */
   entregue: boolean
   cupons: string[]
   itens: Array<{ titulo: string; quantidade: number; doEmail: boolean }>
@@ -219,12 +225,27 @@ export function montarVendas(d: DadosDasVendas): VendaDaCampanha[] {
         primeiraAberturaEm: maisAntigo(doCliente.map((m) => m?.aberto)),
         compradoEm: p.compradoEm,
       }),
-      entregue: doCliente.some((m) => Boolean(m?.entregue)),
+      entregue: doCliente.some((m) => Boolean(m?.entregue || m?.aberto || m?.clicado)),
       cupons: naLoja?.cupons ?? [],
       itens: itensPorPedido.get(p.id) ?? [],
     })
   }
   return vendas.sort((a, b) => tempo(b.compradoEm) - tempo(a.compradoEm))
+}
+
+/**
+ * Pedidos que contam × pedidos de quem não teve a entrega confirmada. Até PRAZO_CONFIRMAR_ENTREGA_H
+ * depois do início, todos contam (a confirmação pode estar chegando); depois, só os confirmados.
+ */
+export function separarSemEntrega<T extends { entregue: boolean }>(
+  vendas: T[],
+  inicio: string,
+  agora: number = Date.now(),
+): { contam: T[]; semEntrega: T[]; confirmarAte: string } {
+  const limite = tempo(inicio) + PRAZO_CONFIRMAR_ENTREGA_H * 3_600_000
+  const confirmarAte = new Date(limite).toISOString()
+  if (agora < limite) return { contam: vendas, semEntrega: [], confirmarAte }
+  return { contam: vendas.filter((v) => v.entregue), semEntrega: vendas.filter((v) => !v.entregue), confirmarAte }
 }
 
 // Resumo -------------------------------------------------------------------------------------------
