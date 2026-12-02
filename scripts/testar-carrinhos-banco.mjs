@@ -632,7 +632,7 @@ await reservar()
 expectEq('o cliente trocou o número: a nova tentativa não vai para o número antigo', (await um(`select status, motivo from carrinho_envios where id = $1`, [daNoite[0].envio_id])), { status: 'pulado', motivo: 'O contato do carrinho mudou antes do envio' })
 expectEq('a confirmação que chega depois de "interrompido" vale (a mensagem saiu)', await (async () => {
   await dono()
-  const id = (await um(`insert into carrinho_envios (carrinho_id, canal, status, motivo, destino, tentativas) values ($1, 'email', 'falhou', 'O envio foi interrompido no meio. Confira com o cliente antes de tentar de novo.', 'x@y.co', 1) returning id`, [idFila])).id
+  const id = (await um(`insert into carrinho_envios (carrinho_id, canal, status, incerto, motivo, destino, tentativas) values ($1, 'email', 'falhou', true, 'O envio foi interrompido no meio. Confira com o cliente antes de tentar de novo.', 'x@y.co', 1) returning id`, [idFila])).id
   await servidor()
   return concluir(id, { status: 'enviado' })
 })(), 'enviado')
@@ -664,6 +664,77 @@ await servidor()
 expectEq('um novo aviso da Shopify não volta a preencher o carrinho anonimizado', (await registrar({ ...titular, atualizado_em: new Date(Date.now() + 5000).toISOString() })).situacao, 'anonimizado')
 lt = await linha(titular.shopify_checkout_id)
 expectEq('(continua sem contato)', [lt.email, lt.whatsapp], [null, null])
+
+// -----------------------------------------------------------------------------
+// 9. Segunda revisão: avisos fora de ordem, falha incerta e validade
+// -----------------------------------------------------------------------------
+await dono()
+await db.exec(`delete from carrinho_envios; update carrinho_rotinas set ligada = false, ligada_em = null;
+  update carrinho_config set modo_teste = false, modo_teste_alterado_em = now() - interval '3 days', automacoes_ligadas = true, automacoes_ligadas_em = now() - interval '3 days'`)
+await como(ana)
+const waSo = (await um(`insert into carrinho_rotinas (nome, canal, espera_minutos, mensagem) values ('WA único', 'whatsapp', 30, 'Oi, aqui está: {link}') returning id`)).id
+await db.exec(`select ligar_rotina_carrinho('${waSo}', true)`)
+await dono()
+await db.exec(`update carrinho_rotinas set ligada_em = now() - interval '1 day' where id = '${waSo}'`)
+
+// a) Abandonou A, recebeu lembrete; comprou por um checkout B cujo primeiro aviso já chega concluído.
+await servidor()
+const cA = carrinho({ telefone: '11933332222', ha: 45 })
+await registrar(cA)
+reservas = (await reservar()).filter((r) => r.para === '5511933332222')
+expectEq('(A recebeu o lembrete de WhatsApp)', reservas.length, 1)
+await concluir(reservas[0].envio_id, { status: 'enviado', mensagem: 'Oi', wa_id: 'WA-A' })
+const cB = carrinho({ telefone: '11933332222', ha: 2 })
+expectEq('o checkout B chega já concluído', (await registrar({ ...cB, concluido_em: new Date().toISOString() })).situacao, 'concluido')
+let lB = await linha(cB.shopify_checkout_id)
+expectEq('a compra por B conta como recuperação com lembrete (o lembrete foi de A)', { s: lB.status, canal: lB.recuperado_canal, lembrete: lB.recuperado_envio_id !== null }, { s: 'recuperado', canal: 'whatsapp', lembrete: true })
+expectEq('e A sai da régua apontando para B', [(await linha(cA.shopify_checkout_id)).status, (await linha(cA.shopify_checkout_id)).substituido_por === lB.id], ['substituido', true])
+await pedido({ pedido_id: '7001', numero: '#1400', valor: 99, cart_token: cB.cart_token, criado_em: new Date().toISOString() })
+lB = await linha(cB.shopify_checkout_id)
+expectEq('o pedido que chega depois completa B, sem contar duas vezes', { s: lB.status, p: lB.pedido_numero, eventos: (await um(`select count(*)::int n from eventos_integracao where tipo = 'carrinho.recuperado' and entidade_id = $1`, [lB.id])).n }, { s: 'recuperado', p: '#1400', eventos: 1 })
+
+// b) O pedido chega ANTES do carrinho: o carrinho nasce fechado e não recebe lembrete.
+const cC = carrinho({ email: 'pagou@loja.com', telefone: '11922221111', ha: 40 })
+expectEq('pedido sem carrinho conhecido fica guardado', await pedido({ pedido_id: '7002', numero: '#1401', valor: 120, cart_token: cC.cart_token, email: 'pagou@loja.com', criado_em: new Date(Date.now() - 60_000).toISOString() }), null)
+expectEq('(guardado para quando o carrinho chegar)', (await um(`select count(*)::int n from carrinho_pedidos where pedido_shopify_id = '7002' and carrinho_id is null`)).n, 1)
+const rC = await registrar(cC)
+expectEq('o carrinho que chega depois do pedido não fica em aberto', [rC.ja_comprou, (await linha(cC.shopify_checkout_id)).status], [true, 'recuperado'])
+expectEq('o pedido guardado fica creditado a ele', (await um(`select carrinho_id = $1 ok from carrinho_pedidos where pedido_shopify_id = '7002'`, [(await linha(cC.shopify_checkout_id)).id])).ok, true)
+expectEq('e nenhum lembrete sai para quem já pagou', (await reservar()).filter((r) => r.para === '5511922221111' || r.para === 'pagou@loja.com').length, 0)
+const cD = carrinho({ email: 'pagou@loja.com', ha: 30 })
+cD.criado_em = new Date(Date.now() - 50 * 60_000).toISOString()
+await registrar(cD)
+expectEq('outro checkout antigo do mesmo cliente, com a compra já creditada, sai quieto (sem contar de novo)', (await linha(cD.shopify_checkout_id)).status, 'concluido')
+const cE = carrinho({ email: 'pagou@loja.com', ha: 0 })
+await registrar(cE)
+expectEq('um checkout NOVO dele, começado depois da compra, é um carrinho novo de verdade', (await linha(cE.shopify_checkout_id)).status, 'aberto')
+
+// c) Falha incerta (pode ter chegado) conta nas travas.
+await dono()
+await db.exec(`delete from carrinho_envios`)
+await servidor()
+const cF = carrinho({ telefone: '11911110000', ha: 50 })
+await registrar(cF)
+reservas = (await reservar()).filter((r) => r.para === '5511911110000')
+await concluir(reservas[0].envio_id, { status: 'falhou', incerto: true, motivo: 'O WhatsApp não confirmou o envio.' })
+expectEq('falha incerta fica marcada', (await um(`select status, incerto from carrinho_envios where id = $1`, [reservas[0].envio_id])), { status: 'falhou', incerto: true })
+const cG = carrinho({ telefone: '11911110000', ha: 40 })
+await registrar(cG)
+await reservar()
+expectEq('o mesmo lembrete não sai de novo por outro carrinho depois de uma falha incerta', (await envios((await linha(cG.shopify_checkout_id)).id)).map((e) => e.motivo), ['Já recebeu este lembrete em outro carrinho'])
+expectEq('a confirmação que chega depois da falha incerta vale', await concluir(reservas[0].envio_id, { status: 'enviado' }), 'enviado')
+
+// d) Validade × espera: reduzir a validade com rotina ligada mais longa é recusado.
+await como(ana)
+const r6d = (await um(`insert into carrinho_rotinas (nome, canal, espera_minutos, mensagem, assunto) values ('E-mail 6 dias', 'email', 8640, 'Volte para o carrinho.', 'Ainda quer?') returning id`)).id
+await db.exec(`select ligar_rotina_carrinho('${r6d}', true)`)
+await expectError('reduzir a validade abaixo da espera de uma rotina ligada é recusado', `update carrinho_config set validade_dias = 5`, [], 'diminua a espera')
+await db.exec(`select ligar_rotina_carrinho('${r6d}', false)`)
+await db.exec(`update carrinho_config set validade_dias = 5`)
+expectEq('com a rotina desligada, a validade muda', (await um(`select validade_dias v from carrinho_config`)).v, 5)
+await expectError('e ela não liga mais (passaria da validade)', `select ligar_rotina_carrinho('${r6d}', true)`, [], 'passa da validade')
+await dono()
+await db.exec(`update carrinho_config set validade_dias = 7`)
 
 // -----------------------------------------------------------------------------
 // 7. LGPD e permissões

@@ -94,6 +94,15 @@ export async function salvarRotina(id: string | null, _estado: EstadoAcao, formD
   const { supabase } = await exigirAdmin()
   const dados = esquemaRotina.safeParse(formParaObjeto(formData))
   if (!dados.success) return errosDeValidacao(dados.error)
+  const { data: config } = await supabase.from('carrinho_config').select('validade_dias').eq('id', 1).maybeSingle()
+  const validade = config?.validade_dias ?? 7
+  if (dados.data.espera_minutos >= validade * 1440) {
+    return {
+      ok: false,
+      mensagem: 'Revise os campos destacados.',
+      erros: { espera_valor: [`Passa da validade do carrinho (${validade} dias): ele vira “perdido” antes e a mensagem nunca sairia. Use menos tempo ou aumente a validade em Ajustes.`] },
+    }
+  }
 
   if (id) {
     if (!uuid.safeParse(id).success) return falha('Rotina inválida.')

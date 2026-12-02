@@ -57,6 +57,8 @@ export type ResultadoDoEnvio = {
   resend_email_id?: string
   whatsapp_invalido?: boolean
   tentar_em_minutos?: number
+  /** Falhou sem certeza de que não saiu: conta como enviado nas travas da régua. */
+  incerto?: boolean
 }
 
 type Carrinho = Tables<'carrinhos'>
@@ -122,7 +124,7 @@ export async function enviarWhatsappAutomatico(admin: ClienteAdmin, base: string
     if (whatsappNaoSaiu(e)) {
       return { status: 'aguardando', motivo: e instanceof Error ? e.message : 'Falha ao enviar pelo WhatsApp da loja.', mensagem: texto, tentar_em_minutos: 10 }
     }
-    return { status: 'falhou', motivo: 'O WhatsApp não confirmou o envio. Confira na conversa antes de tentar de novo.', mensagem: texto }
+    return { status: 'falhou', incerto: true, motivo: 'O WhatsApp não confirmou o envio. Confira na conversa antes de tentar de novo.', mensagem: texto }
   }
 
   // Daqui em diante a mensagem JÁ SAIU: nada do que falhar abaixo pode virar nova tentativa.
@@ -293,7 +295,7 @@ export async function executarReserva(admin: ClienteAdmin, email: () => Promise<
   } catch (e) {
     console.error('[carrinhos] envio', reserva.envioId, e instanceof Error ? e.message : e)
     resultado = tentou
-      ? { status: 'falhou', motivo: 'Erro inesperado durante o envio. Confira com o cliente antes de tentar de novo.' }
+      ? { status: 'falhou', incerto: true, motivo: 'Erro inesperado durante o envio. Confira com o cliente antes de tentar de novo.' }
       : { status: 'aguardando', motivo: 'Erro inesperado ao preparar o envio.', tentar_em_minutos: 10 }
   }
   await concluirEnvio(admin, reserva.envioId, resultado)

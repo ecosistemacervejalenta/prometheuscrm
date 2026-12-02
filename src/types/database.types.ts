@@ -349,6 +349,7 @@ export type Database = {
       }
       carrinho_envios: {
         Row: {
+          incerto: boolean
           assunto: string | null
           canal: Database["public"]["Enums"]["carrinho_canal"]
           carrinho_id: string
@@ -373,6 +374,7 @@ export type Database = {
           wa_id: string | null
         }
         Insert: {
+          incerto?: boolean
           assunto?: string | null
           canal: Database["public"]["Enums"]["carrinho_canal"]
           carrinho_id: string
@@ -397,6 +399,7 @@ export type Database = {
           wa_id?: string | null
         }
         Update: {
+          incerto?: boolean
           assunto?: string | null
           canal?: Database["public"]["Enums"]["carrinho_canal"]
           carrinho_id?: string
@@ -440,6 +443,56 @@ export type Database = {
             columns: ["rotina_id"]
             isOneToOne: false
             referencedRelation: "carrinho_rotinas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      carrinho_pedidos: {
+        Row: {
+          carrinho_id: string | null
+          cart_token: string | null
+          checkout_token: string | null
+          criado_em: string
+          criado_na_shopify: string
+          email: string | null
+          numero: string | null
+          pedido_shopify_id: string
+          shopify_customer_id: string | null
+          valor: number | null
+          whatsapp: string | null
+        }
+        Insert: {
+          carrinho_id?: string | null
+          cart_token?: string | null
+          checkout_token?: string | null
+          criado_em?: string
+          criado_na_shopify: string
+          email?: string | null
+          numero?: string | null
+          pedido_shopify_id: string
+          shopify_customer_id?: string | null
+          valor?: number | null
+          whatsapp?: string | null
+        }
+        Update: {
+          carrinho_id?: string | null
+          cart_token?: string | null
+          checkout_token?: string | null
+          criado_em?: string
+          criado_na_shopify?: string
+          email?: string | null
+          numero?: string | null
+          pedido_shopify_id?: string
+          shopify_customer_id?: string | null
+          valor?: number | null
+          whatsapp?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carrinho_pedidos_carrinho_id_fkey"
+            columns: ["carrinho_id"]
+            isOneToOne: false
+            referencedRelation: "carrinhos"
             referencedColumns: ["id"]
           },
         ]

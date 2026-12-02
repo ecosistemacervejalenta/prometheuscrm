@@ -26,7 +26,7 @@ async function abrir(request: NextRequest, codigo: string, contar: boolean) {
     if (error) throw new Error(error.message)
     const r = data as { link?: string | null; cupom?: string | null; status?: string; canal?: CanalDoCarrinho | null; enviado_em?: string | null } | null
     // Quem já comprou não precisa voltar ao checkout antigo.
-    if (!r?.link || r.status === 'recuperado') return paraALoja()
+    if (!r?.link || r.status === 'recuperado' || r.status === 'concluido') return paraALoja()
     if (r.status !== 'aberto' && r.enviado_em && Date.now() - Date.parse(r.enviado_em) > VALIDADE_DO_LINK_MS) return paraALoja()
     const destino = destinoDoLink(r.link, { cupom: r.cupom, canal: r.canal ?? null, hosts: HOSTS_DA_LOJA })
     if (!destino) return paraALoja()

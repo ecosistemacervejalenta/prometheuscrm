@@ -242,9 +242,15 @@ export async function lerShopify(admin: ClienteAdmin, opcoes: { completo?: boole
       }
       cursor = pagina.orders.pageInfo.hasNextPage ? pagina.orders.pageInfo.endCursor : null
     } while (cursor)
-    // Lidos em ordem de criação: o ponto avança até onde foi, mesmo sem terminar.
-    if (pontoDosPedidos) {
-      const { error } = await admin.from('carrinho_config').update({ pedidos_lidos_ate: pontoDosPedidos }).eq('id', 1)
+    // Lidos em ordem de criação: o ponto avança até onde foi, mesmo sem terminar. "Conferido" =
+    // pedidos em dia e todos gravados (é o que a régua exige para não lembrar quem já comprou) —
+    // gravado já aqui, para um problema na leitura dos carrinhos não parar a régua.
+    const pedidosEmDia = pedidosCompletos && recusados === 0
+    if (pontoDosPedidos || pedidosEmDia) {
+      const { error } = await admin
+        .from('carrinho_config')
+        .update({ ...(pontoDosPedidos ? { pedidos_lidos_ate: pontoDosPedidos } : {}), ...(pedidosEmDia ? { conferido_em: new Date().toISOString() } : {}) })
+        .eq('id', 1)
       if (error) throw new Error(`carrinho_config: ${error.message}`)
     }
 
@@ -256,31 +262,39 @@ export async function lerShopify(admin: ClienteAdmin, opcoes: { completo?: boole
     let carrinhosCompletos = pedidosCompletos
     let ultimoCarrinho: string | null = guardado?.ultimo ?? null
     cursor = guardado?.after ?? null
-    if (pedidosCompletos) {
-      do {
-        if (semTempo()) {
-          carrinhosCompletos = false
-          break
-        }
-        const pagina: { abandonedCheckouts: Pagina<unknown> } | null = await comAcesso(admin, (acesso) =>
-          graphql<{ abandonedCheckouts: Pagina<unknown> }>(acesso, LER_CARRINHOS, { query: filtroCarrinhos, after: cursor }, ESPERA_MS, SEM_PERMISSAO),
-        )
-        if (!pagina) return { ok: false, motivo: 'sem_conexao', mensagem: SEM_CONEXAO }
-        for (const no of pagina.abandonedCheckouts.nodes) {
-          const registro = carrinhoDaLeitura(no)
-          if (!registro) continue
-          try {
-            const gravado = await gravarCarrinho(admin, registro)
-            carrinhos++
-            if (gravado.situacao === 'novo') novos++
-          } catch (e) {
-            recusados++
-            console.error('[carrinhos] carrinho recusado pelo banco', registro.shopify_checkout_id, resumo(e))
+    try {
+      if (pedidosCompletos) {
+        do {
+          if (semTempo()) {
+            carrinhosCompletos = false
+            break
           }
-          ultimoCarrinho = maisNovo(registro.atualizado_em, ultimoCarrinho)
-        }
-        cursor = pagina.abandonedCheckouts.pageInfo.hasNextPage ? pagina.abandonedCheckouts.pageInfo.endCursor : null
-      } while (cursor)
+          const pagina: { abandonedCheckouts: Pagina<unknown> } | null = await comAcesso(admin, (acesso) =>
+            graphql<{ abandonedCheckouts: Pagina<unknown> }>(acesso, LER_CARRINHOS, { query: filtroCarrinhos, after: cursor }, ESPERA_MS, SEM_PERMISSAO),
+          )
+          if (!pagina) return { ok: false, motivo: 'sem_conexao', mensagem: SEM_CONEXAO }
+          for (const no of pagina.abandonedCheckouts.nodes) {
+            const registro = carrinhoDaLeitura(no)
+            if (!registro) continue
+            try {
+              const gravado = await gravarCarrinho(admin, registro)
+              carrinhos++
+              if (gravado.situacao === 'novo') novos++
+            } catch (e) {
+              recusados++
+              console.error('[carrinhos] carrinho recusado pelo banco', registro.shopify_checkout_id, resumo(e))
+            }
+            ultimoCarrinho = maisNovo(registro.atualizado_em, ultimoCarrinho)
+          }
+          cursor = pagina.abandonedCheckouts.pageInfo.hasNextPage ? pagina.abandonedCheckouts.pageInfo.endCursor : null
+        } while (cursor)
+      }
+    } catch (e) {
+      // A página guardada pode ser o problema (a Shopify recusou o "after"): recomeça do ponto de leitura.
+      console.error('[carrinhos] leitura dos carrinhos', resumo(e))
+      const mensagem = e instanceof ErroShopify ? e.message : 'Não foi possível ler os carrinhos na Shopify.'
+      await admin.from('carrinho_config').update({ carrinhos_cursor: null, conferencia_erro: `Carrinhos: ${mensagem}` }).eq('id', 1)
+      return { ok: false, motivo: e instanceof ErroShopify && e.tipo === 'permissao' ? 'sem_permissao' : 'erro', mensagem }
     }
 
     const { error } = await admin
@@ -291,8 +305,6 @@ export async function lerShopify(admin: ClienteAdmin, opcoes: { completo?: boole
           : pedidosCompletos && cursor
             ? { carrinhos_cursor: { filtro: filtroCarrinhos, after: cursor, ultimo: ultimoCarrinho } as Json }
             : {}),
-        // "Conferido" = os pedidos estão em dia (é o que a régua precisa para não lembrar quem comprou).
-        ...(pedidosCompletos ? { conferido_em: new Date().toISOString() } : {}),
         conferencia_erro: recusados > 0 ? `${recusados} registro(s) da Shopify não puderam ser gravados (os outros entraram normalmente).` : null,
       })
       .eq('id', 1)

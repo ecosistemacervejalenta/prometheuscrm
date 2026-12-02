@@ -246,6 +246,51 @@ create trigger carrinho_rotinas_rearmar
   before update on public.carrinho_rotinas
   for each row execute function public.rearmar_rotina_carrinho();
 
+-- Rotina ligada que espera mais que a validade nunca sairia (o carrinho vira "perdido" antes).
+create or replace function public.conferir_espera_rotina_carrinho()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_validade integer := coalesce((select cf.validade_dias from public.carrinho_config cf where cf.id = 1), 7);
+begin
+  if new.ligada and new.espera_minutos >= v_validade * 1440 then
+    raise exception 'A espera desta rotina passa da validade do carrinho (% dias): ele vira “perdido” antes e a mensagem nunca sairia. Diminua a espera ou aumente a validade em Ajustes.', v_validade
+      using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger carrinho_rotinas_conferir_espera
+  before insert or update of espera_minutos, ligada on public.carrinho_rotinas
+  for each row execute function public.conferir_espera_rotina_carrinho();
+
+create or replace function public.conferir_validade_carrinho()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_nome text;
+begin
+  select rt.nome into v_nome from public.carrinho_rotinas rt
+  where rt.ligada and rt.espera_minutos >= new.validade_dias * 1440
+  order by rt.espera_minutos desc
+  limit 1;
+  if v_nome is not null then
+    raise exception 'A rotina “%” espera mais que % dias: diminua a espera dela (ou desligue) antes de reduzir a validade.', v_nome, new.validade_dias
+      using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger carrinho_config_conferir_validade
+  before update of validade_dias on public.carrinho_config
+  for each row execute function public.conferir_validade_carrinho();
+
 create or replace function public.autoria_rotina_carrinho()
 returns trigger
 language plpgsql
@@ -285,6 +330,8 @@ create table public.carrinho_envios (
   teste           boolean not null default false,
   enviado_por     uuid references public.perfis (id) on delete set null,
   tentativas      integer not null default 0,
+  -- Falhou sem certeza de que não saiu (tempo esgotado, envio interrompido): conta como enviado nas travas.
+  incerto         boolean not null default false,
   tentar_em       timestamptz,
   reservado_em    timestamptz,
   enviado_em      timestamptz,
@@ -305,6 +352,33 @@ create index carrinho_envios_enviando_idx on public.carrinho_envios (reservado_e
 create index carrinho_envios_destino_idx on public.carrinho_envios (destino, rotina_id, enviado_em desc) where status = 'enviado';
 create index carrinho_envios_resend_idx on public.carrinho_envios (resend_email_id) where resend_email_id is not null;
 
+-- Pedidos da loja vistos pelo módulo (últimos 30 dias). Servem para o carrinho que chega DEPOIS
+-- do pedido (avisos da Shopify fora de ordem): ele nasce já fechado, e nunca recebe "esqueceu o
+-- carrinho" de quem já pagou.
+create table public.carrinho_pedidos (
+  pedido_shopify_id   text primary key,
+  numero              text,
+  criado_na_shopify   timestamptz not null,
+  valor               numeric(12, 2),
+  checkout_token      text,
+  cart_token          text,
+  shopify_customer_id text,
+  email               text,
+  whatsapp            text,
+  -- O carrinho a que este pedido foi creditado (nulo = nenhum ainda).
+  carrinho_id         uuid references public.carrinhos (id) on delete set null,
+  criado_em           timestamptz not null default now()
+);
+
+comment on table public.carrinho_pedidos is 'Pedidos da Shopify vistos pelo carrinho abandonado (30 dias): o carrinho que chega depois do pedido nasce fechado.';
+
+create index carrinho_pedidos_checkout_idx on public.carrinho_pedidos (checkout_token) where checkout_token is not null;
+create index carrinho_pedidos_cart_idx on public.carrinho_pedidos (cart_token) where cart_token is not null;
+create index carrinho_pedidos_email_idx on public.carrinho_pedidos (email) where email is not null;
+create index carrinho_pedidos_whatsapp_idx on public.carrinho_pedidos (whatsapp) where whatsapp is not null;
+create index carrinho_pedidos_customer_idx on public.carrinho_pedidos (shopify_customer_id) where shopify_customer_id is not null;
+create index carrinho_pedidos_data_idx on public.carrinho_pedidos (criado_na_shopify);
+
 alter table public.carrinhos
   add constraint carrinhos_recuperado_envio_id_fkey foreign key (recuperado_envio_id) references public.carrinho_envios (id) on delete set null;
 
@@ -318,8 +392,9 @@ alter table public.carrinho_config enable row level security;
 alter table public.carrinhos enable row level security;
 alter table public.carrinho_rotinas enable row level security;
 alter table public.carrinho_envios enable row level security;
+alter table public.carrinho_pedidos enable row level security;
 
-revoke all on public.carrinho_config, public.carrinhos, public.carrinho_rotinas, public.carrinho_envios from anon, authenticated;
+revoke all on public.carrinho_config, public.carrinhos, public.carrinho_rotinas, public.carrinho_envios, public.carrinho_pedidos from anon, authenticated;
 
 create policy "Equipe vê a configuração do carrinho" on public.carrinho_config for select to authenticated
   using ((select public.eh_membro_equipe()));
@@ -349,7 +424,8 @@ create policy "Equipe vê os envios do carrinho" on public.carrinho_envios for s
   using ((select public.eh_membro_equipe()));
 grant select on public.carrinho_envios to authenticated;
 
-grant all on public.carrinho_config, public.carrinhos, public.carrinho_rotinas, public.carrinho_envios to service_role;
+-- carrinho_pedidos: só o servidor (a equipe vê o pedido no próprio carrinho).
+grant all on public.carrinho_config, public.carrinhos, public.carrinho_rotinas, public.carrinho_envios, public.carrinho_pedidos to service_role;
 
 -- =============================================================================
 -- Travas (administrador)
@@ -575,6 +651,7 @@ declare
   v_novo       boolean := false;
   v_compra     record;
   v_mais_novo  uuid;
+  v_pedido_visto public.carrinho_pedidos;
 begin
   if v_checkout is null then
     raise exception 'Carrinho sem identificador da Shopify.' using errcode = 'P0001';
@@ -601,14 +678,29 @@ begin
     if v_atual.id is not null and v_atual.status not in ('recuperado', 'concluido') then
       perform public.fechar_carrinho_recuperado(v_atual.id, v_concluido, null, null, null);
     elsif v_atual.id is null and (v_email is not null or v_fone is not null) then
-      -- O "concluído" chegou antes do carrinho: fica registrado, para um aviso atrasado (mais velho)
-      -- não criar depois um carrinho em aberto de quem já comprou.
+      -- O "concluído" chegou antes do carrinho: fica registrado (um aviso atrasado, mais velho, não
+      -- cria depois um carrinho em aberto de quem já comprou). Os outros carrinhos abertos do mesmo
+      -- cliente saem da régua e apontam para este: se um deles tinha sido abandonado ou recebeu
+      -- lembrete, a compra conta como recuperação.
       insert into public.carrinhos (shopify_checkout_id, shopify_token, shopify_cart_token, nome, email, whatsapp, shopify_customer_id,
-                                    itens, total, criado_na_shopify, atividade_em, status, recuperado_em, origem)
+                                    nome_cliente, itens, total, criado_na_shopify, atividade_em, origem)
       values (v_checkout, nullif(p ->> 'token', ''), nullif(p ->> 'cart_token', ''), nullif(p ->> 'nome', ''), v_email, v_fone, v_customer,
-              v_itens, coalesce((p ->> 'total')::numeric, 0), v_criado, greatest(v_atividade, v_concluido), 'concluido', v_concluido, v_origem)
+              nullif(trim(coalesce(p ->> 'nome_cliente', '')), ''), v_itens, coalesce((p ->> 'total')::numeric, 0), v_criado,
+              least(v_atividade, v_concluido), v_origem)
       on conflict (shopify_checkout_id) do nothing
       returning * into v_atual;
+      if v_atual.id is not null then
+        update public.carrinho_envios set status = 'pulado', motivo = 'O cliente já comprou', tentar_em = null
+        where status = 'aguardando' and carrinho_id in (
+          select o.id from public.carrinhos o
+          where o.id <> v_atual.id and o.status = 'aberto'
+            and public.mesmo_contato_carrinho(o.shopify_customer_id, o.email, o.whatsapp, v_atual.shopify_customer_id, v_atual.email, v_atual.whatsapp));
+        update public.carrinhos o
+        set status = 'substituido', status_em = now(), substituido_por = v_atual.id
+        where o.id <> v_atual.id and o.status = 'aberto'
+          and public.mesmo_contato_carrinho(o.shopify_customer_id, o.email, o.whatsapp, v_atual.shopify_customer_id, v_atual.email, v_atual.whatsapp);
+        perform public.fechar_carrinho_recuperado(v_atual.id, v_concluido, null, null, null);
+      end if;
     end if;
     return jsonb_build_object('id', v_atual.id, 'situacao', 'concluido');
   end if;
@@ -690,6 +782,43 @@ begin
   end if;
 
   if v_c.status = 'aberto' then
+    -- O pedido deste checkout (ou de outro checkout do mesmo cliente, feito depois que este
+    -- começou) já chegou: o carrinho não fica em aberto.
+    select pd.* into v_pedido_visto
+    from public.carrinho_pedidos pd
+    where pd.criado_na_shopify >= now() - interval '7 days'
+      and (
+        -- O pedido deste mesmo checkout.
+        (pd.criado_na_shopify >= v_c.criado_na_shopify - interval '5 minutes'
+         and ((v_c.shopify_token is not null and pd.checkout_token = v_c.shopify_token)
+           or (v_c.shopify_cart_token is not null and pd.cart_token = v_c.shopify_cart_token)))
+        -- Ou uma compra do mesmo cliente feita DEPOIS que este checkout começou (um checkout
+        -- começado depois da compra é um carrinho novo de verdade).
+        or (pd.criado_na_shopify >= v_c.criado_na_shopify
+            and public.mesmo_contato_carrinho(pd.shopify_customer_id, pd.email, pd.whatsapp, v_c.shopify_customer_id, v_c.email, v_c.whatsapp)))
+    order by ((v_c.shopify_token is not null and pd.checkout_token = v_c.shopify_token)
+           or (v_c.shopify_cart_token is not null and pd.cart_token = v_c.shopify_cart_token)) desc,
+             pd.criado_na_shopify
+    limit 1;
+    if v_pedido_visto.pedido_shopify_id is not null then
+      if v_pedido_visto.carrinho_id is null then
+        perform public.registrar_pedido_carrinho(jsonb_build_object(
+          'pedido_id', v_pedido_visto.pedido_shopify_id, 'numero', v_pedido_visto.numero,
+          'criado_em', v_pedido_visto.criado_na_shopify, 'valor', v_pedido_visto.valor,
+          'checkout_token', v_pedido_visto.checkout_token, 'cart_token', v_pedido_visto.cart_token,
+          'shopify_customer_id', v_pedido_visto.shopify_customer_id, 'email', v_pedido_visto.email,
+          'telefone', v_pedido_visto.whatsapp, 'origem', 'carrinho'));
+      else
+        -- A compra já foi creditada a outro carrinho do cliente: este só sai da régua, sem contar de novo.
+        update public.carrinhos
+        set status = 'concluido', status_em = now(), recuperado_em = v_pedido_visto.criado_na_shopify,
+            pedido_shopify_id = coalesce(pedido_shopify_id, v_pedido_visto.pedido_shopify_id),
+            pedido_numero = coalesce(pedido_numero, v_pedido_visto.numero)
+        where id = v_c.id and status = 'aberto';
+      end if;
+      return jsonb_build_object('id', v_c.id, 'situacao', case when v_novo then 'novo' else 'atualizado' end, 'ja_comprou', true);
+    end if;
+
     -- Carrinho novo de quem já comprou depois de criá-lo (histórico): entra como recuperado.
     if v_novo and v_c.cliente_id is not null then
       select sc.id, sc.numero, sc.valor, sc.comprado_em into v_compra
@@ -766,6 +895,13 @@ begin
     where id = 1 and (ultimo_webhook_em is null or ultimo_webhook_em < now() - interval '1 minute');
   end if;
 
+  -- Guarda o pedido (o carrinho dele pode chegar depois).
+  insert into public.carrinho_pedidos (pedido_shopify_id, numero, criado_na_shopify, valor, checkout_token, cart_token, shopify_customer_id, email, whatsapp)
+  values (v_pedido, nullif(p ->> 'numero', ''), v_quando, v_valor, v_token, v_cart, v_customer, v_email, v_fone)
+  on conflict (pedido_shopify_id) do update
+    set numero = coalesce(excluded.numero, public.carrinho_pedidos.numero),
+        valor = coalesce(excluded.valor, public.carrinho_pedidos.valor);
+
   -- Já registrado (aviso repetido ou a leitura depois do webhook).
   select * into v_c from public.carrinhos where pedido_shopify_id = v_pedido limit 1;
   if v_c.id is not null then
@@ -799,18 +935,8 @@ begin
     return null;
   end if;
 
-  if v_c.status in ('recuperado', 'concluido') then
-    -- O checkout concluído chegou antes: só completa com os dados do pedido.
-    update public.carrinhos
-    set pedido_shopify_id = v_pedido,
-        pedido_numero     = coalesce(nullif(p ->> 'numero', ''), pedido_numero),
-        valor_recuperado  = coalesce(v_valor, valor_recuperado)
-    where id = v_c.id and pedido_shopify_id is null;
-  else
-    perform public.fechar_carrinho_recuperado(v_c.id, v_quando, v_pedido, nullif(p ->> 'numero', ''), v_valor);
-  end if;
-
-  -- Os outros carrinhos em aberto do mesmo cliente, de antes da compra, saem da régua.
+  -- Os outros carrinhos em aberto do mesmo cliente, de antes da compra, saem da régua e apontam
+  -- para este ANTES de fechar: o fechamento olha os substituídos para saber se houve abandono e lembrete.
   update public.carrinho_envios set status = 'pulado', motivo = 'O cliente já comprou', tentar_em = null
   where status = 'aguardando' and carrinho_id in (
     select o.id from public.carrinhos o
@@ -820,6 +946,19 @@ begin
   set status = 'substituido', status_em = now(), substituido_por = v_c.id
   where o.id <> v_c.id and o.status = 'aberto' and o.criado_na_shopify <= v_quando
     and public.mesmo_contato_carrinho(o.shopify_customer_id, o.email, o.whatsapp, v_c.shopify_customer_id, v_c.email, v_c.whatsapp);
+
+  if v_c.status = 'recuperado' then
+    -- O checkout concluído chegou antes: só completa com os dados do pedido.
+    update public.carrinhos
+    set pedido_shopify_id = v_pedido,
+        pedido_numero     = coalesce(nullif(p ->> 'numero', ''), pedido_numero),
+        valor_recuperado  = coalesce(v_valor, valor_recuperado)
+    where id = v_c.id and pedido_shopify_id is null;
+  else
+    -- Aberto, vencido, fora da régua ou "comprou direto": (re)avaliado com o pedido em mãos.
+    perform public.fechar_carrinho_recuperado(v_c.id, v_quando, v_pedido, nullif(p ->> 'numero', ''), v_valor);
+  end if;
+  update public.carrinho_pedidos set carrinho_id = v_c.id where pedido_shopify_id = v_pedido;
 
   return v_c.id;
 end;
@@ -838,21 +977,32 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_validade   integer := coalesce((select cf.validade_dias from public.carrinho_config cf where cf.id = 1), 7);
+  v_validade    integer := coalesce((select cf.validade_dias from public.carrinho_config cf where cf.id = 1), 7);
   v_abandonados integer;
-  v_perdidos   integer;
+  v_perdidos    integer;
 begin
+  -- skip locked: um carrinho que um aviso da Shopify está gravando agora fica para a próxima
+  -- rodada (sem esperar nem cruzar travas com o aviso).
   update public.carrinhos c
   set abandonado_em = c.atividade_em + interval '10 minutes'
-  where c.status = 'aberto' and c.abandonado_em is null and c.atividade_em <= now() - interval '10 minutes';
+  where c.id in (
+    select k.id from public.carrinhos k
+    where k.status = 'aberto' and k.abandonado_em is null and k.atividade_em <= now() - interval '10 minutes'
+    for update skip locked);
   get diagnostics v_abandonados = row_count;
 
   update public.carrinho_envios e set status = 'pulado', motivo = 'O carrinho venceu', tentar_em = null
   where e.status = 'aguardando' and e.carrinho_id in (
     select c.id from public.carrinhos c where c.status = 'aberto' and c.atividade_em < now() - make_interval(days => v_validade));
   update public.carrinhos c set status = 'perdido', status_em = now()
-  where c.status = 'aberto' and c.atividade_em < now() - make_interval(days => v_validade);
+  where c.id in (
+    select k.id from public.carrinhos k
+    where k.status = 'aberto' and k.atividade_em < now() - make_interval(days => v_validade)
+    for update skip locked);
   get diagnostics v_perdidos = row_count;
+
+  -- Pedidos guardados para os avisos fora de ordem: 30 dias bastam.
+  delete from public.carrinho_pedidos where criado_na_shopify < now() - interval '30 days';
   return v_abandonados + v_perdidos;
 end;
 $$;
@@ -948,7 +1098,7 @@ begin
 
   -- Envio que ficou "enviando" (a rodada caiu no meio): pode ter saído, então não repete sozinho.
   update public.carrinho_envios e
-  set status = 'falhou', motivo = 'O envio foi interrompido no meio. Confira com o cliente antes de tentar de novo.'
+  set status = 'falhou', incerto = true, motivo = 'O envio foi interrompido no meio. Confira com o cliente antes de tentar de novo.'
   where e.status = 'enviando' and e.reservado_em < now() - interval '15 minutes';
 
   perform public.atualizar_situacao_carrinhos();
@@ -988,8 +1138,25 @@ begin
       when v_cfg.modo_teste is not false and not coalesce(r.destino = any (v_cfg.emails_teste || v_cfg.whatsapps_teste), false) then 'O modo de teste foi ligado antes do envio'
       else public.bloqueio_lembrete_carrinho(v_c, r.canal, r.publico, v_quem_recebe)
     end;
+    if v_motivo is null and exists (
+      select 1 from public.carrinho_envios e
+      where e.id <> r.id and e.rotina_id = r.rotina_id and e.destino = r.destino
+        and (e.status in ('enviando', 'aguardando')
+             or (e.status in ('enviado', 'falhou') and (e.status = 'enviado' or e.incerto)
+                 and coalesce(e.enviado_em, e.reservado_em, e.criado_em) > now() - make_interval(days => v_cfg.validade_dias)))
+    ) then
+      v_motivo := 'Já recebeu este lembrete em outro carrinho';
+    end if;
     if v_motivo is not null then
       update public.carrinho_envios e set status = 'pulado', motivo = v_motivo, tentar_em = null where e.id = r.id;
+      continue;
+    end if;
+    -- Outro lembrete do mesmo canal saiu há menos de 60 min: esta tentativa espera a próxima rodada.
+    if exists (
+      select 1 from public.carrinho_envios e
+      where e.id <> r.id and e.canal = r.canal and e.destino = r.destino and (e.status in ('enviando', 'enviado', 'aguardando') or (e.status = 'falhou' and e.incerto))
+        and coalesce(e.enviado_em, e.reservado_em, e.criado_em) > now() - interval '60 minutes'
+    ) then
       continue;
     end if;
     update public.carrinho_envios e set status = 'enviando', reservado_em = now(), tentativas = e.tentativas + 1, tentar_em = null where e.id = r.id;
@@ -1019,7 +1186,7 @@ begin
       -- Rotinas do mesmo canal que venceram juntas (silêncio, atraso, reabertura) saem com 60 min entre elas.
       and not exists (
         select 1 from public.carrinho_envios e
-        where e.carrinho_id = c.id and e.canal = rt.canal and e.status in ('enviando', 'enviado', 'aguardando')
+        where e.carrinho_id = c.id and e.canal = rt.canal and (e.status in ('enviando', 'enviado', 'aguardando') or (e.status = 'falhou' and e.incerto))
           and coalesce(e.enviado_em, e.reservado_em, e.criado_em) > now() - interval '60 minutes')
       and (v_cfg.modo_teste is false
            or (rt.canal = 'whatsapp' and c.whatsapp = any (v_cfg.whatsapps_teste))
@@ -1037,7 +1204,8 @@ begin
       select 1 from public.carrinho_envios e
       where e.rotina_id = r.r_id and e.destino = v_destino
         and (e.status in ('enviando', 'aguardando')
-             or (e.status = 'enviado' and e.enviado_em > now() - make_interval(days => v_cfg.validade_dias)))
+             or (e.status in ('enviado', 'falhou') and (e.status = 'enviado' or e.incerto)
+                 and coalesce(e.enviado_em, e.reservado_em, e.criado_em) > now() - make_interval(days => v_cfg.validade_dias)))
     ) then
       v_motivo := 'Já recebeu este lembrete em outro carrinho';
     end if;
@@ -1046,7 +1214,7 @@ begin
     -- 60 min): este fica para a próxima janela, sem linha (a régua olha de novo na rodada seguinte).
     if v_motivo is null and exists (
       select 1 from public.carrinho_envios e
-      where e.canal = r.r_canal and e.destino = v_destino and e.status in ('enviando', 'enviado', 'aguardando')
+      where e.canal = r.r_canal and e.destino = v_destino and (e.status in ('enviando', 'enviado', 'aguardando') or (e.status = 'falhou' and e.incerto))
         and coalesce(e.enviado_em, e.reservado_em, e.criado_em) > now() - interval '60 minutes'
     ) then
       continue;
@@ -1092,9 +1260,8 @@ begin
   if not found then
     return null;
   end if;
-  -- A confirmação chegou depois de a linha virar falha por tempo: vale a confirmação (a mensagem saiu).
-  if v_envio.status <> 'enviando'
-     and not (v_envio.status = 'falhou' and v_status = 'enviado' and v_envio.motivo like 'O envio foi interrompido%') then
+  -- A confirmação chegou depois de a linha virar falha incerta: vale a confirmação (a mensagem saiu).
+  if v_envio.status <> 'enviando' and not (v_envio.status = 'falhou' and v_envio.incerto and v_status = 'enviado') then
     return v_envio.status;
   end if;
   -- Depois de 4 tentativas (ou envio à mão) não fica mais na fila.
@@ -1104,6 +1271,8 @@ begin
 
   update public.carrinho_envios
   set status          = v_status,
+      -- Falhou sem certeza de que não saiu (conta como enviado nas travas da régua).
+      incerto         = v_status = 'falhou' and coalesce((p ->> 'incerto')::boolean, false),
       motivo          = case when v_status = 'enviado' then null else left(nullif(p ->> 'motivo', ''), 400) end,
       assunto         = coalesce(left(nullif(p ->> 'assunto', ''), 250), assunto),
       mensagem        = coalesce(left(nullif(p ->> 'mensagem', ''), 4096), mensagem),
@@ -1364,7 +1533,7 @@ begin
   select * into v_c from public.carrinhos where id = v_envio.carrinho_id;
   select rt.cupom into v_cupom from public.carrinho_rotinas rt where rt.id = v_envio.rotina_id;
 
-  if p_contar and v_envio.status = 'enviado' then
+  if p_contar and (v_envio.status = 'enviado' or (v_envio.status = 'falhou' and v_envio.incerto)) then
     update public.carrinho_envios set clicado_em = coalesce(clicado_em, now()), cliques = cliques + 1 where id = v_envio.id;
     update public.carrinhos set ultimo_clique_em = now() where id = v_c.id;
   end if;
@@ -1496,6 +1665,15 @@ begin
 
     -- Cópias do contato na fila das integrações (carrinho.abandonado / carrinho.recuperado).
     delete from public.eventos_integracao ev where ev.entidade = 'carrinho' and ev.entidade_id = any (v_ids);
+    -- O endereço nos eventos do Resend dos e-mails de carrinho (o módulo de e-mail limpa por cliente).
+    update public.email_eventos ev set email = null
+    where ev.resend_email_id in (select e.resend_email_id from public.carrinho_envios e where e.carrinho_id = any (v_ids) and e.resend_email_id is not null);
+    -- Os pedidos guardados com o contato dele.
+    delete from public.carrinho_pedidos pd
+    where (old.email is not null and pd.email = lower(old.email))
+       or (v_fone is not null and pd.whatsapp = v_fone)
+       or (old.shopify_customer_id is not null and pd.shopify_customer_id = old.shopify_customer_id)
+       or pd.carrinho_id = any (v_ids);
   end if;
   return new;
 end;
@@ -1509,6 +1687,8 @@ create trigger clientes_anonimizar_carrinhos
 
 revoke execute on function
   public.rearmar_rotina_carrinho(),
+  public.conferir_espera_rotina_carrinho(),
+  public.conferir_validade_carrinho(),
   public.whatsapp_do_carrinho(text),
   public.atualizar_situacao_carrinhos(),
   public.bloqueio_lembrete_carrinho(public.carrinhos, public.carrinho_canal, text, text),
