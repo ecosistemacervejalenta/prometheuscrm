@@ -313,7 +313,8 @@ export async function criarReguaSugerida(): Promise<EstadoAcao> {
   if (erroContagem) return falha(traduzirErro(erroContagem))
   if ((count ?? 0) > 0) return falha('Já existem rotinas. Crie as próximas em “Nova rotina”.')
   const { error } = await supabase.from('carrinho_rotinas').insert([
-    { nome: 'WhatsApp · 30 minutos depois', canal: 'whatsapp', espera_minutos: 30, mensagem: MODELOS.whatsapp },
+    // No envio em lote, campo que falta vai como nulo (não como o padrão da coluna): todos completos.
+    { nome: 'WhatsApp · 30 minutos depois', canal: 'whatsapp', espera_minutos: 30, mensagem: MODELOS.whatsapp, assunto: null, titulo: null, texto_botao: null, publico: 'todos' },
     {
       nome: 'E-mail · 1 hora depois (sem WhatsApp)',
       canal: 'email',
