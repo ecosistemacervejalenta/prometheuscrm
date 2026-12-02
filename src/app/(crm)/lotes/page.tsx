@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { BellRing, CalendarClock, RefreshCw, SearchX, Send } from 'lucide-react'
+import { BellRing, CalendarClock, PackageCheck, RefreshCw, RotateCcw, SearchX, Send } from 'lucide-react'
 
 import { ActionButton } from '@/components/ui/action-button'
 import { ButtonLink } from '@/components/ui/button'
@@ -21,9 +21,14 @@ import {
   contarLotes,
   FILTROS_LOTES,
   filtrarLotes,
+  idsDosLotesVendidos,
   listarCervejasDosLotes,
   lotesPorValidade,
+  lotesVendidos,
+  quandoOsLotesZeraram,
   resumoDosLotes,
+  type ComoZerou,
+  type FiltroLotes,
 } from '@/features/lotes/queries'
 import { SITUACOES_VALIDADE } from '@/features/lotes/validade'
 import { FotoProduto } from '@/features/produtos/components/foto-produto'
@@ -37,6 +42,31 @@ const POR_PAGINA = 50
 const unidades = (n: number | null) => (n === null ? '—' : `${formatarNumero(n)} un.`)
 const plural = (n: number, um: string, varios: string) => `${formatarNumero(n)} ${n === 1 ? um : varios}`
 
+/** Como o lote zerou, do jeito que a equipe fala. */
+const COMO_ZEROU: Record<ComoZerou, string> = { venda: 'venda', balanco: 'balanço', equipe: 'ajuste da equipe' }
+
+/** Tela da cerveja com o lote vendido em destaque (`reaproveitar`: já com o formulário aberto). */
+const linkDoLoteVendido = (cervejaId: string, loteId: string, reaproveitar = false) =>
+  `/lotes/${cervejaId}?${reaproveitar ? 'reaproveitar' : 'lote'}=${loteId}#lote-${loteId}`
+
+/** Botão redondo que liga e desliga um filtro da lista (Sem lote, Vendidos). */
+function FiltroDaLista({ href, ativo, rotulo, contagem }: { href: string; ativo: boolean; rotulo: string; contagem: number }) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={ativo ? 'true' : undefined}
+      className={cn(
+        'inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors',
+        ativo ? 'border-ink bg-ink text-white' : 'border-linha bg-superficie hover:bg-papel',
+      )}
+    >
+      {rotulo}
+      <span className={cn('tipo-dado text-[12px]', ativo ? 'text-white/70' : 'text-suave')}>{formatarNumero(contagem)}</span>
+    </Link>
+  )
+}
+
 export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>) {
   const busca = await searchParams
   const q = param(busca.q)
@@ -48,27 +78,42 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
   const resumo = resumoDosLotes(cervejas)
   const leituras = resumoLeituras(cervejas)
 
-  // A lista mostra lotes (um por linha); "sem lote" mostra as cervejas que ainda não têm nenhum.
+  // A lista mostra lotes (um por linha); "sem lote" mostra as cervejas que ainda não têm nenhum;
+  // "vendidos", os lotes que zeraram (com quando zeraram), para reaproveitar e consultar.
   const verSemLote = filtro === 'sem_lote'
+  const verVendidos = filtro === 'vendidos'
   const faixa = SITUACOES_VALIDADE.find((s) => s.chave === filtro)
   const semLote = verSemLote ? cervejasSemLote(cervejas, q) : []
-  const lotes = verSemLote ? [] : filtrarLotes(lotesPorValidade(cervejas), { busca: q, situacao: faixa?.chave })
-  const totalDaLista = verSemLote ? semLote.length : lotes.length
+  const vendidos = verVendidos ? lotesVendidos(cervejas, await quandoOsLotesZeraram(idsDosLotesVendidos(cervejas, q)), q) : []
+  const lotes = verSemLote || verVendidos ? [] : filtrarLotes(lotesPorValidade(cervejas), { busca: q, situacao: faixa?.chave })
+  const totalDaLista = verSemLote ? semLote.length : verVendidos ? vendidos.length : lotes.length
   const inicio = (pagina - 1) * POR_PAGINA
   const lotesDaPagina = lotes.slice(inicio, inicio + POR_PAGINA)
   const semLoteDaPagina = semLote.slice(inicio, inicio + POR_PAGINA)
+  const vendidosDaPagina = vendidos.slice(inicio, inicio + POR_PAGINA)
+  // Buscou um lote que já vendeu: a lista de lotes com unidades fica vazia, então aponta para os vendidos.
+  const vendidosNaBusca = q && !verVendidos && !verSemLote && lotes.length === 0 ? idsDosLotesVendidos(cervejas, q).length : 0
 
-  const tituloDaLista = verSemLote ? 'Sem lote · entraram na Olist e falta cadastrar o lote' : faixa ? `${faixa.rotulo} · ${faixa.faixa.toLowerCase()}` : 'Todos os lotes'
+  const tituloDaLista = verSemLote
+    ? 'Sem lote · entraram na Olist e falta cadastrar o lote'
+    : verVendidos
+      ? 'Vendidos · lotes que zeraram'
+      : faixa
+        ? `${faixa.rotulo} · ${faixa.faixa.toLowerCase()}`
+        : 'Todos os lotes'
   const contagem = contarLotes(lotes)
   const resumoDaLista = verSemLote
     ? `${plural(semLote.length, 'cerveja', 'cervejas')} · ${formatarNumero(resumo.unidadesSemLote)} un. sem lote`
-    : `${plural(contagem.lotes, 'lote', 'lotes')} · ${formatarNumero(contagem.unidades)} un.`
-  const linkSemLote = (() => {
+    : verVendidos
+      ? `${plural(vendidos.length, 'lote', 'lotes')} · chegou cerveja com o mesmo lote? Reaproveite.`
+      : `${plural(contagem.lotes, 'lote', 'lotes')} · ${formatarNumero(contagem.unidades)} un.`
+  /** Liga o filtro (ou desliga, se ele já está ligado), mantendo a busca. */
+  const linkDoFiltro = (alvo: FiltroLotes) => {
     const params = new URLSearchParams()
     if (q) params.set('q', q)
-    if (!verSemLote) params.set('situacao', 'sem_lote')
+    if (filtro !== alvo) params.set('situacao', alvo)
     return params.size ? `/lotes?${params}` : '/lotes'
-  })()
+  }
 
   return (
     <>
@@ -140,18 +185,10 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
                 <p className="tipo-dado text-[12px] text-suave">{resumoDaLista}</p>
               </div>
               {(resumo.semLote > 0 || verSemLote) && (
-                <Link
-                  href={linkSemLote}
-                  scroll={false}
-                  aria-current={verSemLote ? 'true' : undefined}
-                  className={cn(
-                    'inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors',
-                    verSemLote ? 'border-ink bg-ink text-white' : 'border-linha bg-superficie hover:bg-papel',
-                  )}
-                >
-                  Sem lote
-                  <span className={cn('tipo-dado text-[12px]', verSemLote ? 'text-white/70' : 'text-suave')}>{resumo.semLote}</span>
-                </Link>
+                <FiltroDaLista href={linkDoFiltro('sem_lote')} ativo={verSemLote} rotulo="Sem lote" contagem={resumo.semLote} />
+              )}
+              {(resumo.vendidos > 0 || verVendidos) && (
+                <FiltroDaLista href={linkDoFiltro('vendidos')} ativo={verVendidos} rotulo="Vendidos" contagem={resumo.vendidos} />
               )}
               <FilterBar caminho="/lotes" className="w-full lg:w-80">
                 <SearchField valor={q} placeholder={verSemLote ? 'Buscar por nome ou SKU' : 'Buscar por nome, SKU ou lote'} />
@@ -161,19 +198,93 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
 
             {totalDaLista === 0 ? (
               <EmptyState
-                icone={SearchX}
-                titulo={verSemLote ? 'Tudo com lote' : 'Nenhum lote aqui'}
+                icone={verVendidos && !q ? PackageCheck : SearchX}
+                titulo={verSemLote ? 'Tudo com lote' : verVendidos ? 'Nenhum lote vendido' : 'Nenhum lote aqui'}
                 descricao={
-                  q
-                    ? 'Nada bate com a busca nesta faixa.'
-                    : verSemLote
-                      ? 'Todas as unidades da Olist estão em algum lote.'
-                      : faixa
-                        ? `Nenhum lote na faixa “${faixa.rotulo.toLowerCase()}” hoje.`
-                        : 'Abra uma cerveja e cadastre o primeiro lote.'
+                  vendidosNaBusca
+                    ? `Nenhum lote com unidades bate com a busca, mas ${plural(vendidosNaBusca, 'lote vendido bate', 'lotes vendidos batem')}.`
+                    : q
+                      ? 'Nada bate com a busca nesta faixa.'
+                      : verSemLote
+                        ? 'Todas as unidades da Olist estão em algum lote.'
+                        : verVendidos
+                          ? 'Quando um lote zerar, ele aparece aqui.'
+                          : faixa
+                            ? `Nenhum lote na faixa “${faixa.rotulo.toLowerCase()}” hoje.`
+                            : 'Abra uma cerveja e cadastre o primeiro lote.'
                 }
-                acao={q || filtro ? <ButtonLink href="/lotes">Ver todos os lotes</ButtonLink> : undefined}
+                acao={
+                  vendidosNaBusca ? (
+                    <ButtonLink href={linkDoFiltro('vendidos')}>Ver nos vendidos</ButtonLink>
+                  ) : q || filtro ? (
+                    <ButtonLink href="/lotes">Ver todos os lotes</ButtonLink>
+                  ) : undefined
+                }
               />
+            ) : verVendidos ? (
+              <>
+                <ListaMobile>
+                  {vendidosDaPagina.map((l) => (
+                    <ItemMobile
+                      key={l.id}
+                      href={linkDoLoteVendido(l.cerveja.id, l.id)}
+                      inicio={<FotoProduto url={l.cerveja.foto_url} nome={l.cerveja.nome} className="size-16" />}
+                      titulo={l.cerveja.nome}
+                      subtitulo={`Lote ${l.lote} · validade ${formatarData(l.validade)}`}
+                      extra={
+                        <span className="tipo-dado text-[12px] text-suave">
+                          {l.zerou ? `Zerou em ${formatarData(l.zerou.em)} · ${COMO_ZEROU[l.zerou.como]}` : 'Zerado'}
+                        </span>
+                      }
+                    />
+                  ))}
+                </ListaMobile>
+                <Table somenteDesktop>
+                  <THead>
+                    <TR>
+                      <TH>Cerveja</TH>
+                      <TH>Lote</TH>
+                      <TH>Validade</TH>
+                      <TH>Zerou em</TH>
+                      <TH className="text-right">
+                        <span className="sr-only">Ações</span>
+                      </TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {vendidosDaPagina.map((l) => (
+                      <TR key={l.id} className="hover:bg-papel/60">
+                        <TD>
+                          <Link href={linkDoLoteVendido(l.cerveja.id, l.id)} className="flex items-center gap-3">
+                            <FotoProduto url={l.cerveja.foto_url} nome={l.cerveja.nome} className="size-16" />
+                            <span className="min-w-0">
+                              <span className="block font-semibold">{l.cerveja.nome}</span>
+                              <span className="tipo-dado block text-[12px] text-suave">SKU {l.cerveja.sku}</span>
+                            </span>
+                          </Link>
+                        </TD>
+                        <TD className="tipo-dado whitespace-nowrap">{l.lote}</TD>
+                        <TD className="tipo-dado text-[13px] whitespace-nowrap text-suave">{formatarData(l.validade)}</TD>
+                        <TD className="whitespace-nowrap">
+                          {l.zerou ? (
+                            <>
+                              <span className="tipo-dado text-[13px]">{formatarData(l.zerou.em)}</span>
+                              <span className="block text-[11px] leading-4 text-suave">{COMO_ZEROU[l.zerou.como]}</span>
+                            </>
+                          ) : (
+                            <span className="text-[13px] text-suave">—</span>
+                          )}
+                        </TD>
+                        <TD className="text-right">
+                          <ButtonLink href={linkDoLoteVendido(l.cerveja.id, l.id, true)} tamanho="sm" title={`Reaproveitar o lote ${l.lote}`}>
+                            <RotateCcw /> Reaproveitar
+                          </ButtonLink>
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </>
             ) : verSemLote ? (
               <>
                 <ListaMobile>

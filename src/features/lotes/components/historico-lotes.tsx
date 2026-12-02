@@ -173,6 +173,16 @@ function descrever(m: MovimentoDoLote): Descricao {
       }
     case 'ajuste': {
       const antes = numero(d.antes)
+      // Lote vendido (0 un.) que voltou a ter unidades: chegou cerveja do mesmo lote.
+      if (antes === 0 && m.saldo !== null && m.saldo > 0) {
+        return {
+          titulo: `Lote ${lote} reaproveitado (estava vendido): voltou com ${un(m.saldo)}`,
+          complemento: [m.origem === 'balanco' ? 'Contagem do balanço' : null, m.estoque_depois !== null ? `estoque na Olist ${un(m.estoque_depois)}` : null]
+            .filter(Boolean)
+            .join(' · ') || undefined,
+          destaque: 'entrada',
+        }
+      }
       return {
         titulo: `Lote ${lote}: quantidade ${antes === null ? '—' : formatarNumero(antes)} → ${m.saldo === null ? '—' : un(m.saldo)}${m.quantidade ? ` (${comSinal(m.quantidade)})` : ''}`,
         complemento: m.estoque_depois !== null ? `Estoque na Olist naquele momento: ${un(m.estoque_depois)}` : undefined,

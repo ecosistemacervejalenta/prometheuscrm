@@ -9,9 +9,17 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
 import { adicionarLotes, atualizarCervejaDaOlist, removerCervejaDosLotes } from '@/features/lotes/actions'
 import { HistoricoLotes } from '@/features/lotes/components/historico-lotes'
-import { FormularioNovosLotes, LinhaLote } from '@/features/lotes/components/lotes-da-cerveja'
+import { FormularioNovosLotes, LinhaLote, LotesVendidos } from '@/features/lotes/components/lotes-da-cerveja'
 import { FREQUENCIA_LEITURA, quandoLeu } from '@/features/lotes/leitura'
-import { avisosDosLotes, balancosDoProduto, HISTORICO_RESUMIDO, listarHistoricoDoProduto, obterCervejaDosLotes } from '@/features/lotes/queries'
+import {
+  avisosDosLotes,
+  balancosDoProduto,
+  HISTORICO_RESUMIDO,
+  listarHistoricoDoProduto,
+  loteVendido,
+  obterCervejaDosLotes,
+  quandoOsLotesZeraram,
+} from '@/features/lotes/queries'
 import { situacaoValidade } from '@/features/lotes/validade'
 import { formatarDataHora, formatarNumero } from '@/lib/format'
 import { cn, param } from '@/lib/utils'
@@ -23,29 +31,35 @@ export default async function PaginaLotesDaCerveja({ params, searchParams }: Pag
   const busca = await searchParams
   const completo = param(busca.historico) === 'completo'
   const balancoFeito = Number(param(busca.balanco))
+  // Vindo da aba Vendidos: o lote vendido em destaque (e, em "reaproveitar", com o formulário aberto).
+  const reaproveitar = param(busca.reaproveitar)
+  const loteEmDestaque = param(busca.lote)
   const cerveja = await obterCervejaDosLotes(id)
   if (!cerveja) notFound()
-  const [historico, avisos, balancos] = await Promise.all([
+  const { lotes, nosLotes, semLote } = cerveja
+  // Lote que vendeu tudo (0 un.) sai da lista e fica no grupo "Lotes vendidos", para reaproveitar.
+  const emEstoque = lotes.filter((l) => !loteVendido(l))
+  const vendidos = lotes.filter(loteVendido)
+  const [historico, avisos, balancos, zeraram] = await Promise.all([
     listarHistoricoDoProduto(cerveja.olist_id, completo),
-    avisosDosLotes(cerveja.lotes.map((l) => l.id)),
+    avisosDosLotes(emEstoque.map((l) => l.id)),
     balancosDoProduto(cerveja.olist_id, Number.isSafeInteger(balancoFeito) && balancoFeito > 0 ? balancoFeito : undefined),
+    quandoOsLotesZeraram(vendidos.map((l) => l.id)),
   ])
   // O balanço que acabou de ser feito (a tela do balanço traz para cá) e o último sem confirmação.
   const concluido = balancos.pedido?.situacao === 'concluido' ? balancos.pedido : null
   const aConferir = balancos.ultimo && (balancos.ultimo.situacao === 'conferir' || balancos.ultimo.situacao === 'enviando') ? balancos.ultimo : null
 
-  const { lotes, nosLotes, semLote } = cerveja
-  // Lote esgotado (0 un.) não entra na conta de vencidos.
-  const dias = lotes.filter((l) => l.quantidade !== 0).map((l) => situacaoValidade(l.validade).dias)
-  const esgotados = lotes.filter((l) => l.quantidade === 0).length
+  // Lote vendido (0 un.) não entra na conta de vencidos.
+  const dias = emEstoque.map((l) => situacaoValidade(l.validade).dias)
   const vencidos = dias.filter((d) => d < 0).length
   const vencemLogo = dias.filter((d) => d >= 0 && d <= 30).length
   const resumoLotes = [
-    `${lotes.length} lote${lotes.length === 1 ? '' : 's'}`,
+    `${emEstoque.length} lote${emEstoque.length === 1 ? '' : 's'}`,
     `${formatarNumero(nosLotes)} un.`,
     vencidos ? `${vencidos} vencido${vencidos === 1 ? '' : 's'}` : null,
     vencemLogo ? `${vencemLogo} vence${vencemLogo === 1 ? '' : 'm'} em até 30 dias` : null,
-    esgotados ? `${esgotados} esgotado${esgotados === 1 ? '' : 's'}` : null,
+    vendidos.length ? `${vendidos.length} vendido${vendidos.length === 1 ? '' : 's'}` : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -197,17 +211,30 @@ export default async function PaginaLotesDaCerveja({ params, searchParams }: Pag
               temLotes={lotes.length > 0}
               estoqueOlist={cerveja.estoque_olist}
               semLote={semLote}
-              foco={lotes.length === 0 || Boolean(semLote)}
+              temVendidos={vendidos.length > 0}
+              foco={(lotes.length === 0 || Boolean(semLote)) && !reaproveitar && !loteEmDestaque}
             />
-            {lotes.length > 0 ? (
+            {emEstoque.length > 0 ? (
               <ul className="divide-y divide-linha border-t border-linha">
-                {lotes.map((lote) => (
+                {emEstoque.map((lote) => (
                   <LinhaLote key={lote.id} lote={lote} aviso={avisos[lote.id]} />
                 ))}
               </ul>
             ) : (
-              <p className="border-t border-linha px-4 py-8 text-center text-sm text-suave lg:px-5">Nenhum lote cadastrado ainda.</p>
+              <p className="border-t border-linha px-4 py-8 text-center text-sm text-suave lg:px-5">
+                {vendidos.length ? 'Nenhum lote com unidades agora: todos venderam.' : 'Nenhum lote cadastrado ainda.'}
+              </p>
             )}
+            <LotesVendidos
+              lotes={vendidos}
+              zeraram={Object.fromEntries(zeraram)}
+              acao={adicionarLotes.bind(null, id)}
+              cervejaId={id}
+              semLote={semLote}
+              estoqueOlist={cerveja.estoque_olist}
+              destaque={loteEmDestaque}
+              reaproveitar={reaproveitar}
+            />
           </Card>
           <Card>
             <CardHeader

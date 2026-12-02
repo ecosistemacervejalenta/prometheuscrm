@@ -672,6 +672,15 @@ No histórico do produto (**Lotes e validades › cerveja**), cada baixa do esto
 - **É uma dedução, não um registro da Olist:** a ordem e as datas dos pedidos decidem. Dois pedidos da mesma cerveja no mesmo intervalo podem sair trocados entre duas baixas vizinhas (o canal de cada pedido continua certo).
 - Código: `src/features/lotes/vendas-das-baixas.ts` (rotina), `src/features/olist/api.ts` (`obterItensDoPedidoOlist`), `src/features/lotes/components/historico-lotes.tsx` (tela); migration `20261201120000_canal_das_baixas_dos_lotes.sql`; teste: `node scripts/testar-canal-das-baixas.mjs`.
 
+#### 11.5.4 Lotes vendidos (zerados) e reaproveitamento
+
+Lote que zera (vendeu tudo, ou a contagem do balanço deu 0) **não é apagado**: sai da lista de validades e do painel e vai para a aba **Vendidos** de `/lotes` (`?situacao=vendidos`), com quando zerou e como (venda, balanço ou ajuste da equipe), do mais recente para o mais antigo. A data vem do histórico (`lote_movimentos`: o último movimento `baixa_olist`/`ajuste` com saldo 0 — `quandoOsLotesZeraram`); não há coluna nova no banco.
+
+- **Reaproveitar.** Tem cerveja que chega com o mesmo lote. Na tela da cerveja, os lotes vendidos ficam no grupo recolhido **Lotes vendidos**, cada um com **Reaproveitar** (quantidade + validade): o mesmo lote volta a ter unidades, com o histórico dele. Digitar no cadastro de lote o código de um lote vendido faz o mesmo, em vez de dar "Esta cerveja já tem este lote". As regras de quantidade são as do cadastro: só as unidades da Olist que estão **sem lote** (em branco = todas); se a mercadoria ainda não entrou na Olist, o caminho é o balanço.
+- **No balanço,** os lotes vendidos também ficam recolhidos (continuam na contagem, em 0) e quem recebeu cerveja de um deles informa a contagem na linha dele. Lote novo com o código de um lote que já existe é barrado na tela, com o aviso de onde informar.
+- O histórico do produto mostra "Lote X reaproveitado (estava vendido): voltou com N un." (é o ajuste de 0 para N).
+- Código: `src/features/lotes/queries.ts` (`loteVendido`, `lotesVendidos`, `quandoOsLotesZeraram`), `actions.ts` (`adicionarLotes` / `conferirLotesNovos`), `components/lotes-da-cerveja.tsx` (`LotesVendidos`), `app/(crm)/lotes/page.tsx` (aba).
+
 ### 11.6 Banco de Leads (importação de listas)
 
 - **Onde:** menu **Banco de Leads** → pastas (ex.: "Central da Cerveja") → listas (ex.: "Grupo VIP").

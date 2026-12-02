@@ -49,7 +49,16 @@ export type LoteComCerveja = LoteDaCerveja & {
   cerveja: Pick<CervejaComLotes, 'id' | 'sku' | 'nome' | 'foto_url' | 'estoque_olist' | 'estoque_lido_em'>
 }
 
-export const FILTROS_LOTES = [...SITUACOES_VALIDADE.map((s) => s.chave), 'sem_lote'] as const
+/** Lote vendido (esgotado): a quantidade chegou a zero. Sai da lista e do painel e vai para a aba Vendidos. */
+export const loteVendido = (lote: { quantidade: number | null }) => lote.quantidade === 0
+
+/** Um lote que zerou, com a cerveja dele e quando zerou — a linha da aba Vendidos. */
+export type LoteVendidoComCerveja = LoteDaCerveja & {
+  cerveja: Pick<CervejaComLotes, 'id' | 'sku' | 'nome' | 'foto_url'>
+  zerou: ZerouOLote | null
+}
+
+export const FILTROS_LOTES = [...SITUACOES_VALIDADE.map((s) => s.chave), 'sem_lote', 'vendidos'] as const
 export type FiltroLotes = (typeof FILTROS_LOTES)[number]
 
 const CAMPOS = 'id, sku, nome, foto_url, estoque_olist, estoque_lido_em, olist_id, leitura_erro, leitura_erro_em, lotes(id, lote, validade, quantidade)'
@@ -188,12 +197,12 @@ export async function previaDaCervejaDaOlist(olistId: number): Promise<PreviaDaC
 
 /**
  * Lotes que ainda têm unidades (ou sem quantidade informada), do que vence primeiro para o que
- * vence por último. Lote esgotado (0 un.) fica só na tela da cerveja: não corre risco de vencer.
+ * vence por último. Lote vendido (0 un.) vai para a aba Vendidos: não corre risco de vencer.
  */
 export function lotesPorValidade(cervejas: CervejaComLotes[]): LoteComCerveja[] {
   return cervejas
     .flatMap(({ lotes, id, sku, nome, foto_url, estoque_olist, estoque_lido_em }) =>
-      lotes.filter((lote) => lote.quantidade !== 0).map((lote) => ({
+      lotes.filter((lote) => !loteVendido(lote)).map((lote) => ({
         ...lote,
         situacao: situacaoValidade(lote.validade).situacao,
         cerveja: { id, sku, nome, foto_url, estoque_olist, estoque_lido_em },
@@ -211,6 +220,8 @@ export function contarLotes(lotes: Array<{ quantidade: number | null }>): Contag
 
 export type ResumoDosLotes = {
   cervejas: number
+  /** Lotes que zeraram (aba Vendidos). */
+  vendidos: number
   /** Cervejas com unidades sem lote (ou sem nenhum lote cadastrado). */
   semLote: number
   /** Unidades da Olist que ainda não estão em lote nenhum, somando todas as cervejas. */
@@ -224,6 +235,7 @@ export function resumoDosLotes(cervejas: CervejaComLotes[]): ResumoDosLotes {
   const lotes = lotesPorValidade(cervejas)
   return {
     cervejas: cervejas.length,
+    vendidos: cervejas.reduce((soma, c) => soma + c.lotes.filter(loteVendido).length, 0),
     semLote: cervejas.filter(precisaDeLote).length,
     unidadesSemLote: cervejas.reduce((soma, c) => soma + (c.semLote ?? 0), 0),
     total: contarLotes(lotes),
@@ -256,6 +268,74 @@ function precisaDeLote(c: CervejaComLotes) {
 /** Cervejas sem lote nenhum ou com unidades da Olist ainda sem lote. */
 export function cervejasSemLote(cervejas: CervejaComLotes[], busca?: string) {
   return cervejas.filter((c) => precisaDeLote(c) && contem(busca, c.nome, c.sku))
+}
+
+// Lotes vendidos ------------------------------------------------------------------------------------
+
+/** Como o lote chegou a zero: baixa automática pela Olist (venda), contagem do balanço ou quantidade editada pela equipe. */
+export type ComoZerou = 'venda' | 'balanco' | 'equipe'
+
+export type ZerouOLote = { em: string; como: ComoZerou }
+
+/** Quantos lotes por consulta (os ids vão no endereço do pedido ao banco). */
+const LOTES_POR_CONSULTA = 100
+
+/**
+ * Quando cada lote zerou: o movimento mais recente do histórico que deixou o lote com 0 un.
+ * (baixa automática ou ajuste, inclusive o do balanço). Se a consulta falhar, a tela segue sem a data.
+ */
+export async function quandoOsLotesZeraram(loteIds: string[]): Promise<Map<string, ZerouOLote>> {
+  const zeraram = new Map<string, ZerouOLote>()
+  if (loteIds.length === 0) return zeraram
+  const { supabase } = await exigirEquipe()
+  const partes = Array.from({ length: Math.ceil(loteIds.length / LOTES_POR_CONSULTA) }, (_, i) => loteIds.slice(i * LOTES_POR_CONSULTA, (i + 1) * LOTES_POR_CONSULTA))
+  const respostas = await Promise.all(
+    partes.map((ids) =>
+      supabase
+        .from('lote_movimentos')
+        .select('lote_id, tipo, origem, criado_em')
+        .in('lote_id', ids)
+        .eq('saldo', 0)
+        .in('tipo', ['baixa_olist', 'ajuste'])
+        .order('criado_em', { ascending: false })
+        .order('id', { ascending: false }),
+    ),
+  )
+  for (const { data, error } of respostas) {
+    if (error) {
+      console.error('[lotes] quando os lotes zeraram', error.message)
+      continue
+    }
+    for (const m of data) {
+      if (!m.lote_id || zeraram.has(m.lote_id)) continue
+      zeraram.set(m.lote_id, { em: m.criado_em, como: m.tipo === 'baixa_olist' ? 'venda' : m.origem === 'balanco' ? 'balanco' : 'equipe' })
+    }
+  }
+  return zeraram
+}
+
+/** Ids dos lotes que zeraram, de todas as cervejas (para buscar quando cada um zerou). */
+export function idsDosLotesVendidos(cervejas: CervejaComLotes[], busca?: string): string[] {
+  return cervejas.flatMap((c) => c.lotes.filter((l) => loteVendido(l) && contem(busca, c.nome, c.sku, l.lote)).map((l) => l.id))
+}
+
+/**
+ * Lotes que zeraram (filtrados por nome da cerveja, SKU ou código do lote), do que zerou por
+ * último para o mais antigo. `zeraram`: quando cada um zerou (quandoOsLotesZeraram).
+ */
+export function lotesVendidos(cervejas: CervejaComLotes[], zeraram: Map<string, ZerouOLote>, busca?: string): LoteVendidoComCerveja[] {
+  return cervejas
+    .flatMap(({ lotes, id, sku, nome, foto_url }) =>
+      lotes
+        .filter((l) => loteVendido(l) && contem(busca, nome, sku, l.lote))
+        .map((l) => ({ ...l, cerveja: { id, sku, nome, foto_url }, zerou: zeraram.get(l.id) ?? null })),
+    )
+    .sort(
+      (a, b) =>
+        (b.zerou?.em ?? '').localeCompare(a.zerou?.em ?? '') ||
+        a.cerveja.nome.localeCompare(b.cerveja.nome, 'pt-BR') ||
+        a.lote.localeCompare(b.lote),
+    )
 }
 
 export type TipoMovimento =

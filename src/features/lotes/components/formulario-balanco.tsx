@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, ClipboardCheck, Plus, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, ClipboardCheck, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { ActionForm, SubmitButton, useFormulario, type AcaoFormulario } from '@/components/form/action-form'
@@ -93,12 +93,21 @@ export function FormularioBalanco({
   const emEnvio = useRef(false)
   const proxima = useRef(1)
   const [contados, setContados] = useState<Record<string, string>>(() => Object.fromEntries(lotes.map((l) => [l.id, l.quantidade === null ? '' : String(l.quantidade)])))
-  const [novos, setNovos] = useState<LoteNovo[]>(() => (lotes.length === 0 ? [{ chave: 0, lote: '', quantidade: '', validade: '' }] : []))
+  // Sem lote com unidades (nenhum lote, ou todos vendidos), já abre uma linha de lote novo.
+  const [novos, setNovos] = useState<LoteNovo[]>(() => (lotes.every((l) => l.quantidade === 0) ? [{ chave: 0, lote: '', quantidade: '', validade: '' }] : []))
+  /** O grupo dos lotes vendidos (0 un.) está aberto. */
+  const [verVendidos, setVerVendidos] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
   /** Lote novo recém-aberto por "Adicionar lote novo": o cursor já vai para ele. */
   const [recemAberto, setRecemAberto] = useState<number | null>(null)
 
-  const contagem = lotes.map((l) => ({ ...l, contado: lerQuantidade(contados[l.id] ?? '') }))
+  const contagem = lotes.map((l, indice) => ({ ...l, indice, contado: lerQuantidade(contados[l.id] ?? '') }))
+  // Lotes vendidos (0 un. no CRM) ficam recolhidos: continuam na contagem (o balanço leva todos os
+  // lotes), e quem recebeu cerveja de um lote que já vendeu informa a contagem na linha dele.
+  const comUnidades = contagem.filter((l) => l.quantidade !== 0)
+  const vendidos = contagem.filter((l) => l.quantidade === 0)
+  const reaproveitados = vendidos.filter((l) => typeof l.contado === 'number' && l.contado > 0).length
+  const vendidosParados = vendidos.filter((l) => l.contado === 0).length
   const novosPreenchidos = novos.filter((l) => !emBranco(l)).map((l) => ({ ...l, contado: lerQuantidade(l.quantidade) }))
   const total = [...contagem, ...novosPreenchidos].reduce((soma, l) => soma + (typeof l.contado === 'number' ? l.contado : 0), 0)
   const diferenca = estoqueOlist === null ? null : total - estoqueOlist
@@ -106,7 +115,24 @@ export function FormularioBalanco({
   /** O que falta para poder enviar (null = pode abrir a conferência). */
   function pendencia(): string | null {
     const semNumero = contagem.find((l) => typeof l.contado !== 'number')
-    if (semNumero) return `Informe quanto contou do lote ${semNumero.lote} (só números; use 0 se acabou).`
+    if (semNumero) {
+      if (semNumero.quantidade === 0) setVerVendidos(true)
+      return `Informe quanto contou do lote ${semNumero.lote} (só números; use 0 se acabou).`
+    }
+    // Lote novo com o código de um lote que a cerveja já tem: a contagem vai na linha dele.
+    const codigos = new Map(lotes.map((l) => [l.lote.trim().toLowerCase(), l]))
+    const vistos = new Set<string>()
+    for (const l of novosPreenchidos) {
+      const codigo = l.lote.trim().toLowerCase()
+      const existente = codigo ? codigos.get(codigo) : undefined
+      if (existente?.quantidade === 0) {
+        setVerVendidos(true)
+        return `O lote ${existente.lote} já existe nesta cerveja e está em “Lotes vendidos”. Informe a contagem na linha dele (em vez de criar um lote novo) e tire esta linha.`
+      }
+      if (existente) return `O lote ${existente.lote} já está na lista: informe a contagem total na linha dele e tire esta linha de lote novo.`
+      if (codigo && vistos.has(codigo)) return `O lote ${l.lote.trim()} aparece duas vezes nos lotes novos.`
+      vistos.add(codigo)
+    }
     for (const l of novosPreenchidos) {
       if (!l.lote.trim()) return 'Informe o código de cada lote novo.'
       if (typeof l.contado !== 'number' || l.contado < 1) return `Informe a quantidade do lote ${l.lote.trim()} (maior que zero).`
@@ -115,6 +141,40 @@ export function FormularioBalanco({
     if (contagem.length + novosPreenchidos.length === 0) return 'Informe ao menos um lote com a quantidade contada.'
     if (total > MAX_BALANCO) return `O total contado (${un(total)}) passa do limite de ${formatarNumero(MAX_BALANCO)} unidades por cerveja. Confira os números.`
     return null
+  }
+
+  /** Uma linha da contagem (lote que já existe): quanto há no CRM e quanto foi contado agora. */
+  function linhaDaContagem(l: (typeof contagem)[number], primeiro: boolean) {
+    const mudou = typeof l.contado === 'number' && l.quantidade !== null && l.contado !== l.quantidade ? l.contado - l.quantidade : null
+    return (
+      <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_150px] items-start gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_110px_90px_150px] sm:items-center">
+        <input type="hidden" name={`contagem.${l.indice}.id`} value={l.id} />
+        <div className="min-w-0">
+          <p className="tipo-dado truncate text-[15px] font-semibold">{l.lote}</p>
+          <p className="text-[12px] text-suave sm:hidden">
+            Validade {formatarData(l.validade)} · no CRM {l.quantidade === null ? '—' : un(l.quantidade)}
+          </p>
+        </div>
+        <span className="tipo-dado hidden text-[13px] text-suave sm:block">{formatarData(l.validade)}</span>
+        <span className="tipo-dado hidden text-right text-[14px] sm:block">{l.quantidade === null ? '—' : formatarNumero(l.quantidade)}</span>
+        <Field label={`Quantidade contada do lote ${l.lote}`} name={`contagem.${l.indice}.quantidade`} rotuloOculto>
+          <div className="flex items-center gap-2">
+            <Input
+              name={`contagem.${l.indice}.quantidade`}
+              value={contados[l.id] ?? ''}
+              onChange={(e) => setContados((atuais) => ({ ...atuais, [l.id]: e.target.value }))}
+              inputMode="numeric"
+              maxLength={9}
+              placeholder="Unidades"
+              autoComplete="off"
+              autoFocus={primeiro}
+              className="tipo-dado w-24 text-right"
+            />
+            {mudou !== null && <span className={cn('tipo-dado text-[12px] font-semibold', mudou > 0 ? 'text-sucesso' : 'text-perigo')}>{comSinal(mudou)}</span>}
+          </div>
+        </Field>
+      </li>
+    )
   }
 
   function mudarNovo(chave: number, campo: 'lote' | 'quantidade' | 'validade', valor: string) {
@@ -143,7 +203,7 @@ export function FormularioBalanco({
       <FecharAoFalhar janela={janela} />
       <AvisoCaixaVip caixaVip={caixaVip} className="mb-4" />
 
-      {lotes.length > 0 && (
+      {comUnidades.length > 0 && (
         <div className="overflow-hidden rounded-xl border border-linha">
           <div className="hidden grid-cols-[minmax(0,1fr)_110px_90px_150px] gap-3 border-b border-linha bg-papel px-3 py-2 sm:grid">
             <span className="tipo-rotulo text-suave">Lote</span>
@@ -151,45 +211,37 @@ export function FormularioBalanco({
             <span className="tipo-rotulo text-right text-suave">No CRM</span>
             <span className="tipo-rotulo text-suave">Contado agora</span>
           </div>
-          <ul className="divide-y divide-linha">
-            {contagem.map((l, i) => {
-              const mudou = typeof l.contado === 'number' && l.quantidade !== null && l.contado !== l.quantidade ? l.contado - l.quantidade : null
-              return (
-                <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_150px] items-start gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_110px_90px_150px] sm:items-center">
-                  <input type="hidden" name={`contagem.${i}.id`} value={l.id} />
-                  <div className="min-w-0">
-                    <p className="tipo-dado truncate text-[15px] font-semibold">{l.lote}</p>
-                    <p className="text-[12px] text-suave sm:hidden">
-                      Validade {formatarData(l.validade)} · no CRM {l.quantidade === null ? '—' : un(l.quantidade)}
-                    </p>
-                  </div>
-                  <span className="tipo-dado hidden text-[13px] text-suave sm:block">{formatarData(l.validade)}</span>
-                  <span className="tipo-dado hidden text-right text-[14px] sm:block">{l.quantidade === null ? '—' : formatarNumero(l.quantidade)}</span>
-                  <Field label={`Quantidade contada do lote ${l.lote}`} name={`contagem.${i}.quantidade`} rotuloOculto>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        name={`contagem.${i}.quantidade`}
-                        value={contados[l.id] ?? ''}
-                        onChange={(e) => setContados((atuais) => ({ ...atuais, [l.id]: e.target.value }))}
-                        inputMode="numeric"
-                        maxLength={9}
-                        placeholder="Unidades"
-                        autoComplete="off"
-                        autoFocus={i === 0}
-                        className="tipo-dado w-24 text-right"
-                      />
-                      {mudou !== null && <span className={cn('tipo-dado text-[12px] font-semibold', mudou > 0 ? 'text-sucesso' : 'text-perigo')}>{comSinal(mudou)}</span>}
-                    </div>
-                  </Field>
-                </li>
-              )
-            })}
-          </ul>
+          <ul className="divide-y divide-linha">{comUnidades.map((l, posicao) => linhaDaContagem(l, posicao === 0))}</ul>
         </div>
+      )}
+
+      {vendidos.length > 0 && (
+        <details
+          open={verVendidos}
+          onToggle={(e) => setVerVendidos(e.currentTarget.open)}
+          className={cn('group overflow-hidden rounded-xl border border-linha', comUnidades.length > 0 && 'mt-3')}
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-2 bg-papel px-3 py-2.5 hover:bg-papel/70 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold">
+                Lotes vendidos <span className="tipo-dado font-normal text-suave">({formatarNumero(vendidos.length)})</span>
+                {reaproveitados > 0 && (
+                  <span className="ml-2 font-normal text-sucesso">
+                    {reaproveitados} reaproveitado{reaproveitados === 1 ? '' : 's'} neste balanço
+                  </span>
+                )}
+              </span>
+              <span className="block text-[12px] leading-[18px] text-suave">Ficam em 0. Chegou cerveja de um destes lotes? Informe a contagem na linha dele.</span>
+            </span>
+            <ChevronDown className="size-4 shrink-0 text-suave transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <ul className="divide-y divide-linha border-t border-linha">{vendidos.map((l) => linhaDaContagem(l, false))}</ul>
+        </details>
       )}
 
       <div className={cn(lotes.length > 0 && 'mt-4')}>
         <h3 className="text-[13px] font-semibold text-ink">{lotes.length > 0 ? 'Lotes novos (mercadoria que chegou)' : 'Lotes desta cerveja'}</h3>
+        {vendidos.length > 0 && <p className="mt-0.5 text-[12px] text-suave">Lote que já vendeu não entra aqui: a contagem dele vai em “Lotes vendidos”.</p>}
         {novos.length === 0 && <p className="mt-1 text-[13px] text-suave">Nenhum lote novo neste balanço.</p>}
         <div className="mt-2 space-y-3 sm:space-y-2">
           {novos.map((l, i) => (
@@ -209,7 +261,7 @@ export function FormularioBalanco({
                   placeholder="Ex.: L2411A"
                   autoComplete="off"
                   spellCheck={false}
-                  autoFocus={l.chave === recemAberto || (lotes.length === 0 && i === 0 && recemAberto === null)}
+                  autoFocus={l.chave === recemAberto || (comUnidades.length === 0 && i === 0 && recemAberto === null)}
                   className="tipo-dado"
                 />
               </Field>
@@ -326,7 +378,7 @@ export function FormularioBalanco({
         <AvisoCaixaVip caixaVip={caixaVip} className="mt-3" />
 
         <ul className="mt-4 divide-y divide-linha rounded-xl border border-linha">
-          {contagem.map((l) => (
+          {contagem.filter((l) => !(l.quantidade === 0 && l.contado === 0)).map((l) => (
             <li key={l.id} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[14px]">
               <span className="min-w-0 truncate">
                 <span className="tipo-dado font-semibold">{l.lote}</span> <span className="text-[12px] text-suave">validade {formatarData(l.validade)}</span>
@@ -337,6 +389,11 @@ export function FormularioBalanco({
               </span>
             </li>
           ))}
+          {vendidosParados > 0 && (
+            <li className="px-3 py-2 text-[13px] text-suave">
+              {vendidosParados === 1 ? '1 lote vendido continua' : `${formatarNumero(vendidosParados)} lotes vendidos continuam`} em 0.
+            </li>
+          )}
           {novosPreenchidos.map((l) => (
             <li key={l.chave} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[14px]">
               <span className="min-w-0 truncate">

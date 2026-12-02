@@ -7,7 +7,7 @@ import { copiarFotoDaOlist } from '@/features/olist/foto'
 import { pedirARotinaEstoque } from '@/features/olist/rotina-estoque'
 import { errosDeValidacao, falha, sucesso, traduzirErro, type EstadoAcao } from '@/lib/acoes'
 import { exigirEquipe } from '@/lib/auth'
-import { formatarNumero } from '@/lib/format'
+import { formatarData, formatarNumero } from '@/lib/format'
 import { agruparLista, formParaObjeto } from '@/lib/validacao'
 
 import {
@@ -215,13 +215,13 @@ async function lerEstoqueAgora(supabase: Supabase, cerveja: { id: string; olist_
 type EstadoDoEstoque = {
   /** Estoque da Olist em unidades inteiras (null = a Olist não informou). */
   estoque: number | null
-  lotes: Array<{ id: string; lote: string; quantidade: number | null }>
+  lotes: Array<{ id: string; lote: string; validade: string; quantidade: number | null }>
   /** Soma das quantidades informadas. */
   nosLotes: number
 }
 
 async function estadoDoEstoque(supabase: Supabase, cervejaId: string): Promise<EstadoDoEstoque | null> {
-  const { data } = await supabase.from('lotes_cervejas').select('estoque_olist, lotes(id, lote, quantidade)').eq('id', cervejaId).maybeSingle()
+  const { data } = await supabase.from('lotes_cervejas').select('estoque_olist, lotes(id, lote, validade, quantidade)').eq('id', cervejaId).maybeSingle()
   if (!data) return null
   return {
     estoque: data.estoque_olist === null ? null : Math.max(Math.floor(Number(data.estoque_olist)), 0),
@@ -256,7 +256,17 @@ async function apagarFotoCopiada(supabase: Supabase, url: string | null | undefi
   if (error) console.error('[lotes] foto não removida', error.message)
 }
 
-type LoteNovo = { indice: number; lote: string; quantidade: number | null; validade: string }
+type LoteNovo = {
+  indice: number
+  lote: string
+  quantidade: number | null
+  validade: string
+  /**
+   * A cerveja já tem um lote VENDIDO (0 un.) com este código: chegou cerveja do mesmo lote. Em vez
+   * de criar outro, esse lote volta a ter unidades (e fica com a validade informada).
+   */
+  reaproveitar?: { id: string; validade: string }
+}
 
 /**
  * Lê as linhas do formulário ("lotes.0.lote", "lotes.0.quantidade", "lotes.0.validade",
@@ -285,18 +295,27 @@ function lerLotesDoFormulario(formData: FormData): { novos: LoteNovo[] } | { err
 /**
  * Confere os lotes novos contra o estoque da Olist e os lotes que a cerveja já tem: código
  * repetido, e nenhum lote passa do que a Olist tem sem lote. Um lote pode ficar em branco e
- * recebe o restante (preenchido aqui, em `novos`). Devolve o erro, ou null se pode salvar.
+ * recebe o restante (preenchido aqui, em `novos`). Código de um lote VENDIDO (0 un.) desta
+ * cerveja não é erro: o lote é reaproveitado (marcado aqui, em `novos`). Devolve o erro, ou null
+ * se pode salvar.
  */
 function conferirLotesNovos(novos: LoteNovo[], estado: EstadoDoEstoque): EstadoAcao | null {
   const erros: Record<string, string[]> = {}
 
-  // O mesmo código duas vezes na lista, ou já cadastrado nesta cerveja.
-  const cadastrados = new Set(estado.lotes.map((l) => l.lote.toLowerCase()))
+  // O mesmo código duas vezes na lista, ou já cadastrado nesta cerveja (e ainda com unidades).
+  const cadastrados = new Map(estado.lotes.map((l) => [l.lote.toLowerCase(), l]))
   const naLista = new Set<string>()
-  for (const { indice, lote } of novos) {
-    const codigo = lote.toLowerCase()
-    if (cadastrados.has(codigo)) erros[`lotes.${indice}.lote`] = ['Esta cerveja já tem este lote.']
-    else if (naLista.has(codigo)) erros[`lotes.${indice}.lote`] = ['Lote repetido nesta lista.']
+  for (const novo of novos) {
+    const codigo = novo.lote.toLowerCase()
+    const existente = cadastrados.get(codigo)
+    if (existente && existente.quantidade !== 0) {
+      erros[`lotes.${novo.indice}.lote`] = [
+        existente.quantidade === null
+          ? 'Esta cerveja já tem este lote. Para mudar a quantidade, edite o lote.'
+          : `Esta cerveja já tem este lote, com ${formatarNumero(existente.quantidade)} un. Para mudar a quantidade, edite o lote.`,
+      ]
+    } else if (naLista.has(codigo)) erros[`lotes.${novo.indice}.lote`] = ['Lote repetido nesta lista.']
+    else if (existente) novo.reaproveitar = { id: existente.id, validade: existente.validade }
     naLista.add(codigo)
   }
 
@@ -331,6 +350,26 @@ function conferirLotesNovos(novos: LoteNovo[], estado: EstadoDoEstoque): EstadoA
 
 const linhasParaGravar = (cervejaId: string, novos: LoteNovo[]) => novos.map(({ lote, quantidade, validade }) => ({ cerveja_id: cervejaId, lote, quantidade, validade }))
 
+const comQuantidade = (n: LoteNovo) => `${n.lote} (${n.quantidade === null ? '—' : `${formatarNumero(n.quantidade)} un.`})`
+
+/** "Lote L1 (24 un.) cadastrado. Lote L0 (12 un.) reaproveitado (estava vendido)." */
+function mensagemDosLotesSalvos(cadastrados: LoteNovo[], reaproveitados: LoteNovo[]): string {
+  const frases: string[] = []
+  if (cadastrados.length) {
+    frases.push(cadastrados.length === 1 ? `Lote ${comQuantidade(cadastrados[0])} cadastrado.` : `Lotes cadastrados: ${cadastrados.map(comQuantidade).join(', ')}.`)
+  }
+  if (reaproveitados.length) {
+    frases.push(
+      reaproveitados.length === 1
+        ? `Lote ${comQuantidade(reaproveitados[0])} reaproveitado (estava vendido).`
+        : `Lotes reaproveitados (estavam vendidos): ${reaproveitados.map(comQuantidade).join(', ')}.`,
+    )
+    const validadeNova = reaproveitados.filter((n) => n.reaproveitar && n.reaproveitar.validade !== n.validade)
+    if (validadeNova.length) frases.push(`Validade atualizada: ${validadeNova.map((n) => `${n.lote} → ${formatarData(n.validade)}`).join(', ')}.`)
+  }
+  return frases.join(' ')
+}
+
 /**
  * Cadastra um ou vários lotes da cerveja de uma vez (campos "lotes.0.lote", "lotes.0.quantidade",
  * "lotes.0.validade", "lotes.1.lote"...). Linhas totalmente em branco são ignoradas; se alguma
@@ -339,6 +378,10 @@ const linhasParaGravar = (cervejaId: string, novos: LoteNovo[]) => novos.map(({ 
  * Quantidade: lê o estoque da Olist na hora. Os lotes novos dividem as unidades que ainda não
  * estão em lote nenhum; um deles pode ficar em branco e recebe o restante. Nenhum lote passa do
  * que a Olist tem.
+ *
+ * Lote que a cerveja já teve e vendeu todo (0 un.), digitado de novo: é REAPROVEITADO — o mesmo
+ * lote volta a ter unidades, com a validade informada, e o histórico dele continua. É também o
+ * que faz o botão "Reaproveitar" da tela da cerveja (manda o código do lote vendido).
  */
 export async function adicionarLotes(cervejaId: string, _: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
   const { supabase } = await exigirEquipe()
@@ -356,13 +399,36 @@ export async function adicionarLotes(cervejaId: string, _: EstadoAcao, formData:
   const problema = conferirLotesNovos(novos, estado)
   if (problema) return problema
 
-  const { error } = await supabase.from('lotes').insert(linhasParaGravar(cervejaId, novos))
-  if (error) return falha(traduzirErro(error))
+  // Primeiro os lotes novos (todos ou nenhum); depois os vendidos que voltam a ter unidades.
+  const cadastrados = novos.filter((n) => !n.reaproveitar)
+  const reaproveitados = novos.filter((n) => n.reaproveitar)
+  if (cadastrados.length) {
+    const { error } = await supabase.from('lotes').insert(linhasParaGravar(cervejaId, cadastrados))
+    if (error) return falha(traduzirErro(error))
+  }
+  const feitos: LoteNovo[] = []
+  for (const n of reaproveitados) {
+    // Só se o lote continua vendido (0 un.): outra pessoa pode ter mexido nele nesse meio-tempo.
+    const { data, error } =
+      n.reaproveitar && n.quantidade !== null
+        ? await supabase.from('lotes').update({ quantidade: n.quantidade, validade: n.validade }).eq('id', n.reaproveitar.id).eq('quantidade', 0).select('id')
+        : { data: [], error: null }
+    if (error || !data?.length) {
+      await conciliar(supabase, cervejaId)
+      revalidatePath('/lotes', 'layout')
+      const salvos = cadastrados.length + feitos.length ? ` Já salvo: ${mensagemDosLotesSalvos(cadastrados, feitos)}` : ''
+      return falha(
+        error
+          ? `${traduzirErro(error)}${salvos}`
+          : `O lote ${n.lote} mudou enquanto você salvava (outra pessoa pode tê-lo reaproveitado). Confira a lista.${salvos}`,
+      )
+    }
+    feitos.push(n)
+  }
   await conciliar(supabase, cervejaId)
   revalidatePath('/lotes', 'layout')
 
-  const comQuantidade = (n: LoteNovo) => `${n.lote} (${n.quantidade === null ? '—' : `${formatarNumero(n.quantidade)} un.`})`
-  return sucesso(novos.length === 1 ? `Lote ${comQuantidade(novos[0])} cadastrado.` : `Lotes cadastrados: ${novos.map(comQuantidade).join(', ')}.`)
+  return sucesso(mensagemDosLotesSalvos(cadastrados, reaproveitados))
 }
 
 /**

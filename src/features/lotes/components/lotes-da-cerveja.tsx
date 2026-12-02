@@ -1,9 +1,10 @@
 'use client'
 
-import { Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import Link from 'next/link'
+import { ChevronDown, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
-import { ActionForm, SubmitButton, type AcaoFormulario } from '@/components/form/action-form'
+import { ActionForm, SubmitButton, useFormulario, type AcaoFormulario } from '@/components/form/action-form'
 import { Field, Input } from '@/components/form/fields'
 import { ActionButton } from '@/components/ui/action-button'
 import { Alert } from '@/components/ui/alert'
@@ -13,7 +14,7 @@ import { formatarData, formatarNumero } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { editarLote, excluirLote } from '../actions'
-import type { AvisoDoLote, LoteDaCerveja } from '../queries'
+import type { AvisoDoLote, ComoZerou, LoteDaCerveja, ZerouOLote } from '../queries'
 import { MAX_LOTES_POR_VEZ } from '../schema'
 import { SituacaoDoAviso } from './avisos-grupo'
 import { SeloValidade } from './selo-validade'
@@ -61,6 +62,7 @@ export function FormularioNovosLotes({
   temLotes,
   estoqueOlist,
   semLote,
+  temVendidos = false,
   foco = false,
 }: {
   acao: AcaoFormulario
@@ -68,6 +70,8 @@ export function FormularioNovosLotes({
   estoqueOlist: number | null
   /** Unidades da Olist ainda sem lote (null = não dá para saber). */
   semLote: number | null
+  /** A cerveja tem lote vendido (0 un.): digitar o código dele de novo reaproveita o lote. */
+  temVendidos?: boolean
   foco?: boolean
 }) {
   const avisar = useAvisos()
@@ -152,6 +156,7 @@ export function FormularioNovosLotes({
       </div>
       <Alert tom="info" titulo="Quantidade" className="mt-3">
         <TextoDaQuantidade temLotes={temLotes} estoque={estoqueOlist} semLote={semLote} />{' '}
+        {temVendidos && 'Chegou cerveja de um lote que já vendeu? Digite o mesmo código: o lote vendido é reaproveitado. '}
         Salvar aqui não muda nada na Olist. Depois, cada venda na Olist baixa sozinha do lote que vence primeiro.
       </Alert>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -231,6 +236,201 @@ export function LinhaLote({ lote, aviso }: { lote: LoteDaCerveja; aviso?: AvisoD
           <Trash2 />
         </ActionButton>
       </div>
+    </li>
+  )
+}
+
+// Lotes vendidos ------------------------------------------------------------------------------------
+
+/** Como o lote zerou, do jeito que a equipe fala. */
+const COMO_ZEROU: Record<ComoZerou, string> = { venda: 'venda', balanco: 'balanço', equipe: 'ajuste da equipe' }
+
+/** Erro de um campo escondido (o código do lote vai oculto no formulário de reaproveitar). */
+function ErroDoCampo({ name }: { name: string }) {
+  const { estado } = useFormulario()
+  const erro = estado.erros?.[name]?.[0]
+  return erro ? <p className="mt-2 text-[13px] font-medium text-perigo">{erro}</p> : null
+}
+
+/**
+ * Lotes que zeraram (venderam tudo), recolhidos embaixo da lista. Ficam guardados para consulta e
+ * para REAPROVEITAR: quando chega cerveja com o mesmo lote, ele volta a ter unidades em vez de
+ * virar um cadastro repetido. `destaque`: lote aberto pela aba Vendidos (o grupo já vem aberto e o
+ * lote em destaque); `reaproveitar`: com o formulário já aberto.
+ */
+export function LotesVendidos({
+  lotes,
+  zeraram,
+  acao,
+  cervejaId,
+  semLote,
+  estoqueOlist,
+  destaque,
+  reaproveitar,
+}: {
+  lotes: LoteDaCerveja[]
+  /** Quando cada lote zerou (pelo id do lote). */
+  zeraram: Record<string, ZerouOLote>
+  /** adicionarLotes da cerveja: recebe o código do lote vendido e o reaproveita. */
+  acao: AcaoFormulario
+  cervejaId: string
+  /** Unidades da Olist ainda sem lote (null = não dá para saber). */
+  semLote: number | null
+  /** Estoque da cerveja na Olist (null = a Olist não informou). */
+  estoqueOlist: number | null
+  destaque?: string
+  reaproveitar?: string
+}) {
+  const doGrupo = (id?: string) => (id && lotes.some((l) => l.id === id) ? id : undefined)
+  const emDestaque = doGrupo(reaproveitar) ?? doGrupo(destaque)
+  const [aberto, setAberto] = useState(Boolean(emDestaque))
+
+  // Veio da aba Vendidos: leva a tela até o lote.
+  useEffect(() => {
+    if (emDestaque) document.getElementById(`lote-${emDestaque}`)?.scrollIntoView({ block: 'center' })
+  }, [emDestaque])
+
+  if (lotes.length === 0) return null
+  // Do que zerou por último para o mais antigo.
+  const ordenados = [...lotes].sort((a, b) => (zeraram[b.id]?.em ?? '').localeCompare(zeraram[a.id]?.em ?? '') || a.lote.localeCompare(b.lote))
+
+  return (
+    <details open={aberto} onToggle={(e) => setAberto(e.currentTarget.open)} className="group border-t border-linha">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 hover:bg-papel/60 lg:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold">
+            Lotes vendidos <span className="tipo-dado font-normal text-suave">({formatarNumero(lotes.length)})</span>
+          </span>
+          <span className="block text-[12px] leading-[18px] text-suave">Zeraram e ficam guardados. Chegou cerveja com o mesmo lote? Reaproveite.</span>
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-suave transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <ul className="divide-y divide-linha border-t border-linha">
+        {ordenados.map((lote) => (
+          <LinhaLoteVendido
+            key={lote.id}
+            lote={lote}
+            zerou={zeraram[lote.id]}
+            acao={acao}
+            cervejaId={cervejaId}
+            semLote={semLote}
+            estoqueOlist={estoqueOlist}
+            destacado={lote.id === emDestaque}
+            abrirFormulario={lote.id === doGrupo(reaproveitar)}
+          />
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function LinhaLoteVendido({
+  lote,
+  zerou,
+  acao,
+  cervejaId,
+  semLote,
+  estoqueOlist,
+  destacado,
+  abrirFormulario,
+}: {
+  lote: LoteDaCerveja
+  zerou: ZerouOLote | undefined
+  acao: AcaoFormulario
+  cervejaId: string
+  semLote: number | null
+  estoqueOlist: number | null
+  destacado: boolean
+  abrirFormulario: boolean
+}) {
+  const avisar = useAvisos()
+  const [reaproveitando, setReaproveitando] = useState(abrirFormulario)
+  const podeFicarEmBranco = semLote !== null && semLote > 0
+
+  return (
+    <li id={`lote-${lote.id}`} className={cn('scroll-mt-24 px-4 py-3 lg:px-5', destacado && 'bg-volt-50/60')}>
+      <div className="flex min-h-[36px] flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <p className="tipo-dado truncate text-[15px] font-semibold">{lote.lote}</p>
+          <p className="mt-0.5 text-[13px] text-suave">
+            Validade {formatarData(lote.validade)}
+            {zerou ? ` · zerou em ${formatarData(zerou.em)} (${COMO_ZEROU[zerou.como]})` : ' · zerado'}
+          </p>
+        </div>
+        {!reaproveitando && (
+          <div className="flex shrink-0 gap-1.5">
+            <Button tamanho="sm" variante="secundario" onClick={() => setReaproveitando(true)} title={`Reaproveitar o lote ${lote.lote}`}>
+              <RotateCcw /> Reaproveitar
+            </Button>
+            <ActionButton
+              acao={excluirLote.bind(null, lote.id)}
+              titulo={`Excluir o lote ${lote.lote}`}
+              confirmar={`Excluir o lote ${lote.lote}? Ele sai dos lotes vendidos (o que já aconteceu continua no histórico do produto).`}
+            >
+              <Trash2 />
+            </ActionButton>
+          </div>
+        )}
+      </div>
+
+      {reaproveitando && (
+        <ActionForm
+          action={acao}
+          mostrarSucesso={false}
+          aoConcluir={(estado) => {
+            setReaproveitando(false)
+            if (estado.mensagem) avisar(estado.mensagem)
+          }}
+          classeMensagem="mt-3"
+          className="mt-3 rounded-xl border border-linha bg-papel/60 p-3"
+        >
+          <input type="hidden" name="lotes.0.lote" value={lote.lote} />
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-start gap-2 sm:grid-cols-[120px_180px_auto] sm:gap-3">
+            <Field label="Quantidade" name="lotes.0.quantidade">
+              <Input
+                name="lotes.0.quantidade"
+                inputMode="numeric"
+                maxLength={9}
+                placeholder={podeFicarEmBranco ? 'Restante' : 'Unidades'}
+                autoComplete="off"
+                autoFocus
+                className="tipo-dado"
+              />
+            </Field>
+            <Field label="Validade" name="lotes.0.validade">
+              <Input name="lotes.0.validade" type="date" defaultValue={lote.validade} min="2000-01-01" max="2100-12-31" />
+            </Field>
+            <div className="col-span-full flex gap-1.5 sm:col-span-1 sm:mt-[26px]">
+              <SubmitButton variante="escuro">Reaproveitar</SubmitButton>
+              <Button variante="fantasma" onClick={() => setReaproveitando(false)}>
+                Cancelar
+              </Button>
+            </div>
+          </div>
+          <ErroDoCampo name="lotes.0.lote" />
+          <p className="mt-2 text-[12px] leading-[18px] text-suave">
+            {semLote === null ? (
+              'Informe quantas unidades chegaram deste lote.'
+            ) : semLote > 0 ? (
+              <>
+                Há <strong>{formatarNumero(semLote)} un.</strong> na Olist ainda sem lote. Em branco, o lote recebe todas.
+              </>
+            ) : (
+              <>
+                {estoqueOlist !== null && estoqueOlist <= 0
+                  ? 'A Olist está com 0 un. desta cerveja.'
+                  : `Todas as ${formatarNumero(estoqueOlist ?? 0)} un. da Olist já estão em lotes.`}{' '}
+                Se a cerveja chegou e ainda não entrou na Olist, use o{' '}
+                <Link href={`/lotes/${cervejaId}/balanco`} className="font-semibold text-ink underline underline-offset-2">
+                  Balanço de estoque
+                </Link>{' '}
+                e informe a contagem neste lote.
+              </>
+            )}{' '}
+            O lote volta para a lista com o mesmo histórico. Nada muda na Olist.
+          </p>
+        </ActionForm>
+      )}
     </li>
   )
 }
