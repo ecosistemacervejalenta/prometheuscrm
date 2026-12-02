@@ -32,15 +32,23 @@ export function AbasCarrinhos({ ativa, abertos }: { ativa: 'carrinhos' | 'rotina
   )
 }
 
-/** Os três números do topo: o que há para recuperar, o que voltou e a taxa do período. */
+/**
+ * Os números do topo: o que há para recuperar agora e a visão geral do período (quanto ficou
+ * nos carrinhos abandonados, quanto voltou e a taxa).
+ */
 export function ResumoCarrinhos({ resumo }: { resumo: ResumoDosCarrinhos }) {
   const taxa = resumo.noPeriodo > 0 ? resumo.recuperados / resumo.noPeriodo : 0
   return (
-    <div className="mb-5 grid grid-cols-2 gap-3 lg:mb-6 lg:grid-cols-3 lg:gap-4">
+    <div className="mb-5 grid grid-cols-2 gap-3 lg:mb-6 lg:grid-cols-4 lg:gap-4">
       <Kpi
         rotulo="Para recuperar"
         valor={brl(resumo.valorAberto)}
         detalhe={resumo.abertos === 0 ? 'nenhum carrinho em aberto' : `em ${plural(resumo.abertos, 'carrinho')} em aberto`}
+      />
+      <Kpi
+        rotulo={`Abandonados em ${DIAS_DO_RESUMO} dias`}
+        valor={brl(resumo.valorNoPeriodo)}
+        detalhe={resumo.noPeriodo === 0 ? 'nenhum carrinho no período' : `em ${plural(resumo.noPeriodo, 'carrinho')}`}
       />
       <Kpi
         rotulo={`Recuperado em ${DIAS_DO_RESUMO} dias`}
@@ -55,7 +63,6 @@ export function ResumoCarrinhos({ resumo }: { resumo: ResumoDosCarrinhos }) {
         tendencia={resumo.recuperadosComLembrete > 0 ? 'positiva' : 'neutra'}
       />
       <Kpi
-        className="col-span-2 lg:col-span-1"
         rotulo="Carrinhos que viraram pedido"
         valor={resumo.noPeriodo > 0 ? formatarPorcentagem(taxa) : '—'}
         detalhe={resumo.noPeriodo > 0 ? `${formatarNumero(resumo.recuperados)} de ${formatarNumero(resumo.noPeriodo)} nos últimos ${DIAS_DO_RESUMO} dias` : 'sem carrinhos no período'}

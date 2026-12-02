@@ -87,7 +87,7 @@ export default async function PaginaCarrinhos({ searchParams }: PageProps<'/carr
       )}
       {!semShopify && !config.conferido_em && (
         <Alert tom="info" titulo="A primeira leitura ainda não rodou" className="mb-5 lg:mb-6">
-          Ela roda sozinha em até 5 minutos e traz os carrinhos dos últimos 30 dias. Para começar agora, clique em “Atualizar agora”.
+          Ela roda sozinha em até 5 minutos e traz os carrinhos dos últimos {DIAS_DO_RESUMO} dias. Para começar agora, clique em “Atualizar agora”.
         </Alert>
       )}
       <ProgressoDaConfiguracao passos={passos} />

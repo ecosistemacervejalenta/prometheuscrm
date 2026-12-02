@@ -35,8 +35,8 @@ const TOPICOS = ['CHECKOUTS_CREATE', 'CHECKOUTS_UPDATE', 'ORDERS_CREATE'] as con
 const ESPERA_MS = 20_000
 /** Cada leitura volta este tanto antes do ponto onde parou (relógios, índice de busca atrasado). Reler não duplica nada. */
 const SOBREPOSICAO_MS = 60 * 60_000
-/** Primeira leitura: os carrinhos e pedidos dos últimos 30 dias. */
-const HISTORICO_MS = 30 * 24 * 3_600_000
+/** Primeira leitura (e releitura completa): os carrinhos e pedidos dos últimos 90 dias — o período do resumo da tela. */
+const HISTORICO_MS = 90 * 24 * 3_600_000
 
 const resumo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300)
 
@@ -185,7 +185,7 @@ const maisNovo = (a: string | null, b: string | null) => (a && b ? (a > b ? a : 
 
 /**
  * Lê na Shopify os pedidos e os carrinhos abandonados alterados desde a última leitura e grava no
- * CRM (as funções do banco são idempotentes: reler não duplica nada). `completo` relê 30 dias.
+ * CRM (as funções do banco são idempotentes: reler não duplica nada). `completo` relê 90 dias.
  *   • Pedidos PRIMEIRO (quem comprou sai da régua antes de tudo). Filtro e ordem são a data de
  *     criação: dá para avançar o ponto de leitura a cada página.
  *   • Carrinhos: o filtro é a data de atualização, mas a Shopify só ordena por criação — então,

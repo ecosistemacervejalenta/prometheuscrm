@@ -765,6 +765,70 @@ await dono()
 await db.exec(`update carrinho_config set validade_dias = 7`)
 
 // -----------------------------------------------------------------------------
+// 10. Visão de 90 dias: histórico lido depois e carrinho vencido que recebeu lembrete
+// -----------------------------------------------------------------------------
+const DIA = 60 * 24
+const haDias = (d, min = 0) => new Date(Date.now() - (d * DIA + min) * 60_000).toISOString()
+const lembrar = (carrinhoId, destino, canal = 'email') =>
+  db.query(`insert into carrinho_envios (carrinho_id, canal, status, destino, enviado_em, reservado_em, manual) values ($1, $2, 'enviado', $3, now() - interval '1 hour', now() - interval '1 hour', true)`, [carrinhoId, canal, destino])
+const recuperadosNaFila = async (id) => (await um(`select count(*)::int n from eventos_integracao where tipo = 'carrinho.recuperado' and entidade_id = $1`, [id])).n
+
+// a) Carrinho de 9 dias (vencido) que recebeu lembrete hoje; o cliente compra por outro caminho.
+await servidor()
+const v1 = carrinho({ email: 'lembrado@exemplo.com', ha: 9 * DIA, origem: 'leitura' })
+await registrar(v1)
+await db.exec(`select atualizar_situacao_carrinhos()`)
+expectEq('(o carrinho de 9 dias venceu)', (await linha(v1.shopify_checkout_id)).status, 'perdido')
+await dono()
+await lembrar((await linha(v1.shopify_checkout_id)).id, 'lembrado@exemplo.com')
+await servidor()
+const idV1 = (await linha(v1.shopify_checkout_id)).id
+expectEq('compra do cliente lembrado credita o carrinho vencido', await pedido({ pedido_id: '9101', numero: '#1501', valor: 80, email: 'lembrado@exemplo.com', criado_em: new Date().toISOString() }), idV1)
+const lv1 = await linha(v1.shopify_checkout_id)
+expectEq('e conta como recuperação depois do lembrete', { s: lv1.status, canal: lv1.recuperado_canal, lembrete: lv1.recuperado_envio_id !== null }, { s: 'recuperado', canal: 'email', lembrete: true })
+
+// b) Mesmo caso, mas a compra sai por um checkout novo (que também virou carrinho).
+const v2 = carrinho({ email: 'lembrado2@exemplo.com', ha: 10 * DIA, origem: 'leitura' })
+await registrar(v2)
+await db.exec(`select atualizar_situacao_carrinhos()`)
+await dono()
+await lembrar((await linha(v2.shopify_checkout_id)).id, 'lembrado2@exemplo.com')
+await servidor()
+const n2 = carrinho({ email: 'lembrado2@exemplo.com', ha: 1 })
+await registrar(n2)
+await pedido({ pedido_id: '9102', numero: '#1502', valor: 95, cart_token: n2.cart_token, email: 'lembrado2@exemplo.com', criado_em: new Date().toISOString() })
+const ln2 = await linha(n2.shopify_checkout_id)
+expectEq('compra por um checkout novo conta como resposta ao lembrete do carrinho vencido', { s: ln2.status, lembrete: ln2.recuperado_envio_id !== null }, { s: 'recuperado', lembrete: true })
+expectEq('e o carrinho lembrado aponta para o que virou pedido', [(await linha(v2.shopify_checkout_id)).status, (await linha(v2.shopify_checkout_id)).substituido_por === ln2.id], ['substituido', true])
+
+// c) Sem lembrete, o carrinho vencido continua de fora (a compra de hoje não "recupera" um carrinho de semanas).
+const v3 = carrinho({ email: 'esquecido@exemplo.com', ha: 12 * DIA, origem: 'leitura' })
+await registrar(v3)
+await db.exec(`select atualizar_situacao_carrinhos()`)
+expectEq('vencido sem lembrete não é creditado', await pedido({ pedido_id: '9103', numero: '#1503', valor: 60, email: 'esquecido@exemplo.com', criado_em: new Date().toISOString() }), null)
+expectEq('(continua perdido)', (await linha(v3.shopify_checkout_id)).status, 'perdido')
+
+// d) Histórico: pedido de 60 dias atrás, lido antes do carrinho dele (a leitura começa pelos pedidos).
+const hist1 = carrinho({ email: 'historico@exemplo.com', ha: 60 * DIA + 40, origem: 'leitura' })
+expectEq('pedido antigo sem carrinho fica guardado', await pedido({ pedido_id: '9104', numero: '#1504', valor: 150, cart_token: hist1.cart_token, email: 'historico@exemplo.com', criado_em: haDias(60) }), null)
+await registrar(hist1)
+const lHist1 = await linha(hist1.shopify_checkout_id)
+expectEq('o carrinho antigo lido depois nasce recuperado, com o pedido', { s: lHist1.status, p: lHist1.pedido_numero }, { s: 'recuperado', p: '#1504' })
+expectEq('sem avisar as integrações de uma compra de 2 meses atrás', await recuperadosNaFila(lHist1.id), 0)
+
+// e) Pedidos guardados: ficam 100 dias.
+await pedido({ pedido_id: '9105', numero: '#1505', valor: 10, email: 'velho@exemplo.com', criado_em: haDias(80) })
+await pedido({ pedido_id: '9106', numero: '#1506', valor: 10, email: 'velho@exemplo.com', criado_em: haDias(120) })
+await db.exec(`select atualizar_situacao_carrinhos()`)
+expectEq('pedido de 80 dias continua guardado; o de 120 sai', (await q(`select pedido_shopify_id from carrinho_pedidos where pedido_shopify_id in ('9105', '9106') order by 1`)).map((r) => r.pedido_shopify_id), ['9105'])
+
+// f) O resumo de 90 dias enxerga o histórico; o de 30, não.
+await dono()
+const r90 = await um(`select resumo_carrinhos(90) r`)
+const r30 = await um(`select resumo_carrinhos(30) r`)
+expectEq('resumo de 90 dias conta o carrinho de 60 dias que voltou', Number(r90.r.recuperados) - Number(r30.r.recuperados) >= 1, true)
+
+// -----------------------------------------------------------------------------
 // 7. LGPD e permissões
 // -----------------------------------------------------------------------------
 await dono()

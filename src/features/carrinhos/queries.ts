@@ -16,7 +16,8 @@ export type StatusCarrinho = Tables<'carrinhos'>['status']
 export type StatusEnvio = Tables<'carrinho_envios'>['status']
 
 export const CARRINHOS_POR_PAGINA = 30
-export const DIAS_DO_RESUMO = 30
+/** Período dos números do topo da tela (e da primeira leitura na Shopify). */
+export const DIAS_DO_RESUMO = 90
 
 /** Tabela ainda não criada (migration por aplicar): a tela avisa em vez de quebrar. */
 const semTabela = (erro: { code?: string } | null) => erro?.code === 'PGRST205' || erro?.code === '42P01'
