@@ -116,6 +116,8 @@ type Pedido = {
 
 type Pacote = { id?: number; orders?: { id?: number }[] }
 
+type ItemDoEnvio = { order_id?: string | number | null }
+
 type Reclamacao = {
   id: number
   resource_id?: number
@@ -294,13 +296,18 @@ export async function alertaDeReclamacao(acesso: string, contaId: string, claimI
     reclamacao.reason_id ? tentar(ml.consultar<MotivoReclamacao>(acesso, `/post-purchase/v1/claims/reasons/${reclamacao.reason_id}`)) : null,
     tentar(ml.consultar<Reputacao>(acesso, `/post-purchase/v1/claims/${claimId}/affects-reputation`)),
   ])
-  const pedido =
-    reclamacao.resource === 'order' && reclamacao.resource_id
-      ? await tentar(ml.consultar<Pedido>(acesso, `/orders/${reclamacao.resource_id}`))
-      : null
+  // A reclamação aponta para o pedido ou para o envio; pelo envio, o pedido sai dos itens dele
+  // (order_id vem como texto). Sem isso o alerta mostrava o número do envio como se fosse a venda.
+  const pedidoId =
+    reclamacao.resource === 'order'
+      ? reclamacao.resource_id
+      : reclamacao.resource === 'shipment' && reclamacao.resource_id
+        ? (await tentar(ml.consultar<ItemDoEnvio[]>(acesso, `/shipments/${reclamacao.resource_id}/items`)))?.find((i) => i.order_id)?.order_id
+        : null
+  const pedido = pedidoId ? await tentar(ml.consultar<Pedido>(acesso, `/orders/${pedidoId}`)) : null
 
   const tipo = TIPOS_RECLAMACAO[reclamacao.type ?? ''] ?? 'Reclamação aberta'
-  const venda = String(pedido?.pack_id ?? pedido?.id ?? reclamacao.resource_id ?? '')
+  const venda = String(pedido?.pack_id ?? pedido?.id ?? pedidoId ?? '')
   const itens = itensDoPedido(pedido)
   const prazo = detalhe?.due_date ?? reputacao?.due_date ?? null
   const problema = detalhe?.problem || motivo?.detail || null
