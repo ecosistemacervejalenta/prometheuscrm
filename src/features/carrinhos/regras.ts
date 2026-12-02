@@ -895,3 +895,107 @@ export function emSilencio(inicio: string, fim: string, agora: Date = new Date()
   if (i === f) return false
   return i < f ? atual >= i && atual < f : atual >= i || atual < f
 }
+
+// ---------------------------------------------------------------------------------------------
+// Aba E-mails: o que saiu (como saiu) e o que vai sair
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * O e-mail guardado, pronto para a equipe VER na tela: igual ao que o cliente recebeu, mas com
+ * os links desativados (um clique da equipe não pode contar como clique do cliente nem
+ * descadastrá-lo) e sem nada que rode código.
+ */
+export function htmlParaVer(html: string): string {
+  const limpo = html
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<(iframe|object|embed|form)\b[\s\S]*?(<\/\1\s*>|\/?>)/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(<a\b[^>]*?)\shref\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '$1 href="#"')
+    .replace(/(<a\b[^>]*?)\starget\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '$1')
+  const estilo = '<style>a{pointer-events:none!important;cursor:default!important}</style>'
+  return /<\/head>/i.test(limpo) ? limpo.replace(/<\/head>/i, `${estilo}</head>`) : `${estilo}${limpo}`
+}
+
+/** Hora "HH:MM[:SS]" → minutos do dia. */
+const minutosDoDia = (h: string) => {
+  const [hh, mm] = h.split(':').map(Number)
+  return (hh || 0) * 60 + (mm || 0)
+}
+
+/**
+ * Quando a rodada manda de verdade um lembrete que vence em `vence`: na hora, ou — se cair no
+ * horário de silêncio (Brasília) — quando o silêncio acaba. (Brasília não tem horário de verão.)
+ */
+export function quandoSai(vence: Date, silencio: { inicio: string; fim: string }): { quando: Date; depoisDoSilencio: boolean } {
+  if (!emSilencio(silencio.inicio, silencio.fim, vence)) return { quando: vence, depoisDoSilencio: false }
+  const fim = minutosDoDia(silencio.fim)
+  // O dia (em Brasília) em que o silêncio acaba: hoje, se ainda é madrugada; senão, amanhã.
+  const emBrasilia = new Date(vence.getTime() - 3 * 3_600_000)
+  const minutoAgora = emBrasilia.getUTCHours() * 60 + emBrasilia.getUTCMinutes()
+  const dia = new Date(Date.UTC(emBrasilia.getUTCFullYear(), emBrasilia.getUTCMonth(), emBrasilia.getUTCDate() + (minutoAgora >= fim ? 1 : 0)))
+  return { quando: new Date(dia.getTime() + fim * 60_000 + 3 * 3_600_000), depoisDoSilencio: true }
+}
+
+export type CarrinhoParaPrevisao = {
+  id: string
+  nome_cliente: string | null
+  email: string | null
+  whatsapp: string | null
+  whatsapp_invalido: boolean
+  atividade_em: string
+  total: number
+  status: string
+  esgotado_avisado_em: string | null
+}
+export type RotinaParaPrevisao = RotinaDaRegua & { ligada_em: string | null }
+export type ConfigParaPrevisao = {
+  automacoes_ligadas: boolean
+  automacoes_ligadas_em: string | null
+  modo_teste: boolean
+  modo_teste_alterado_em: string | null
+  emails_teste: string[]
+  validade_dias: number
+  silencio_inicio: string
+  silencio_fim: string
+}
+export type EmailPrevisto = { carrinhoId: string; nome: string | null; para: string; rotinaId: string; rotina: string; quando: string; depoisDoSilencio: boolean }
+
+/**
+ * Os e-mails que a régua ainda vai mandar, com a hora prevista — as mesmas regras de
+ * reservar_envios_carrinho no banco: chave geral ligada, modo de teste (só os contatos de
+ * teste), rotina ligada e ainda não usada no carrinho, quem recebe, valor mínimo, "não solta
+ * represa" (só o que vence depois de ligar), antes da validade do carrinho, no máximo 18 h de
+ * atraso e o horário de silêncio. É previsão: o banco decide na hora (e o estoque é conferido).
+ */
+export function emailsPrevistos(
+  carrinhos: CarrinhoParaPrevisao[],
+  rotinas: RotinaParaPrevisao[],
+  usadas: Record<string, string[]>,
+  config: ConfigParaPrevisao,
+  agora: Date = new Date(),
+): EmailPrevisto[] {
+  if (!config.automacoes_ligadas) return []
+  const ms = (iso: string | null) => (iso ? Date.parse(iso) : Number.NEGATIVE_INFINITY)
+  const saida: EmailPrevisto[] = []
+  for (const c of carrinhos) {
+    if (c.status !== 'aberto' || !c.email || c.esgotado_avisado_em) continue
+    if (config.modo_teste && !config.emails_teste.includes(c.email)) continue
+    const atividade = Date.parse(c.atividade_em)
+    if (!Number.isFinite(atividade)) continue
+    const temWhatsapp = Boolean(c.whatsapp) && !c.whatsapp_invalido
+    const jaUsadas = new Set(usadas[c.id] ?? [])
+    for (const r of rotinas) {
+      if (r.canal !== 'email' || !r.ligada || jaUsadas.has(r.id)) continue
+      if (r.publico === 'sem_whatsapp' && temWhatsapp) continue
+      if (r.valor_minimo !== null && c.total < r.valor_minimo) continue
+      const vence = atividade + r.espera_minutos * 60_000
+      const liberado = Math.max(ms(r.ligada_em), ms(config.automacoes_ligadas_em), config.modo_teste ? Number.NEGATIVE_INFINITY : ms(config.modo_teste_alterado_em))
+      if (vence < liberado) continue
+      if (vence >= atividade + config.validade_dias * 24 * 3_600_000) continue
+      if (agora.getTime() - vence >= 18 * 3_600_000) continue
+      const { quando, depoisDoSilencio } = quandoSai(new Date(Math.max(vence, agora.getTime())), { inicio: config.silencio_inicio, fim: config.silencio_fim })
+      saida.push({ carrinhoId: c.id, nome: c.nome_cliente, para: c.email, rotinaId: r.id, rotina: r.nome, quando: quando.toISOString(), depoisDoSilencio })
+    }
+  }
+  return saida.sort((a, b) => a.quando.localeCompare(b.quando))
+}

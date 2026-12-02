@@ -17,10 +17,12 @@ import {
   destinoDoLink,
   ehRobo,
   emailComEstoque,
+  emailsPrevistos,
   emSilencio,
   estoqueDoNo,
   faltaCupom,
   htmlDoEmailDoCarrinho,
+  htmlParaVer,
   idNumerico,
   lerImagens,
   lerItens,
@@ -32,6 +34,7 @@ import {
   pedidoDoWebhook,
   primeiroNomeDoCliente,
   proximoLembrete,
+  quandoSai,
   resumoDosItens,
   separarPorEstoque,
   tempoDeEspera,
@@ -356,6 +359,46 @@ verdade('E-mail parcial: mostra o que resta e convida para outras opções', hPa
 const hTodos = htmlDoEmailDoCarrinho({ titulo: 't', mensagem: 'm', textoBotao: 'Ver outras opções', link: LOJA, itens: [], esgotados: estoqueTodos.esgotados, imagens: {}, total: 0, cupom: 'VOLTA10' }, MARCA)
 verdade('E-mail tudo esgotado: sem total, botão para a loja e cupom para usar no fechamento', !hTodos.includes('Total do') && hTodos.includes('O botão abre a nossa loja') && hTodos.includes('É só usar no fechamento da compra') && hTodos.includes(`href="${LOJA}"`))
 verdade('E-mail sem esgotados: igual a antes', html.includes('Total do carrinho') && html.includes('do jeito que você deixou') && !html.includes('Esgotou'))
+
+// -----------------------------------------------------------------------------
+// Aba E-mails: ver o e-mail como saiu, e o que vai sair
+// -----------------------------------------------------------------------------
+const comoSaiuAba = '<html><head><title>x</title></head><body><a href="https://crm/c/abc" target="_blank">Finalizar</a> <a class="x" href=\'https://crm/descadastro?t=1\'>Sair</a><img src="https://cdn/x.png" onerror="alert(1)"><script>alert(2)</script></body></html>'
+const paraVerAba = htmlParaVer(comoSaiuAba)
+verdade('ver e-mail: os links ficam desativados (nem o do carrinho nem o de descadastro saem da tela)', !paraVerAba.includes('https://crm/c/abc') && !paraVerAba.includes('descadastro') && (paraVerAba.match(/href="#"/g) ?? []).length === 2 && !paraVerAba.includes('target='))
+verdade('ver e-mail: nada que rode código (script e on*)', !/<script/i.test(paraVerAba) && !/onerror/i.test(paraVerAba))
+verdade('ver e-mail: o resto fica igual (imagem, texto) e o clique é bloqueado por estilo', paraVerAba.includes('<img src="https://cdn/x.png">') && paraVerAba.includes('Finalizar') && paraVerAba.includes('pointer-events:none') && paraVerAba.indexOf('<style>') < paraVerAba.indexOf('</head>'))
+verdade('ver e-mail: sem <head> o estilo entra no começo', htmlParaVer('<p><a href="https://x">a</a></p>').startsWith('<style>'))
+
+const SILENCIO_ABA = { inicio: '21:00', fim: '08:00' }
+const brtAba = (iso) => new Date(`${iso}-03:00`)
+igual('quando sai: fora do silêncio, na hora', quandoSai(brtAba('2026-12-02T15:00:00'), SILENCIO_ABA), { quando: brtAba('2026-12-02T15:00:00'), depoisDoSilencio: false })
+igual('quando sai: à noite (22:30), às 8h do dia seguinte', quandoSai(brtAba('2026-12-02T22:30:00'), SILENCIO_ABA), { quando: brtAba('2026-12-03T08:00:00'), depoisDoSilencio: true })
+igual('quando sai: de madrugada (03:00), às 8h do mesmo dia', quandoSai(brtAba('2026-12-03T03:00:00'), SILENCIO_ABA), { quando: brtAba('2026-12-03T08:00:00'), depoisDoSilencio: true })
+igual('quando sai: sem silêncio (início = fim), na hora', quandoSai(brtAba('2026-12-02T23:00:00'), { inicio: '00:00', fim: '00:00' }).depoisDoSilencio, false)
+
+const AGORA_ABA = brtAba('2026-12-02T15:00:00')
+const haMinAba = (m) => new Date(AGORA_ABA.getTime() - m * 60_000).toISOString()
+const R1H = { id: 'r1h', nome: 'E-mail 1 h (sem WhatsApp)', canal: 'email', espera_minutos: 60, ligada: true, ligada_em: haMinAba(60 * 24 * 3), valor_minimo: null, publico: 'sem_whatsapp' }
+const R1D = { id: 'r1d', nome: 'E-mail no dia seguinte', canal: 'email', espera_minutos: 1440, ligada: true, ligada_em: haMinAba(60 * 24 * 3), valor_minimo: null, publico: 'todos' }
+const RWA = { id: 'rwa', nome: 'WhatsApp 30 min', canal: 'whatsapp', espera_minutos: 30, ligada: true, ligada_em: haMinAba(60 * 24 * 3), valor_minimo: null, publico: 'todos' }
+const CONFIG_ABA = { automacoes_ligadas: true, automacoes_ligadas_em: haMinAba(60 * 24 * 3), modo_teste: false, modo_teste_alterado_em: haMinAba(60 * 24 * 2), emails_teste: ['teste@loja.com'], validade_dias: 7, silencio_inicio: '21:00', silencio_fim: '08:00' }
+const carAba = (id, campos) => ({ id, nome_cliente: `Cliente ${id}`, email: `${id}@x.com`, whatsapp: null, whatsapp_invalido: false, atividade_em: haMinAba(20), total: 100, status: 'aberto', esgotado_avisado_em: null, ...campos })
+const previsaoAba = (carrinhos, extra = {}) => emailsPrevistos(carrinhos, [R1H, R1D, RWA], extra.usadas ?? {}, { ...CONFIG_ABA, ...extra.config }, AGORA_ABA)
+igual('programados: sem WhatsApp recebe os dois e-mails (1 h e dia seguinte), em ordem', previsaoAba([carAba('a')]).map((p) => [p.rotinaId, p.quando]), [['r1h', new Date(Date.parse(haMinAba(20)) + 60 * 60_000).toISOString()], ['r1d', brtAba('2026-12-03T14:40:00').toISOString()]])
+igual('programados: quem deixou WhatsApp não recebe o "só sem WhatsApp" (e WhatsApp não entra na aba)', previsaoAba([carAba('b', { whatsapp: '5511999999999' })]).map((p) => p.rotinaId), ['r1d'])
+igual('programados: rotina já usada no carrinho não sai de novo', previsaoAba([carAba('c')], { usadas: { c: ['r1h'] } }).map((p) => p.rotinaId), ['r1d'])
+igual('programados: carrinho que não está em aberto, sem e-mail ou com o aviso de esgotado não entra', previsaoAba([carAba('d', { status: 'recuperado' }), carAba('e', { email: null }), carAba('f', { esgotado_avisado_em: haMinAba(5) })]).length, 0)
+igual('programados: modo de teste = só os contatos de teste', previsaoAba([carAba('g'), carAba('teste', { email: 'teste@loja.com' })], { config: { modo_teste: true } }).map((p) => p.para), ['teste@loja.com', 'teste@loja.com'])
+igual('programados: chave geral desligada = nada', previsaoAba([carAba('h')], { config: { automacoes_ligadas: false } }).length, 0)
+igual('programados: não solta represa (venceu antes de ligar a rotina)', emailsPrevistos([carAba('i', { atividade_em: haMinAba(60 * 5) })], [{ ...R1H, ligada_em: haMinAba(60) }], {}, CONFIG_ABA, AGORA_ABA).length, 0)
+igual('programados: depois da validade do carrinho não sai', emailsPrevistos([carAba('j')], [{ ...R1D, espera_minutos: 60 * 24 * 8 }], {}, CONFIG_ABA, AGORA_ABA).length, 0)
+igual('programados: atrasado há mais de 18 h não sai mais', emailsPrevistos([carAba('k', { atividade_em: haMinAba(60 * 20) })], [R1H], {}, CONFIG_ABA, AGORA_ABA).length, 0)
+const atrasadoAba = emailsPrevistos([carAba('l', { atividade_em: haMinAba(90) })], [R1H], {}, CONFIG_ABA, AGORA_ABA)[0]
+igual('programados: já venceu (esperando a rodada) aparece como agora', atrasadoAba.quando, AGORA_ABA.toISOString())
+const noturnoAba = emailsPrevistos([carAba('m', { atividade_em: brtAba('2026-12-02T14:30:00').toISOString() })], [{ ...R1H, espera_minutos: 60 * 8 }], {}, CONFIG_ABA, AGORA_ABA)[0]
+igual('programados: vencendo no silêncio (22:30), sai às 8h e avisa', [noturnoAba.quando, noturnoAba.depoisDoSilencio], [brtAba('2026-12-03T08:00:00').toISOString(), true])
+igual('programados: valor mínimo da rotina vale', emailsPrevistos([carAba('n', { total: 50 })], [{ ...R1D, valor_minimo: 80 }], {}, CONFIG_ABA, AGORA_ABA).length, 0)
 
 // -----------------------------------------------------------------------------
 // Rota pública do link curto

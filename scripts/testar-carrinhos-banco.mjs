@@ -832,7 +832,11 @@ expectEq('resumo de 90 dias conta o carrinho de 60 dias que voltou', Number(r90.
 // 7. LGPD e permissões
 // -----------------------------------------------------------------------------
 await dono()
+// O e-mail guardado como saiu (aba E-mails) tem o nome e o link de descadastro do cliente.
+const idC5 = (await linha(c5.shopify_checkout_id)).id
+await db.query(`insert into carrinho_envios (carrinho_id, canal, status, destino, enviado_em, reservado_em, manual, html) values ($1, 'email', 'enviado', 'joao@exemplo.com', now(), now(), true, '<p>Oi, João!</p>')`, [idC5])
 await db.exec(`update clientes set anonimizado_em = now(), nome = 'Cliente anonimizado', email = null, whatsapp = null where id = '${cliente}'`)
+expectEq('cliente anonimizado: o e-mail guardado do carrinho é apagado (vazio: a rodada não busca de novo no Resend)', (await um(`select html from carrinho_envios where carrinho_id = $1 and canal = 'email'`, [idC5])).html, '')
 const anon5 = await linha(c5.shopify_checkout_id)
 expectEq(
   'cliente anonimizado: o carrinho perde nome, e-mail, número e link e sai da régua',

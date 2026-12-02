@@ -5,9 +5,9 @@ import { registrarMensagem } from '@/features/atendimento/sincronizacao'
 import { conversaDoNumero, enviarTextoAutomatico, ErroUazapi, uazapiConfigurada } from '@/features/atendimento/uazapi'
 import { CORES_CERVEJA_LENTA, LOGO_CERVEJA_LENTA, URL_LOJA } from '@/features/email/base-template'
 import { carregarUso } from '@/features/email/servidor/conexao'
-import { montarContexto, type Contexto } from '@/features/email/servidor/credenciais'
+import { lerCredenciais, montarContexto, type Contexto } from '@/features/email/servidor/credenciais'
 import { cotaDisponivel, jaSaiuPelaIdempotencia, mascararEmail } from '@/features/email/servidor/regras'
-import { ErroResend, mensagemDoErro, resumoDoErro } from '@/features/email/servidor/resend'
+import { clienteResend, ErroResend, mensagemDoErro, resumoDoErro, type ClienteResend } from '@/features/email/servidor/resend'
 import { enviarTransacional } from '@/features/email/servidor/transacional'
 import type { Json, Tables } from '@/types/database.types'
 
@@ -64,6 +64,8 @@ export type ResultadoDoEnvio = {
   tentar_em_minutos?: number
   /** Falhou sem certeza de que não saiu: conta como enviado nas travas da régua. */
   incerto?: boolean
+  /** E-mail: o HTML exatamente como saiu (guardado à parte, para a aba E-mails). */
+  html?: string
 }
 
 type Carrinho = Tables<'carrinhos'>
@@ -73,9 +75,62 @@ export type DadosDoCarrinho = Pick<Carrinho, 'nome_cliente' | 'itens' | 'total'>
 const MARCA: MarcaDoEmail = { logo: LOGO_CERVEJA_LENTA, urlDaLoja: URL_LOJA, cores: CORES_CERVEJA_LENTA }
 
 export async function concluirEnvio(admin: ClienteAdmin, envioId: string, resultado: ResultadoDoEnvio): Promise<void> {
-  const { error } = await admin.rpc('concluir_envio_carrinho', { p_envio_id: envioId, p: resultado as unknown as Json })
+  const { html, ...semHtml } = resultado
+  const { error } = await admin.rpc('concluir_envio_carrinho', { p_envio_id: envioId, p: semHtml as unknown as Json })
   // Sem gravar o resultado a linha fica "enviando" e vira falha sozinha em 15 min (nunca repete).
   if (error) console.error('[carrinhos] gravar o resultado do envio', error.message)
+  // O e-mail como saiu (para a aba E-mails). Falhar aqui não mexe no envio: a rodada busca no Resend depois.
+  if (html && resultado.status === 'enviado') {
+    const { error: erroHtml } = await admin.from('carrinho_envios').update({ html }).eq('id', envioId).is('html', null)
+    if (erroHtml) console.error('[carrinhos] guardar o e-mail como saiu', erroHtml.message)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// E-mails que saíram antes de serem guardados: busca no Resend (enquanto ele ainda tem)
+// ---------------------------------------------------------------------------------------------
+
+/** HTML de um e-mail no Resend. '' = o Resend não tem mais (não adianta tentar de novo); null = falhou agora. */
+export async function htmlNoResend(resend: ClienteResend, resendId: string): Promise<string | null> {
+  try {
+    const email = await resend.get<{ html?: string | null }>(`/emails/${encodeURIComponent(resendId)}`)
+    return typeof email.html === 'string' && email.html.trim() ? email.html : ''
+  } catch (e) {
+    if (e instanceof ErroResend && e.status === 404) return ''
+    console.error('[carrinhos] e-mail no Resend', resumoDoErro(e))
+    return null
+  }
+}
+
+/**
+ * Guarda o conteúdo dos e-mails de carrinho que saíram sem ele (os anteriores à aba E-mails ou
+ * um que falhou ao guardar). Poucos por vez — o Resend aceita 2 pedidos por segundo.
+ */
+export async function guardarEmailsQueFaltam(admin: ClienteAdmin, limite = 5): Promise<number> {
+  const { data: faltam, error } = await admin
+    .from('carrinho_envios')
+    .select('id, resend_email_id')
+    .eq('canal', 'email')
+    .eq('status', 'enviado')
+    .is('html', null)
+    .not('resend_email_id', 'is', null)
+    .gte('enviado_em', new Date(Date.now() - 30 * 24 * 3_600_000).toISOString())
+    .order('enviado_em', { ascending: true })
+    .limit(limite)
+  if (error) throw new Error(`e-mails sem conteúdo: ${error.message}`)
+  if (!faltam?.length) return 0
+  const { apiKey } = await lerCredenciais(admin)
+  if (!apiKey) return 0
+  const resend = clienteResend(apiKey)
+  let guardados = 0
+  for (const envio of faltam) {
+    const html = await htmlNoResend(resend, envio.resend_email_id as string)
+    if (html === null) continue
+    const { error: erroHtml } = await admin.from('carrinho_envios').update({ html }).eq('id', envio.id).is('html', null)
+    if (!erroHtml && html) guardados++
+    await new Promise((r) => setTimeout(r, 550))
+  }
+  return guardados
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -267,8 +322,13 @@ export async function enviarEmailDoCarrinho(
 
   const imagens = await imagensDoCarrinho(admin, carrinho)
   const { assunto, html, previa } = htmlDoEmail(linkCurto(base, reserva.codigo), carrinho, conteudo, imagens, estoque)
+  // O HTML final (com rodapé e descadastro) — o mesmo corpo vai em toda tentativa desta reserva.
+  let comoSaiu: string | undefined
   try {
     const id = await enviarTransacional(ctx, {
+      aoMontar: (final) => {
+        comoSaiu = final
+      },
       para: reserva.destino,
       assunto,
       html,
@@ -281,12 +341,12 @@ export async function enviarEmailDoCarrinho(
       idempotencia: `carrinho-${reserva.envioId}`,
     })
     email.enviados++
-    return { status: 'enviado', assunto, resend_email_id: id }
+    return { status: 'enviado', assunto, resend_email_id: id, html: comoSaiu }
   } catch (e) {
     // A mesma chave já foi usada (uma tentativa anterior saiu e o corpo mudou, ou ainda está saindo): já foi.
     if (e instanceof ErroResend && jaSaiuPelaIdempotencia(e.codigo)) {
       email.enviados++
-      return { status: 'enviado', assunto }
+      return { status: 'enviado', assunto, html: comoSaiu }
     }
     console.error('[carrinhos] e-mail para', mascararEmail(reserva.destino), resumoDoErro(e))
     const motivo = mensagemDoErro(e, 'Não foi possível enviar o e-mail.')

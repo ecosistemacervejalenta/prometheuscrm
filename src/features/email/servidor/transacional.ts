@@ -33,6 +33,8 @@ export type EnvioTransacional = {
    * determinístico (corpoDoTransacional + token determinístico): a re-tentativa manda o mesmo pedido.
    */
   idempotencia?: string
+  /** Recebe o HTML final (com o rodapé e o link de descadastro), para quem quer guardar o e-mail como saiu. */
+  aoMontar?: (html: string) => void
 }
 
 /** Envia um e-mail transacional. Devolve o id do e-mail no Resend. Erros sobem como ErroResend. */
@@ -49,6 +51,7 @@ export async function enviarTransacional(ctx: Contexto, envio: EnvioTransacional
     html: (linkDescadastro) =>
       paraTransacional(envio.html, { primeiroNome: envio.primeiroNome, linkDescadastro, rodapeEmpresa: ctx.config.rodape_empresa, preview: envio.preview }),
   })
+  envio.aoMontar?.(corpo.html)
   const resposta = await ctx.resend.post<{ id?: string }>('/emails', corpo, { idempotencia: envio.idempotencia })
   if (!resposta.id) throw new ErroResend('O Resend não devolveu o id do e-mail.', 'fora_do_ar', 200, null, '')
   return resposta.id

@@ -3,7 +3,7 @@ import 'server-only'
 import { agendarProcessamentoDeEventos } from '@/features/integracoes/eventos'
 import type { CanalDoCarrinho } from '../regras'
 import { baseParaCliente, SEM_ENDERECO_PUBLICO } from './base'
-import { concluirEnvio, executarReserva, prepararEmail, type EmailDaRodada, type Reserva } from './envio'
+import { concluirEnvio, executarReserva, guardarEmailsQueFaltam, prepararEmail, type EmailDaRodada, type Reserva } from './envio'
 import { lerShopify, type ClienteAdmin } from './shopify'
 
 /**
@@ -133,6 +133,11 @@ export async function processarCarrinhos(admin: ClienteAdmin): Promise<ResumoDaR
       resumo.erros.push(`Régua parada: ${SEM_ENDERECO_PUBLICO}`)
     } else if (!semTempo()) {
       await enviarReservas(admin, base, semTempo, resumo)
+    }
+
+    // 4. Aba E-mails: guarda o conteúdo dos e-mails que saíram sem ele (busca no Resend, poucos por vez).
+    if (!semTempo()) {
+      await guardarEmailsQueFaltam(admin).catch((e) => console.error('[carrinhos] guardar e-mails que faltam', e instanceof Error ? e.message : e))
     }
   } catch (e) {
     console.error('[carrinhos] rodada', e instanceof Error ? e.message : e)

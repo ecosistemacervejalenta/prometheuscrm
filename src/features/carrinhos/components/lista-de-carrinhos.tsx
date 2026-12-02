@@ -268,12 +268,15 @@ function Detalhes({ c, loja }: { c: CarrinhoNaTela; loja: string | null }) {
                 ) : (
                   e.motivo && <span className="min-w-0 text-[13px] text-suave">{e.motivo}</span>
                 )}
-                {e.status === 'enviado' && (e.mensagem || e.assunto) && (
+                {e.status === 'enviado' && e.canal === 'email' && (
+                  <Link href={`/carrinhos/emails/${e.id}`} className="w-full text-[12px] font-semibold text-volt-700 hover:text-ink">
+                    Ver o e-mail{e.assunto ? ` · “${e.assunto}”` : ''}
+                  </Link>
+                )}
+                {e.status === 'enviado' && e.canal === 'whatsapp' && e.mensagem && (
                   <details className="w-full">
-                    <summary className="cursor-pointer text-[12px] font-semibold text-volt-700 hover:text-ink">{e.canal === 'email' ? 'Ver assunto' : 'Ver mensagem'}</summary>
-                    <p className="mt-1 max-w-prose rounded-lg bg-superficie px-3 py-2 text-[13px] leading-5 whitespace-pre-wrap text-ink/80 ring-1 ring-linha">
-                      {e.canal === 'email' ? e.assunto : e.mensagem}
-                    </p>
+                    <summary className="cursor-pointer text-[12px] font-semibold text-volt-700 hover:text-ink">Ver mensagem</summary>
+                    <p className="mt-1 max-w-prose rounded-lg bg-superficie px-3 py-2 text-[13px] leading-5 whitespace-pre-wrap text-ink/80 ring-1 ring-linha">{e.mensagem}</p>
                   </details>
                 )}
               </li>

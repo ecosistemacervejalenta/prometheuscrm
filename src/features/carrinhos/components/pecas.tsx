@@ -20,12 +20,13 @@ export function AvisoEmDesenvolvimento() {
   )
 }
 
-export function AbasCarrinhos({ ativa, abertos }: { ativa: 'carrinhos' | 'rotinas'; abertos?: number }) {
+export function AbasCarrinhos({ ativa, abertos }: { ativa: 'carrinhos' | 'emails' | 'rotinas'; abertos?: number }) {
   return (
     <TabsLinks
       ativa={ativa}
       abas={[
         { chave: 'carrinhos', href: '/carrinhos', rotulo: 'Carrinhos', contagem: abertos },
+        { chave: 'emails', href: '/carrinhos/emails', rotulo: 'E-mails' },
         { chave: 'rotinas', href: '/carrinhos/rotinas', rotulo: 'Rotinas e ajustes' },
       ]}
     />

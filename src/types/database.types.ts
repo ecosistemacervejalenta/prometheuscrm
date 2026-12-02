@@ -363,6 +363,7 @@ export type Database = {
           destino: string | null
           enviado_em: string | null
           enviado_por: string | null
+          html: string | null
           id: string
           manual: boolean
           mensagem: string | null
@@ -388,6 +389,7 @@ export type Database = {
           destino?: string | null
           enviado_em?: string | null
           enviado_por?: string | null
+          html?: string | null
           id?: string
           manual?: boolean
           mensagem?: string | null
@@ -413,6 +415,7 @@ export type Database = {
           destino?: string | null
           enviado_em?: string | null
           enviado_por?: string | null
+          html?: string | null
           id?: string
           manual?: boolean
           mensagem?: string | null
