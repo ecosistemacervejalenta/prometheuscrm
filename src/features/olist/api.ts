@@ -3,8 +3,8 @@ import 'server-only'
 import { lerDinheiro } from '@/lib/format'
 
 /**
- * Cliente da API v3 do Olist ERP — só o que o CRM usa: pedidos de venda (painel de vendas),
- * produtos e estoque (pré-vendas).
+ * Cliente da API v3 do Olist ERP — só o que o CRM usa: pedidos de venda (painel de vendas e, com
+ * os itens, o canal de cada baixa no histórico dos lotes), produtos e estoque (pré-vendas).
  * Doc: https://api-docs.erp.olist.com/api-reference
  */
 
@@ -192,12 +192,14 @@ const get = (caminho: string, accessToken: string) => requisicao(caminho, access
 export async function listarPedidos(
   accessToken: string,
   filtro: { dataInicial?: string; dataFinal?: string; dataAtualizacao?: string },
+  /** esperarLimite false: no limite de chamadas por minuto, devolve o erro em vez de esperar. */
+  opcoes: { esperarLimite?: boolean } = {},
 ): Promise<PedidoOlist[]> {
   const pedidos: PedidoOlist[] = []
   for (let offset = 0; ; offset += POR_PAGINA) {
     const params = new URLSearchParams({ limit: String(POR_PAGINA), offset: String(offset), orderBy: 'asc' })
     for (const [chave, valor] of Object.entries(filtro)) if (valor) params.set(chave, valor)
-    const pagina = (await get(`/pedidos?${params}`, accessToken)) as {
+    const pagina = (await requisicao(`/pedidos?${params}`, accessToken, opcoes)) as {
       itens?: PedidoOlist[]
       paginacao?: { total?: number }
     }
@@ -205,6 +207,36 @@ export async function listarPedidos(
     pedidos.push(...itens)
     const total = pagina.paginacao?.total ?? 0
     if (itens.length < POR_PAGINA || offset + POR_PAGINA >= total) return pedidos
+  }
+}
+
+export type ItensDoPedidoOlist = {
+  /** Número do pedido no canal de venda (Mercado Livre, Shopee, Shopify), se houver. */
+  numeroEcommerce: string | null
+  /** Produtos do pedido. Kit vem como um item só: as cervejas de dentro dele estão no cadastro do kit. */
+  itens: Array<{ id: number; sku: string | null; nome: string; quantidade: number }>
+}
+
+/** Itens de um pedido de venda (só consulta): diz em qual canal saiu cada baixa do estoque. */
+export async function obterItensDoPedidoOlist(accessToken: string, id: number): Promise<ItensDoPedidoOlist> {
+  const p = (await requisicao(`/pedidos/${id}`, accessToken, { esperarLimite: false })) as {
+    ecommerce?: { numeroPedidoEcommerce?: string | number | null } | null
+    itens?: Array<{
+      // tipo: P produto · S serviço (serviço não tem estoque).
+      produto?: { id?: number | null; sku?: string | null; descricao?: string | null; tipo?: string | null } | null
+      quantidade?: number | string | null
+    }> | null
+  } | null
+  const numero = p?.ecommerce?.numeroPedidoEcommerce
+  return {
+    numeroEcommerce: numero === null || numero === undefined ? null : String(numero).trim() || null,
+    itens: (p?.itens ?? []).flatMap((i) => {
+      const produto = i.produto
+      const quantidade = Number(i.quantidade)
+      return typeof produto?.id === 'number' && produto.tipo !== 'S' && Number.isFinite(quantidade) && quantidade > 0
+        ? [{ id: produto.id, sku: produto.sku?.trim() || null, nome: produto.descricao?.trim() || `Produto ${produto.id}`, quantidade }]
+        : []
+    }),
   }
 }
 

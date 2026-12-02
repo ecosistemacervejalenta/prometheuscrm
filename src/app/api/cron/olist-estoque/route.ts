@@ -10,6 +10,7 @@ import {
   enviarBalancoParaOlist,
 } from '@/features/lotes/olist'
 import { codigoDeBarras } from '@/features/lotes/schema'
+import { conferirVendasDasBaixas } from '@/features/lotes/vendas-das-baixas'
 import { buscarNaOlist, detalhesNaOlist, prepararProdutoOlist, processarFilaEstoqueOlist, rotinaEstoqueOlist } from '@/features/olist/estoque'
 import type { PedidoRotinaEstoque, RespostaRotinaEstoque } from '@/features/olist/rotina-estoque'
 import { OlistNaoConectado } from '@/features/olist/token'
@@ -22,8 +23,9 @@ export const maxDuration = 300
  * Estoque da Olist nas pré-vendas (única rota da tela que usa os tokens da Olist).
  *   GET  → Vercel Cron a cada 5 min (vercel.ts): vence caixas sem pagamento, envia a fila de
  *          lançamentos e atualiza o estoque das pré-vendas ativas. No fim, relê o estoque de
- *          algumas cervejas do módulo Lotes e validades (só consulta) e manda ao n8n os avisos de
- *          validade dos lotes (grupo da equipe), das 8h às 20h.
+ *          algumas cervejas do módulo Lotes e validades (só consulta), confere em qual canal saiu
+ *          cada baixa nova do histórico (pedidos da Olist, só consulta) e manda ao n8n os avisos
+ *          de validade dos lotes (grupo da equipe), das 8h às 20h.
  *   POST → pedidos da tela: { acao: 'buscar', termo, offset? } | { acao: 'detalhes', ids } | { acao: 'produto', id } |
  *          { acao: 'processar' } | { acao: 'lote-sku', sku } | { acao: 'lote-gtin', gtin } | { acao: 'lote-produto', id } |
  *          { acao: 'lote-balanco', balanco } (envia à Olist o balanço registrado em lotes_balancos).
@@ -43,7 +45,14 @@ export async function GET(request: NextRequest) {
           return 0
         })
       : 0
-    resposta = { ...rotina, lotes }
+    // Por último: em qual canal saiu cada baixa nova do histórico (só consulta os pedidos da Olist).
+    const vendasDasBaixas = rotina.ok
+      ? await conferirVendasDasBaixas().catch((e) => {
+          if (!(e instanceof OlistNaoConectado)) console.error('[lotes] canal das baixas', e)
+          return null
+        })
+      : null
+    resposta = { ...rotina, lotes, vendasDasBaixas }
   } catch (e) {
     console.error('[olist-estoque] rotina falhou', e)
     resposta = { ok: false, motivo: e instanceof Error ? e.message : 'erro' }

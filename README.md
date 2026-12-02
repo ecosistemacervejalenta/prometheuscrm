@@ -659,6 +659,19 @@ Em **Lotes e validades**, o botão **Balanço de estoque** da cerveja abre a con
 - **Salvar lote não é balanço.** O formulário "Salvar lote" só organiza em lotes as unidades que já estão na Olist (não envia nada, e não deixa passar do estoque de lá). Para lançar mercadoria nova ou corrigir o número, é o balanço.
 - Código: `src/features/lotes/` (`actions.ts` → `lancarBalanco`, `components/formulario-balanco.tsx`), migration `20261127120000_balanco_de_estoque_dos_lotes.sql`; teste: `node scripts/testar-balanco.mjs`.
 
+#### 11.5.3 Em qual canal foi vendida cada baixa (histórico dos lotes)
+
+No histórico do produto (**Lotes e validades › cerveja**), cada baixa do estoque da Olist mostra onde a cerveja foi vendida: **Mercado Livre, Shopee, Shopify ou Grupo VIP**, com o número do pedido na Olist (ou da Caixa VIP) e as unidades. Ex.: `Vendida em ● Mercado Livre · pedido 1234 · 2 un.`
+
+- **De onde vem o canal.** A leitura do estoque só enxerga "caiu de 2 para 0", e a Olist nega ao aplicativo do CRM o histórico de movimentações do estoque (`GET /estoque/{id}/logs-movimentacao` → 403). O canal vem dos **pedidos de venda da Olist** (só leitura): a listagem (`pedidos_erp`, que já guardava o canal) e os itens de cada pedido (`GET /pedidos/{id}` → `pedidos_erp_itens`).
+- **Kit.** Pedido de kit baixa o estoque das cervejas de dentro dele. O tipo do produto vem do catálogo `olist_custos` (tipo `K`); a composição é lida na Olist uma vez por kit e fica em `olist_custos.componentes`. Cada cerveja do kit vira uma linha em `pedidos_erp_itens` (com `kit_sku`/`kit_nome`), e a tela mostra "em kit (SKU …)".
+- **O cruzamento** (`conferir_vendas_das_baixas_dos_lotes`, no banco): para cada baixa ainda não conferida, da mais antiga para a mais nova, pega (1) as saídas que o próprio CRM lançou na Olist entre as duas leituras (pré-venda → canal `grupo_vip`, com a Caixa VIP) e (2) os pedidos da Olist com aquela cerveja feitos do dia da leitura anterior ao dia da leitura, do mais antigo para o mais novo. Cada item de pedido explica **uma baixa só** (`pedidos_erp_itens.movimento_id`); pedido com mais unidades do que falta explicar não é daquela baixa. O resultado fica no próprio evento: `lote_movimentos.detalhes.vendas`, `vendas_sem_pedido` e `vendas_conferidas_em`.
+- **Pedido cancelado** também conta: a Olist baixa o estoque quando o pedido nasce, e ele pode ser cancelado depois. Só entra se nenhum pedido válido explicar a baixa, e a tela marca "pedido cancelado" (sinal de que o estoque deveria ter voltado).
+- **Baixa sem pedido** (ajuste ou lançamento manual feito na Olist) aparece como "Nenhum pedido encontrado para esta baixa".
+- **Quando roda.** No fim da rotina `/api/cron/olist-estoque` (a cada 5 min), e só consulta a Olist se houver baixa esperando: 1 chamada para listar os pedidos desde o dia da baixa mais antiga + 1 por pedido ainda sem itens (até 20 por rodada) + 1 por kit desconhecido. No limite de chamadas, para e continua na rodada seguinte. Baixas dos últimos 30 dias são conferidas (as antigas entram nas primeiras rodadas depois do deploy).
+- **É uma dedução, não um registro da Olist:** a ordem e as datas dos pedidos decidem. Dois pedidos da mesma cerveja no mesmo intervalo podem sair trocados entre duas baixas vizinhas (o canal de cada pedido continua certo).
+- Código: `src/features/lotes/vendas-das-baixas.ts` (rotina), `src/features/olist/api.ts` (`obterItensDoPedidoOlist`), `src/features/lotes/components/historico-lotes.tsx` (tela); migration `20261201120000_canal_das_baixas_dos_lotes.sql`; teste: `node scripts/testar-canal-das-baixas.mjs`.
+
 ### 11.6 Banco de Leads (importação de listas)
 
 - **Onde:** menu **Banco de Leads** → pastas (ex.: "Central da Cerveja") → listas (ex.: "Grupo VIP").

@@ -4211,7 +4211,9 @@ export type Database = {
           data_pedido: string
           ecommerce: string | null
           id: number
+          itens_lidos_em: string | null
           numero: number | null
+          numero_ecommerce: string | null
           sincronizado_em: string
           situacao: number
           valor: number
@@ -4221,7 +4223,9 @@ export type Database = {
           data_pedido: string
           ecommerce?: string | null
           id: number
+          itens_lidos_em?: string | null
           numero?: number | null
+          numero_ecommerce?: string | null
           sincronizado_em?: string
           situacao?: number
           valor?: number
@@ -4231,12 +4235,68 @@ export type Database = {
           data_pedido?: string
           ecommerce?: string | null
           id?: number
+          itens_lidos_em?: string | null
           numero?: number | null
+          numero_ecommerce?: string | null
           sincronizado_em?: string
           situacao?: number
           valor?: number
         }
         Relationships: []
+      }
+      pedidos_erp_itens: {
+        Row: {
+          criado_em: string
+          id: number
+          kit_nome: string | null
+          kit_olist_id: number | null
+          kit_sku: string | null
+          movimento_id: number | null
+          olist_produto_id: number
+          pedido_id: number
+          quantidade: number
+          sku: string | null
+        }
+        Insert: {
+          criado_em?: string
+          id?: never
+          kit_nome?: string | null
+          kit_olist_id?: number | null
+          kit_sku?: string | null
+          movimento_id?: number | null
+          olist_produto_id: number
+          pedido_id: number
+          quantidade: number
+          sku?: string | null
+        }
+        Update: {
+          criado_em?: string
+          id?: never
+          kit_nome?: string | null
+          kit_olist_id?: number | null
+          kit_sku?: string | null
+          movimento_id?: number | null
+          olist_produto_id?: number
+          pedido_id?: number
+          quantidade?: number
+          sku?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pedidos_erp_itens_movimento_id_fkey"
+            columns: ["movimento_id"]
+            isOneToOne: false
+            referencedRelation: "lote_movimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_erp_itens_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_erp"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       perfis: {
         Row: {
@@ -6377,6 +6437,26 @@ export type Database = {
       whatsapp_do_pedido: { Args: { p_pedido_id: string }; Returns: string }
       fechar_caixa: { Args: { p_pedido_id: string }; Returns: undefined }
       conciliar_lotes: { Args: { p_cerveja_id: string }; Returns: number }
+      baixas_dos_lotes_a_conferir: {
+        Args: never
+        Returns: {
+          agora: string
+          desde: string | null
+          quantas: number
+        }[]
+      }
+      conferir_vendas_das_baixas_dos_lotes: {
+        Args: { p_ate: string }
+        Returns: number
+      }
+      gravar_itens_do_pedido_erp: {
+        Args: {
+          p_itens: Json
+          p_numero_ecommerce: string | null
+          p_pedido_id: number
+        }
+        Returns: boolean
+      }
       caixa_vip_do_produto_olist: {
         Args: { p_olist_id: number }
         Returns: {

@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+import { CANAIS } from '@/features/vendas/canais'
 import { formatarData, formatarDataHora, formatarNumero } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +26,8 @@ import type { MovimentoDoLote, TipoMovimento } from '../queries'
  * Histórico completo do produto: cada leitura da Olist que mudou o estoque, as baixas que ela
  * causou nos lotes, tudo o que a equipe mudou, falhas de leitura e remoção do controle. Cada
  * linha diz de onde veio e quem fez, com os detalhes técnicos (para investigar um erro).
+ * Cada baixa do estoque diz também em qual canal a cerveja foi vendida (Mercado Livre, Shopee,
+ * Shopify ou Grupo VIP): a rotina cruza a baixa com os pedidos da Olist (detalhes.vendas).
  */
 
 const VISUAL: Record<TipoMovimento, { icone: LucideIcon; classe: string }> = {
@@ -59,6 +62,42 @@ const ORIGENS: Record<string, string> = {
   balanco: 'balanço de estoque',
 }
 
+/** Nome do canal como a equipe fala (a cor é a mesma do painel de vendas). */
+const NOMES_DOS_CANAIS: Record<string, string> = {
+  mercado_livre: 'Mercado Livre',
+  shopee: 'Shopee',
+  shopify: 'Shopify',
+  grupo_vip: 'Grupo VIP',
+  sem_ecommerce: 'Pedido direto na Olist',
+}
+const COR_DO_CANAL = new Map<string, string>(CANAIS.map((c) => [c.id, c.cor]))
+/** A rotina confere o canal das baixas dos últimos 30 dias (em geral, em até 5 min). */
+const PRAZO_DA_CONFERENCIA_MS = 30 * 24 * 3600_000
+const aindaVaiSerConferida = (criadoEm: string) => Date.now() - new Date(criadoEm).getTime() < PRAZO_DA_CONFERENCIA_MS
+
+type VendaDaBaixa = {
+  canal: string
+  nome: string
+  /** "pedido 1234" (número na Olist) ou "Caixa VIP #10001". */
+  referencia: string | null
+  /** Número do pedido no próprio canal (Mercado Livre, Shopee, Shopify). */
+  numeroNoCanal: string | null
+  quantidade: number
+  kit: { sku: string | null; nome: string | null } | null
+  /** O pedido estava cancelado na Olist quando a baixa foi conferida (o estoque saiu quando ele nasceu). */
+  cancelado: boolean
+}
+
+type VendasDaBaixa = {
+  /** A rotina já cruzou esta baixa com os pedidos da Olist. */
+  conferida: boolean
+  /** Ainda não cruzou, mas vai (baixa recente). Baixa antiga sem canal fica sem a linha. */
+  conferindo: boolean
+  vendas: VendaDaBaixa[]
+  /** Unidades da baixa sem pedido encontrado (ajuste ou lançamento manual feito na Olist). */
+  semPedido: number
+}
+
 const un = (n: number) => `${formatarNumero(n)} un.`
 const comSinal = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${un(Math.abs(n))}`
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null)
@@ -66,8 +105,39 @@ const texto = (v: unknown): string | null => (typeof v === 'string' ? v : v === 
 /** ["antes", "depois"] gravado pelo banco. */
 const par = (v: unknown): [unknown, unknown] | null => (Array.isArray(v) && v.length === 2 ? [v[0], v[1]] : null)
 
-/** Frase principal e, se houver, uma linha de complemento. */
-function descrever(m: MovimentoDoLote): { titulo: string; complemento?: string; destaque?: 'entrada' | 'saida' | 'erro' } {
+/** Onde a baixa foi vendida, como o banco grava em detalhes.vendas (conferir_vendas_das_baixas_dos_lotes). */
+function vendasDaBaixa(d: Record<string, unknown>, criadoEm: string): VendasDaBaixa {
+  const lista = Array.isArray(d.vendas) ? (d.vendas as Array<Record<string, unknown>>) : []
+  const conferida = Boolean(d.vendas_conferidas_em)
+  return {
+    conferida,
+    conferindo: !conferida && aindaVaiSerConferida(criadoEm),
+    semPedido: numero(d.vendas_sem_pedido) ?? 0,
+    vendas: lista.flatMap((v) => {
+      const quantidade = numero(v.quantidade)
+      const canal = texto(v.canal)
+      if (!canal || !quantidade) return []
+      const pedido = numero(v.numero)
+      const caixa = numero(v.caixa)
+      return [
+        {
+          canal,
+          nome: NOMES_DOS_CANAIS[canal] ?? texto(v.ecommerce) ?? 'Outro canal',
+          referencia: canal === 'grupo_vip' ? (caixa === null ? 'pré-venda' : `Caixa VIP #${caixa}`) : pedido === null ? null : `pedido ${pedido}`,
+          numeroNoCanal: texto(v.numero_ecommerce),
+          quantidade,
+          kit: v.kit_sku || v.kit_nome ? { sku: texto(v.kit_sku), nome: texto(v.kit_nome) } : null,
+          cancelado: v.cancelado === true,
+        },
+      ]
+    }),
+  }
+}
+
+type Descricao = { titulo: string; complemento?: string; destaque?: 'entrada' | 'saida' | 'erro'; vendas?: VendasDaBaixa }
+
+/** Frase principal e, se houver, uma linha de complemento (na baixa, também onde foi vendida). */
+function descrever(m: MovimentoDoLote): Descricao {
   const d = m.detalhes
   const lote = m.lote ?? '—'
   switch (m.tipo) {
@@ -83,6 +153,8 @@ function descrever(m: MovimentoDoLote): { titulo: string; complemento?: string; 
         titulo: `Estoque na Olist: ${formatarNumero(antes)} → ${un(depois)} (${comSinal(variacao)})`,
         complemento: complemento ?? (variacao > 0 ? 'Entrada de mercadoria na Olist.' : undefined),
         destaque: variacao > 0 ? 'entrada' : 'saida',
+        // Mudança feita direto no banco não é venda: não há pedido para procurar.
+        vendas: variacao < 0 && m.origem !== 'alteracao_direta' ? vendasDaBaixa(d, m.criado_em) : undefined,
       }
     }
     case 'baixa_olist': {
@@ -206,6 +278,40 @@ function descrever(m: MovimentoDoLote): { titulo: string; complemento?: string; 
   }
 }
 
+/** Em qual canal a baixa foi vendida: um selo por venda, com o pedido e as unidades. */
+function OndeFoiVendida({ vendas }: { vendas: VendasDaBaixa }) {
+  if (!vendas.conferida) {
+    return vendas.conferindo ? <p className="mt-0.5 text-[13px] leading-[18px] text-sutil">Conferindo em qual canal foi vendida…</p> : null
+  }
+  if (vendas.vendas.length === 0) {
+    return (
+      <p className="mt-0.5 text-[13px] leading-[18px] text-suave">
+        Nenhum pedido encontrado para esta baixa: pode ser ajuste ou lançamento manual feito na Olist.
+      </p>
+    )
+  }
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-[18px] text-suave">
+      <span>Vendida em</span>
+      {vendas.vendas.map((v, i) => (
+        <span
+          key={i}
+          className="inline-flex items-center gap-1.5 rounded-md bg-papel px-1.5 py-0.5 ring-1 ring-inset ring-linha"
+          title={[v.numeroNoCanal ? `Pedido ${v.numeroNoCanal} no canal` : null, v.kit?.nome ? `Dentro do kit: ${v.kit.nome}` : null].filter(Boolean).join(' · ') || undefined}
+        >
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: COR_DO_CANAL.get(v.canal) ?? 'var(--color-sutil)' }} aria-hidden />
+          <span className="font-medium text-ink">{v.nome}</span>
+          <span>
+            {[v.referencia, un(v.quantidade), v.kit ? `em kit${v.kit.sku ? ` (SKU ${v.kit.sku})` : ''}` : null].filter(Boolean).join(' · ')}
+          </span>
+          {v.cancelado && <span className="font-medium text-alerta">pedido cancelado</span>}
+        </span>
+      ))}
+      {vendas.semPedido > 0 && <span>+ {un(vendas.semPedido)} sem pedido encontrado</span>}
+    </p>
+  )
+}
+
 function quem(m: MovimentoDoLote) {
   const origem = m.origem ? (ORIGENS[m.origem] ?? m.origem) : null
   const automatico = m.origem === 'rotina' || m.origem === 'aviso_olist'
@@ -221,7 +327,7 @@ export function HistoricoLotes({ movimentos }: { movimentos: MovimentoDoLote[] }
     <ol className="divide-y divide-linha border-t border-linha">
       {movimentos.map((m) => {
         const { icone: Icone, classe } = VISUAL[m.tipo] ?? VISUAL.cerveja_atualizada
-        const { titulo, complemento, destaque } = descrever(m)
+        const { titulo, complemento, destaque, vendas } = descrever(m)
         const IconeEvento = m.tipo === 'leitura_olist' && destaque === 'entrada' ? ArrowUpRight : Icone
         return (
           <li key={m.id} className="flex items-start gap-3 px-4 py-3 lg:px-5">
@@ -237,6 +343,7 @@ export function HistoricoLotes({ movimentos }: { movimentos: MovimentoDoLote[] }
             <div className="min-w-0 flex-1">
               <p className="text-[14px] leading-5">{titulo}</p>
               {complemento && <p className={cn('mt-0.5 text-[13px] leading-[18px]', destaque === 'erro' ? 'text-perigo' : 'text-suave')}>{complemento}</p>}
+              {vendas && <OndeFoiVendida vendas={vendas} />}
               <p className="tipo-dado mt-1 text-[11px] text-suave">
                 {formatarDataHora(m.criado_em)} · {quem(m)}
               </p>
