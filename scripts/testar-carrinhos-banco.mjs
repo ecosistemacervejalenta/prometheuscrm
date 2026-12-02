@@ -724,6 +724,20 @@ await reservar()
 expectEq('o mesmo lembrete não sai de novo por outro carrinho depois de uma falha incerta', (await envios((await linha(cG.shopify_checkout_id)).id)).map((e) => e.motivo), ['Já recebeu este lembrete em outro carrinho'])
 expectEq('a confirmação que chega depois da falha incerta vale', await concluir(reservas[0].envio_id, { status: 'enviado' }), 'enviado')
 
+// e) Um pedido credita um carrinho só (histórico: vários checkouts do mesmo cliente antes da compra).
+await dono()
+const freguesa = (await um(`insert into clientes (nome, email) values ('Freguesa', 'freguesa@loja.com') returning id`)).id
+await db.exec(`insert into shopify_compras (id, numero, cliente_id, comprado_em, atualizado_em, status_financeiro, valor) values ('8801', '#1500', '${freguesa}', now() - interval '1 day', now(), 'paid', 210)`)
+await servidor()
+const h1 = carrinho({ email: 'freguesa@loja.com', ha: 60 * 24 * 4, origem: 'leitura' })
+const h2 = carrinho({ email: 'freguesa@loja.com', ha: 60 * 24 * 3, origem: 'leitura' })
+const h3 = carrinho({ email: 'freguesa@loja.com', ha: 60 * 24 * 2, origem: 'leitura' })
+for (const h of [h1, h2, h3]) await registrar(h)
+const historico = await q(`select status, pedido_numero from carrinhos where shopify_checkout_id = any($1) order by atividade_em`, [[h1, h2, h3].map((h) => h.shopify_checkout_id)])
+expectEq('três checkouts antes da mesma compra: só um fica com o pedido', historico.filter((h) => h.status === 'recuperado').length, 1)
+expectEq('(os outros saem como substituídos, sem pedido)', historico.filter((h) => h.status === 'substituido' && h.pedido_numero === null).length, 2)
+expectEq('o pedido conta uma vez no resumo', (await um(`select count(*)::int n from carrinhos where pedido_numero = '#1500' and status = 'recuperado'`)).n, 1)
+
 // d) Validade × espera: reduzir a validade com rotina ligada mais longa é recusado.
 await como(ana)
 const r6d = (await um(`insert into carrinho_rotinas (nome, canal, espera_minutos, mensagem, assunto) values ('E-mail 6 dias', 'email', 8640, 'Volte para o carrinho.', 'Ainda quer?') returning id`)).id
