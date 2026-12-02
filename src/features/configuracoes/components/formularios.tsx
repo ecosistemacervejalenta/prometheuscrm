@@ -175,6 +175,8 @@ const EVENTOS = [
   { valor: 'atendimento.transferido', rotulo: 'WhatsApp: atendimento transferido' },
   { valor: 'lote.alerta_validade', rotulo: 'Lotes: validade em alerta, atenção ou crítico' },
   { valor: 'lote.tratativa_registrada', rotulo: 'Lotes: tratativa registrada' },
+  { valor: 'carrinho.abandonado', rotulo: 'Carrinho abandonado na loja (30 min parado)' },
+  { valor: 'carrinho.recuperado', rotulo: 'Carrinho abandonado virou pedido' },
 ]
 
 export function FormularioWebhook() {

@@ -21,7 +21,8 @@
     "test:email": "node --no-warnings scripts/testar-email.mjs",
     "test:frete": "node --no-warnings scripts/testar-frete.mjs",
     "test:simulacao": "node --no-warnings scripts/testar-simulacao.mjs",
-    "test:conferencia": "node --no-warnings scripts/testar-conferencia-ml.mjs"
+    "test:conferencia": "node --no-warnings scripts/testar-conferencia-ml.mjs",
+    "test:carrinhos": "node --no-warnings scripts/testar-carrinhos.mjs && node scripts/testar-carrinhos-banco.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

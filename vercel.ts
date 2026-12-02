@@ -47,5 +47,8 @@ export const config: VercelConfig = {
     // E-mail marketing (Resend): campanhas (Broadcast), fila das rotinas, limpeza de contatos e
     // consentimento da Shopify. A cada 5 min; cada rodada trabalha por até 4 min.
     { path: '/api/cron/email', schedule: '*/5 * * * *' },
+    // Carrinho abandonado (Shopify): conferência dos carrinhos e pedidos e a régua de lembretes
+    // (WhatsApp da loja e e-mail). A cada 5 min, fora de fase das outras rotinas.
+    { path: '/api/cron/carrinhos', schedule: '2-59/5 * * * *' },
   ],
 }

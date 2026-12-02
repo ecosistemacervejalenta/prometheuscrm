@@ -14,6 +14,436 @@ export type Database = {
   }
   public: {
     Tables: {
+      carrinho_config: {
+        Row: {
+          carrinhos_cursor: Json | null
+          atualizado_em: string
+          atualizado_por: string | null
+          automacoes_alterado_por: string | null
+          automacoes_ligadas: boolean
+          automacoes_ligadas_em: string | null
+          carrinhos_lidos_ate: string | null
+          conferencia_erro: string | null
+          conferido_em: string | null
+          emails_teste: string[]
+          id: number
+          modo_teste: boolean
+          modo_teste_alterado_em: string | null
+          modo_teste_alterado_por: string | null
+          pedidos_lidos_ate: string | null
+          rodada_em: string | null
+          rodada_trava_ate: string | null
+          shopify_webhook_erro: string | null
+          shopify_webhook_url: string | null
+          shopify_webhooks: Json
+          shopify_webhooks_em: string | null
+          silencio_fim: string
+          silencio_inicio: string
+          ultimo_webhook_em: string | null
+          validade_dias: number
+          whatsapps_teste: string[]
+        }
+        Insert: {
+          carrinhos_cursor?: Json | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          automacoes_alterado_por?: string | null
+          automacoes_ligadas?: boolean
+          automacoes_ligadas_em?: string | null
+          carrinhos_lidos_ate?: string | null
+          conferencia_erro?: string | null
+          conferido_em?: string | null
+          emails_teste?: string[]
+          id?: number
+          modo_teste?: boolean
+          modo_teste_alterado_em?: string | null
+          modo_teste_alterado_por?: string | null
+          pedidos_lidos_ate?: string | null
+          rodada_em?: string | null
+          rodada_trava_ate?: string | null
+          shopify_webhook_erro?: string | null
+          shopify_webhook_url?: string | null
+          shopify_webhooks?: Json
+          shopify_webhooks_em?: string | null
+          silencio_fim?: string
+          silencio_inicio?: string
+          ultimo_webhook_em?: string | null
+          validade_dias?: number
+          whatsapps_teste?: string[]
+        }
+        Update: {
+          carrinhos_cursor?: Json | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          automacoes_alterado_por?: string | null
+          automacoes_ligadas?: boolean
+          automacoes_ligadas_em?: string | null
+          carrinhos_lidos_ate?: string | null
+          conferencia_erro?: string | null
+          conferido_em?: string | null
+          emails_teste?: string[]
+          id?: number
+          modo_teste?: boolean
+          modo_teste_alterado_em?: string | null
+          modo_teste_alterado_por?: string | null
+          pedidos_lidos_ate?: string | null
+          rodada_em?: string | null
+          rodada_trava_ate?: string | null
+          shopify_webhook_erro?: string | null
+          shopify_webhook_url?: string | null
+          shopify_webhooks?: Json
+          shopify_webhooks_em?: string | null
+          silencio_fim?: string
+          silencio_inicio?: string
+          ultimo_webhook_em?: string | null
+          validade_dias?: number
+          whatsapps_teste?: string[]
+        }
+        Relationships: []
+      }
+      carrinhos: {
+        Row: {
+          abandonado_em: string | null
+          anonimizado_em: string | null
+          abandono_avisado_em: string | null
+          aceita_marketing: boolean | null
+          atividade_em: string
+          atualizado_em: string
+          cidade: string | null
+          cliente_id: string | null
+          conversa_atendimento_id: string | null
+          conversa_em: string | null
+          conversa_por: string | null
+          criado_em: string
+          criado_na_shopify: string
+          cupons: string[]
+          email: string | null
+          id: string
+          ignorado_por: string | null
+          imagens: Json
+          itens: Json
+          link_recuperacao: string | null
+          nome: string | null
+          nome_cliente: string | null
+          origem: string
+          pedido_numero: string | null
+          pedido_shopify_id: string | null
+          quantidade_itens: number
+          recuperado_canal: Database["public"]["Enums"]["carrinho_canal"] | null
+          recuperado_em: string | null
+          recuperado_envio_id: string | null
+          shopify_cart_token: string | null
+          shopify_checkout_id: string
+          shopify_customer_id: string | null
+          shopify_token: string | null
+          status: Database["public"]["Enums"]["carrinho_status"]
+          status_em: string
+          substituido_por: string | null
+          subtotal: number
+          total: number
+          uf: string | null
+          ultimo_clique_em: string | null
+          valor_recuperado: number | null
+          whatsapp: string | null
+          whatsapp_invalido: boolean
+        }
+        Insert: {
+          abandonado_em?: string | null
+          anonimizado_em?: string | null
+          abandono_avisado_em?: string | null
+          aceita_marketing?: boolean | null
+          atividade_em: string
+          atualizado_em?: string
+          cidade?: string | null
+          cliente_id?: string | null
+          conversa_atendimento_id?: string | null
+          conversa_em?: string | null
+          conversa_por?: string | null
+          criado_em?: string
+          criado_na_shopify: string
+          cupons?: string[]
+          email?: string | null
+          id?: string
+          ignorado_por?: string | null
+          imagens?: Json
+          itens?: Json
+          link_recuperacao?: string | null
+          nome?: string | null
+          nome_cliente?: string | null
+          origem?: string
+          pedido_numero?: string | null
+          pedido_shopify_id?: string | null
+          quantidade_itens?: number
+          recuperado_canal?: Database["public"]["Enums"]["carrinho_canal"] | null
+          recuperado_em?: string | null
+          recuperado_envio_id?: string | null
+          shopify_cart_token?: string | null
+          shopify_checkout_id: string
+          shopify_customer_id?: string | null
+          shopify_token?: string | null
+          status?: Database["public"]["Enums"]["carrinho_status"]
+          status_em?: string
+          substituido_por?: string | null
+          subtotal?: number
+          total?: number
+          uf?: string | null
+          ultimo_clique_em?: string | null
+          valor_recuperado?: number | null
+          whatsapp?: string | null
+          whatsapp_invalido?: boolean
+        }
+        Update: {
+          abandonado_em?: string | null
+          anonimizado_em?: string | null
+          abandono_avisado_em?: string | null
+          aceita_marketing?: boolean | null
+          atividade_em?: string
+          atualizado_em?: string
+          cidade?: string | null
+          cliente_id?: string | null
+          conversa_atendimento_id?: string | null
+          conversa_em?: string | null
+          conversa_por?: string | null
+          criado_em?: string
+          criado_na_shopify?: string
+          cupons?: string[]
+          email?: string | null
+          id?: string
+          ignorado_por?: string | null
+          imagens?: Json
+          itens?: Json
+          link_recuperacao?: string | null
+          nome?: string | null
+          nome_cliente?: string | null
+          origem?: string
+          pedido_numero?: string | null
+          pedido_shopify_id?: string | null
+          quantidade_itens?: number
+          recuperado_canal?: Database["public"]["Enums"]["carrinho_canal"] | null
+          recuperado_em?: string | null
+          recuperado_envio_id?: string | null
+          shopify_cart_token?: string | null
+          shopify_checkout_id?: string
+          shopify_customer_id?: string | null
+          shopify_token?: string | null
+          status?: Database["public"]["Enums"]["carrinho_status"]
+          status_em?: string
+          substituido_por?: string | null
+          subtotal?: number
+          total?: number
+          uf?: string | null
+          ultimo_clique_em?: string | null
+          valor_recuperado?: number | null
+          whatsapp?: string | null
+          whatsapp_invalido?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carrinhos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinhos_conversa_atendimento_id_fkey"
+            columns: ["conversa_atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinhos_conversa_por_fkey"
+            columns: ["conversa_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinhos_ignorado_por_fkey"
+            columns: ["ignorado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinhos_recuperado_envio_id_fkey"
+            columns: ["recuperado_envio_id"]
+            isOneToOne: false
+            referencedRelation: "carrinho_envios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinhos_substituido_por_fkey"
+            columns: ["substituido_por"]
+            isOneToOne: false
+            referencedRelation: "carrinhos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      carrinho_rotinas: {
+        Row: {
+          assunto: string | null
+          atualizado_em: string
+          canal: Database["public"]["Enums"]["carrinho_canal"]
+          criado_em: string
+          criado_por: string | null
+          cupom: string | null
+          espera_minutos: number
+          id: string
+          ligada: boolean
+          ligada_em: string | null
+          mensagem: string
+          nome: string
+          publico: string
+          texto_botao: string | null
+          titulo: string | null
+          valor_minimo: number | null
+        }
+        Insert: {
+          assunto?: string | null
+          atualizado_em?: string
+          canal: Database["public"]["Enums"]["carrinho_canal"]
+          criado_em?: string
+          criado_por?: string | null
+          cupom?: string | null
+          espera_minutos: number
+          id?: string
+          ligada?: boolean
+          ligada_em?: string | null
+          mensagem: string
+          nome: string
+          publico?: string
+          texto_botao?: string | null
+          titulo?: string | null
+          valor_minimo?: number | null
+        }
+        Update: {
+          assunto?: string | null
+          atualizado_em?: string
+          canal?: Database["public"]["Enums"]["carrinho_canal"]
+          criado_em?: string
+          criado_por?: string | null
+          cupom?: string | null
+          espera_minutos?: number
+          id?: string
+          ligada?: boolean
+          ligada_em?: string | null
+          mensagem?: string
+          nome?: string
+          publico?: string
+          texto_botao?: string | null
+          titulo?: string | null
+          valor_minimo?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carrinho_rotinas_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      carrinho_envios: {
+        Row: {
+          assunto: string | null
+          canal: Database["public"]["Enums"]["carrinho_canal"]
+          carrinho_id: string
+          clicado_em: string | null
+          cliques: number
+          codigo: string
+          criado_em: string
+          destino: string | null
+          enviado_em: string | null
+          enviado_por: string | null
+          id: string
+          manual: boolean
+          mensagem: string | null
+          motivo: string | null
+          resend_email_id: string | null
+          reservado_em: string | null
+          rotina_id: string | null
+          status: Database["public"]["Enums"]["carrinho_envio_status"]
+          tentar_em: string | null
+          tentativas: number
+          teste: boolean
+          wa_id: string | null
+        }
+        Insert: {
+          assunto?: string | null
+          canal: Database["public"]["Enums"]["carrinho_canal"]
+          carrinho_id: string
+          clicado_em?: string | null
+          cliques?: number
+          codigo?: string
+          criado_em?: string
+          destino?: string | null
+          enviado_em?: string | null
+          enviado_por?: string | null
+          id?: string
+          manual?: boolean
+          mensagem?: string | null
+          motivo?: string | null
+          resend_email_id?: string | null
+          reservado_em?: string | null
+          rotina_id?: string | null
+          status: Database["public"]["Enums"]["carrinho_envio_status"]
+          tentar_em?: string | null
+          tentativas?: number
+          teste?: boolean
+          wa_id?: string | null
+        }
+        Update: {
+          assunto?: string | null
+          canal?: Database["public"]["Enums"]["carrinho_canal"]
+          carrinho_id?: string
+          clicado_em?: string | null
+          cliques?: number
+          codigo?: string
+          criado_em?: string
+          destino?: string | null
+          enviado_em?: string | null
+          enviado_por?: string | null
+          id?: string
+          manual?: boolean
+          mensagem?: string | null
+          motivo?: string | null
+          resend_email_id?: string | null
+          reservado_em?: string | null
+          rotina_id?: string | null
+          status?: Database["public"]["Enums"]["carrinho_envio_status"]
+          tentar_em?: string | null
+          tentativas?: number
+          teste?: boolean
+          wa_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carrinho_envios_carrinho_id_fkey"
+            columns: ["carrinho_id"]
+            isOneToOne: false
+            referencedRelation: "carrinhos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinho_envios_enviado_por_fkey"
+            columns: ["enviado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carrinho_envios_rotina_id_fkey"
+            columns: ["rotina_id"]
+            isOneToOne: false
+            referencedRelation: "carrinho_rotinas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_config: {
         Row: {
           atualizado_em: string
@@ -6009,6 +6439,71 @@ export type Database = {
       }
     }
     Functions: {
+      registrar_carrinho: {
+        Args: { p: Json }
+        Returns: Json
+      }
+      registrar_pedido_carrinho: {
+        Args: { p: Json }
+        Returns: string
+      }
+      reservar_envios_carrinho: {
+        Args: { p_limite?: number }
+        Returns: {
+          codigo_link: string
+          da_rotina: string | null
+          do_carrinho: string
+          envio_id: string
+          para: string
+          por_canal: Database["public"]["Enums"]["carrinho_canal"]
+          tentativa: number
+          em_teste: boolean
+        }[]
+      }
+      atualizar_situacao_carrinhos: {
+        Args: never
+        Returns: number
+      }
+      concluir_envio_carrinho: {
+        Args: { p: Json; p_envio_id: string }
+        Returns: Database["public"]["Enums"]["carrinho_envio_status"]
+      }
+      preparar_envio_manual_carrinho: {
+        Args: { p_canal: Database["public"]["Enums"]["carrinho_canal"]; p_carrinho_id: string; p_rotina_id?: string }
+        Returns: Json
+      }
+      abrir_conversa_carrinho: {
+        Args: { p_carrinho_id: string; p_chatid?: string }
+        Returns: Json
+      }
+      marcar_carrinho: {
+        Args: { p_acao: string; p_carrinho_id: string }
+        Returns: Database["public"]["Enums"]["carrinho_status"]
+      }
+      registrar_clique_carrinho: {
+        Args: { p_codigo: string; p_contar?: boolean }
+        Returns: Json
+      }
+      avisar_carrinhos_abandonados: {
+        Args: { p_minutos?: number }
+        Returns: number
+      }
+      resumo_carrinhos: {
+        Args: { p_dias?: number }
+        Returns: Json
+      }
+      ligar_automacoes_carrinho: {
+        Args: { p_ligar: boolean }
+        Returns: boolean
+      }
+      definir_modo_teste_carrinho: {
+        Args: { p_ligado: boolean }
+        Returns: boolean
+      }
+      ligar_rotina_carrinho: {
+        Args: { p_ligar: boolean; p_rotina_id: string }
+        Returns: boolean
+      }
       guardar_segredo_email: {
         Args: { p_nome: string; p_valor: string }
         Returns: undefined
@@ -7111,6 +7606,9 @@ export type Database = {
       whatsapp_canonico: { Args: { p_numero: string }; Returns: string }
     }
     Enums: {
+      carrinho_canal: "whatsapp" | "email"
+      carrinho_envio_status: "enviando" | "enviado" | "aguardando" | "pulado" | "falhou"
+      carrinho_status: "aberto" | "recuperado" | "perdido" | "substituido" | "ignorado" | "concluido"
       email_campanha_status: "rascunho" | "agendada" | "enviando" | "enviada" | "falhou" | "cancelada"
       email_consentimento: "inscrito" | "nao_inscrito" | "pendente" | "recusou"
       email_evento_tipo: "enviado" | "entregue" | "atrasado" | "aberto" | "clicado" | "bounce" | "spam" | "descadastro" | "falhou" | "suprimido"
@@ -7315,6 +7813,9 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      carrinho_canal: ["whatsapp", "email"],
+      carrinho_envio_status: ["enviando", "enviado", "aguardando", "pulado", "falhou"],
+      carrinho_status: ["aberto", "recuperado", "perdido", "substituido", "ignorado", "concluido"],
       email_campanha_status: ["rascunho", "agendada", "enviando", "enviada", "falhou", "cancelada"],
       email_consentimento: ["inscrito", "nao_inscrito", "pendente", "recusou"],
       email_evento_tipo: ["enviado", "entregue", "atrasado", "aberto", "clicado", "bounce", "spam", "descadastro", "falhou", "suprimido"],

@@ -5,7 +5,7 @@ import { envPublico } from '@/lib/env'
 import type { Database } from '@/types/database.types'
 
 /** Rotas acessíveis sem login. */
-const ROTAS_PUBLICAS = ['/login', '/redefinir-senha', '/p/', '/pagar/', '/privacidade', '/descadastro/', '/auth/', '/api/', '/portal/entrar']
+const ROTAS_PUBLICAS = ['/login', '/redefinir-senha', '/p/', '/pagar/', '/c/', '/privacidade', '/descadastro/', '/auth/', '/api/', '/portal/entrar']
 
 /** Portal do influenciador: tem a própria tela de entrada. */
 const ENTRADA_DO_PORTAL = '/portal/entrar'

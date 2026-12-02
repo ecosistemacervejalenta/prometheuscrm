@@ -92,6 +92,8 @@ const EVENTOS_VALIDOS = [
   'atendimento.transferido',
   'lote.alerta_validade',
   'lote.tratativa_registrada',
+  'carrinho.abandonado',
+  'carrinho.recuperado',
 ] as const
 
 const esquemaWebhook = z.object({

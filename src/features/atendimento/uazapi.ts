@@ -15,6 +15,8 @@ export class ErroUazapi extends Error {
   constructor(
     mensagem: string,
     readonly status?: number,
+    /** Certeza de que o pedido NÃO chegou à uazapi (ex.: servidor recusou a conexão). */
+    readonly naoChegou: boolean = false,
   ) {
     super(mensagem)
   }
@@ -108,10 +110,18 @@ async function chamar<T>(
     })
   } catch (e) {
     const timeout = e instanceof Error && e.name === 'TimeoutError'
-    throw new ErroUazapi(timeout ? 'O WhatsApp demorou para responder.' : 'Não foi possível falar com o servidor do WhatsApp.')
+    const codigo = (e as { cause?: { code?: string } } | null)?.cause?.code
+    const recusada = codigo === 'ECONNREFUSED' || codigo === 'ENOTFOUND' || codigo === 'EAI_AGAIN'
+    throw new ErroUazapi(timeout ? 'O WhatsApp demorou para responder.' : 'Não foi possível falar com o servidor do WhatsApp.', undefined, recusada)
   }
 
-  const texto = await resposta.text()
+  // O corpo também pode demorar (o pedido já chegou): conta como "demorou", não como erro solto.
+  let texto: string
+  try {
+    texto = await resposta.text()
+  } catch {
+    throw new ErroUazapi('O WhatsApp demorou para responder.', resposta.status)
+  }
   let dados: unknown = null
   try {
     dados = texto ? JSON.parse(texto) : null
@@ -130,6 +140,17 @@ export function statusInstancia() {
 export function enviarTexto(chatid: string, texto: string, trackId: string) {
   return chamar<MensagemUazapi>('/send/text', {
     corpo: { number: chatid, text: texto, track_source: 'prometheus', track_id: trackId, readchat: true },
+    timeoutMs: 25_000,
+  })
+}
+
+/**
+ * Lembrete automático (ex.: carrinho abandonado): sem marcar a conversa como lida — se o cliente
+ * tiver escrito, a mensagem dele continua como não lida para a equipe. trackId = id do envio.
+ */
+export function enviarTextoAutomatico(chatid: string, texto: string, trackId: string) {
+  return chamar<MensagemUazapi>('/send/text', {
+    corpo: { number: chatid, text: texto, track_source: 'prometheus', track_id: trackId },
     timeoutMs: 25_000,
   })
 }

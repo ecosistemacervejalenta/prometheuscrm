@@ -20,6 +20,7 @@ import {
   Scale,
   Settings,
   ShoppingBag,
+  ShoppingCart,
   TicketPercent,
   Users,
   Wallet,
@@ -50,7 +51,7 @@ type ItemMenu = {
 
 export type PropsSidebar = {
   perfil: { nome: string; cargo: string | null; papel: string; foto: string | null }
-  contagens: { clientes: number; clientesVip: number; aReceber: number; preVendasAtivas: number; atendimentos: number; tarefas: number }
+  contagens: { clientes: number; clientesVip: number; aReceber: number; preVendasAtivas: number; atendimentos: number; tarefas: number; carrinhos: number }
   meuId: string
   avisos: PropsAvisos
 }
@@ -83,6 +84,7 @@ function itensMenu(contagens: PropsSidebar['contagens']): ItemMenu[] {
       ],
     },
     { href: '/influenciadores', rotulo: 'Influenciadores', icone: TicketPercent },
+    { href: '/carrinhos', rotulo: 'Carrinhos abandonados', icone: ShoppingCart, contagem: contagens.carrinhos },
     { href: '/pedidos', rotulo: 'Pedidos', icone: ShoppingBag, contagem: contagens.aReceber },
     { href: '/mercado-livre', rotulo: 'Conferência ML', icone: Scale },
     { href: '/pre-vendas', rotulo: 'Pré-vendas', icone: Rocket, destaque: contagens.preVendasAtivas },

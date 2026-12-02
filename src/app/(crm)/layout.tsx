@@ -8,7 +8,7 @@ export default async function LayoutCrm({ children }: LayoutProps<'/'>) {
   const { supabase, perfil } = await exigirEquipe()
   const agora = new Date().toISOString()
 
-  const [clientes, clientesVip, aReceber, preVendas, atendimentos, minhasTarefas, avisos] = await Promise.all([
+  const [clientes, clientesVip, aReceber, preVendas, atendimentos, minhasTarefas, carrinhos, avisos] = await Promise.all([
     supabase.from('clientes').select('id', { count: 'exact', head: true }),
     supabase.from('clientes').select('id', { count: 'exact', head: true }).eq('vip', true),
     supabase
@@ -34,6 +34,8 @@ export default async function LayoutCrm({ children }: LayoutProps<'/'>) {
       .select('id', { count: 'exact', head: true })
       .neq('status', 'concluida')
       .contains('responsaveis_ids', [perfil.id]),
+    // Carrinhos abandonados em aberto (sem a tabela ainda criada, a contagem fica em zero).
+    supabase.from('carrinhos').select('id', { count: 'exact', head: true }).eq('status', 'aberto'),
     listarAvisos(),
   ])
 
@@ -49,6 +51,7 @@ export default async function LayoutCrm({ children }: LayoutProps<'/'>) {
             preVendasAtivas: preVendas.count ?? 0,
             atendimentos: atendimentos.count ?? 0,
             tarefas: minhasTarefas.count ?? 0,
+            carrinhos: carrinhos.count ?? 0,
           }}
           meuId={perfil.id}
           avisos={avisos}
