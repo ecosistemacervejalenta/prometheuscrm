@@ -139,7 +139,9 @@ export function AcoesDoCarrinho({
         </label>
         <p className="text-[13px] text-suave">
           <code className="tipo-dado">{'{link}'}</code> vira o link que abre o carrinho do cliente; <code className="tipo-dado">{'{nome}'}</code> e{' '}
-          <code className="tipo-dado">{'{itens}'}</code> também são trocados na hora.
+          <code className="tipo-dado">{'{itens}'}</code> também são trocados na hora. O estoque é conferido na Shopify antes de sair:{' '}
+          <code className="tipo-dado">{'{itens}'}</code> leva só o que ainda tem, o que esgotou vira um aviso com outras opções e, se tudo esgotou, sai esse aviso no lugar do
+          carrinho.
         </p>
         {erro && <p className="rounded-lg bg-perigo-50 px-3 py-2 text-[13px] font-medium text-perigo">{erro}</p>}
       </JanelaConfirmacao>
@@ -165,7 +167,10 @@ export function AcoesDoCarrinho({
           })
         }
       >
-        <p>O e-mail leva a lista do que ficou no carrinho, o total e o botão que abre o checkout do jeito que o cliente deixou.</p>
+        <p>
+          O e-mail leva a lista do que ficou no carrinho, o total e o botão que abre o checkout. O estoque é conferido na Shopify antes de sair: o que esgotou aparece como
+          esgotado (fora do total), com o convite para outras opções.
+        </p>
         {rotinasDeEmail.length > 0 && (
           <label className="block">
             <span className="mb-1.5 block text-[13px] font-semibold">Texto do e-mail</span>

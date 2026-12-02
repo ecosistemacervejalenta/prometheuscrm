@@ -12,6 +12,7 @@ import { enviarTransacional } from '@/features/email/servidor/transacional'
 import type { Json, Tables } from '@/types/database.types'
 
 import {
+  emailComEstoque,
   htmlDoEmailDoCarrinho,
   lerImagens,
   lerItens,
@@ -19,10 +20,14 @@ import {
   MODELOS,
   montarMensagem,
   primeiroNomeDoCliente,
+  separarPorEstoque,
+  variantesDoCarrinho,
+  whatsappComEstoque,
   type CanalDoCarrinho,
+  type EstoqueDoCarrinho,
   type MarcaDoEmail,
 } from '../regras'
-import { fotosDosProdutos, type ClienteAdmin } from './shopify'
+import { estoqueDasVariantes, fotosDosProdutos, type ClienteAdmin } from './shopify'
 
 /**
  * Envio das mensagens do carrinho abandonado.
@@ -84,14 +89,37 @@ export async function conversaDoCarrinho(admin: ClienteAdmin, whatsapp: string):
   return conversaDoNumero(whatsapp)
 }
 
-export function textoDoWhatsapp(base: string, reserva: Pick<Reserva, 'codigo'>, carrinho: DadosDoCarrinho, conteudo: Conteudo): string {
-  return montarMensagem(conteudo.mensagem, {
+// ---------------------------------------------------------------------------------------------
+// Estoque (a mensagem nunca oferece o que esgotou)
+// ---------------------------------------------------------------------------------------------
+
+/** O carrinho conferido com o estoque da Shopify agora. null = não deu para conferir (não envie). */
+export async function estoqueDoCarrinho(admin: ClienteAdmin, itensBrutos: Carrinho['itens']): Promise<EstoqueDoCarrinho | null> {
+  const itens = lerItens(itensBrutos)
+  const estoque = await estoqueDasVariantes(admin, variantesDoCarrinho(itens))
+  return estoque ? separarPorEstoque(itens, estoque) : null
+}
+
+/** Nada do carrinho tem estoque: a mensagem vira o aviso de que esgotou (com outras opções). */
+export const tudoEsgotado = (estoque: EstoqueDoCarrinho | null | undefined) => Boolean(estoque && estoque.disponiveis.length === 0 && estoque.esgotados.length > 0)
+
+/** Guarda que o cliente já recebeu o aviso de que tudo esgotou: as próximas rotinas não repetem. */
+export async function marcarEsgotadoAvisado(admin: ClienteAdmin, carrinhoId: string): Promise<void> {
+  const { error } = await admin.from('carrinhos').update({ esgotado_avisado_em: new Date().toISOString() }).eq('id', carrinhoId).is('esgotado_avisado_em', null)
+  if (error) console.error('[carrinhos] marcar aviso de esgotado', error.message)
+}
+
+/** Texto do WhatsApp com as variáveis trocadas; com o estoque, oferece só o que tem (ver whatsappComEstoque). */
+export function textoDoWhatsapp(base: string, reserva: Pick<Reserva, 'codigo'>, carrinho: DadosDoCarrinho, conteudo: Conteudo, estoque?: EstoqueDoCarrinho | null): string {
+  return whatsappComEstoque(conteudo.mensagem, {
     nome: carrinho.nome_cliente,
     itens: lerItens(carrinho.itens),
     total: carrinho.total,
     link: linkCurto(base, reserva.codigo),
     cupom: conteudo.cupom,
-  })
+    estoque,
+    urlDaLoja: URL_LOJA,
+  }).texto
 }
 
 /** A uazapi recusou o pedido (4xx, número desconectado) ou ele nem chegou a ela: certeza de que não saiu. */
@@ -103,7 +131,14 @@ export function whatsappNaoSaiu(e: unknown): boolean {
 }
 
 /** Lembrete automático pelo WhatsApp da loja (sem abrir atendimento: só entra no histórico da conversa). */
-export async function enviarWhatsappAutomatico(admin: ClienteAdmin, base: string, reserva: Reserva, carrinho: Carrinho, conteudo: Conteudo): Promise<ResultadoDoEnvio> {
+export async function enviarWhatsappAutomatico(
+  admin: ClienteAdmin,
+  base: string,
+  reserva: Reserva,
+  carrinho: Carrinho,
+  conteudo: Conteudo,
+  estoque?: EstoqueDoCarrinho | null,
+): Promise<ResultadoDoEnvio> {
   if (!uazapiConfigurada()) return { status: 'aguardando', motivo: 'O WhatsApp da loja não está configurado no servidor.', tentar_em_minutos: 30 }
 
   let chatid: string | null
@@ -114,7 +149,7 @@ export async function enviarWhatsappAutomatico(admin: ClienteAdmin, base: string
   }
   if (!chatid) return { status: 'pulado', motivo: 'O número não tem WhatsApp', whatsapp_invalido: true }
 
-  const texto = textoDoWhatsapp(base, reserva, carrinho, conteudo)
+  const texto = textoDoWhatsapp(base, reserva, carrinho, conteudo, estoque)
   let resposta: Awaited<ReturnType<typeof enviarTextoAutomatico>>
   try {
     resposta = await enviarTextoAutomatico(chatid, texto, reserva.envioId)
@@ -168,25 +203,29 @@ export async function prepararEmail(admin: ClienteAdmin, base: string): Promise<
   }
 }
 
-/** Assunto, título, parágrafo e botão já com as variáveis trocadas. */
-export function textosDoEmail(link: string, carrinho: DadosDoCarrinho, conteudo: Conteudo) {
-  const dados = { nome: carrinho.nome_cliente, itens: lerItens(carrinho.itens), total: carrinho.total, link, cupom: conteudo.cupom }
-  return {
-    assunto: montarMensagem(conteudo.assunto?.trim() || MODELOS.emailAssunto, dados, { itensEmLinha: true }).replace(/\s*\n\s*/g, ' ').slice(0, 150),
-    titulo: montarMensagem(conteudo.titulo?.trim() || MODELOS.emailTitulo, dados, { itensEmLinha: true }).replace(/\s*\n\s*/g, ' '),
-    mensagem: montarMensagem(conteudo.mensagem, dados, { itensEmLinha: true }),
-    textoBotao: conteudo.textoBotao?.trim() || MODELOS.emailBotao,
-  }
-}
-
-/** HTML do e-mail (com as variáveis do rodapé ainda por trocar — o transacional troca). */
-export function htmlDoEmail(link: string, carrinho: DadosDoCarrinho, conteudo: Conteudo, imagens: Record<string, string>): { assunto: string; html: string; previa: string } {
-  const t = textosDoEmail(link, carrinho, conteudo)
+/**
+ * HTML do e-mail (com as variáveis do rodapé ainda por trocar — o transacional troca). Com o
+ * estoque: a lista e o total levam só o que tem, o que esgotou aparece como "Esgotou", e se tudo
+ * esgotou o e-mail vira o aviso com outras opções (o botão leva à loja).
+ */
+export function htmlDoEmail(
+  link: string,
+  carrinho: DadosDoCarrinho,
+  conteudo: Conteudo,
+  imagens: Record<string, string>,
+  estoque?: EstoqueDoCarrinho | null,
+): { assunto: string; html: string; previa: string } {
+  const e = emailComEstoque(conteudo, { nome: carrinho.nome_cliente, itens: lerItens(carrinho.itens), total: carrinho.total, link, cupom: conteudo.cupom, estoque, urlDaLoja: URL_LOJA })
+  const c = e.conteudo
+  const dados = { nome: carrinho.nome_cliente, itens: e.itens, total: e.total, link: e.link, cupom: c.cupom }
+  const assunto = montarMensagem(c.assunto?.trim() || MODELOS.emailAssunto, dados, { itensEmLinha: true }).replace(/\s*\n\s*/g, ' ').slice(0, 150)
+  const titulo = montarMensagem(c.titulo?.trim() || MODELOS.emailTitulo, dados, { itensEmLinha: true }).replace(/\s*\n\s*/g, ' ')
+  const mensagem = montarMensagem(c.mensagem, dados, { itensEmLinha: true })
   const html = htmlDoEmailDoCarrinho(
-    { titulo: t.titulo, mensagem: t.mensagem, textoBotao: t.textoBotao, link, itens: lerItens(carrinho.itens), imagens, total: carrinho.total, cupom: conteudo.cupom },
+    { titulo, mensagem, textoBotao: c.textoBotao?.trim() || MODELOS.emailBotao, link: e.link, itens: e.itens, esgotados: e.esgotados, imagens, total: e.total, cupom: c.cupom },
     MARCA,
   )
-  return { assunto: t.assunto, html, previa: t.mensagem.replace(/\s+/g, ' ').slice(0, 140) }
+  return { assunto, html, previa: mensagem.replace(/\s+/g, ' ').slice(0, 140) }
 }
 
 /** Fotos dos produtos do carrinho; busca na Shopify (e guarda) as que o webhook não trouxe. */
@@ -211,6 +250,7 @@ export async function enviarEmailDoCarrinho(
   reserva: Reserva,
   carrinho: Carrinho,
   conteudo: Conteudo,
+  estoque?: EstoqueDoCarrinho | null,
 ): Promise<ResultadoDoEnvio> {
   if (!email.ctx) return { status: 'aguardando', motivo: email.problema ?? 'O e-mail não está configurado.', tentar_em_minutos: 60 }
   const ctx = email.ctx
@@ -226,7 +266,7 @@ export async function enviarEmailDoCarrinho(
   if (livre <= 0) return { status: 'aguardando', motivo: 'A cota de e-mails de hoje do Resend acabou. Ela volta às 21h (horário de Brasília).', tentar_em_minutos: 60 }
 
   const imagens = await imagensDoCarrinho(admin, carrinho)
-  const { assunto, html, previa } = htmlDoEmail(linkCurto(base, reserva.codigo), carrinho, conteudo, imagens)
+  const { assunto, html, previa } = htmlDoEmail(linkCurto(base, reserva.codigo), carrinho, conteudo, imagens, estoque)
   try {
     const id = await enviarTransacional(ctx, {
       para: reserva.destino,
@@ -285,12 +325,21 @@ export async function executarReserva(admin: ClienteAdmin, email: () => Promise<
     else if (reserva.canal === 'whatsapp' && carrinho.whatsapp_invalido) resultado = { status: 'pulado', motivo: 'O número não tem WhatsApp' }
     else if (!carrinho.link_recuperacao) resultado = { status: 'aguardando', motivo: 'A Shopify ainda não mandou o link de recuperação deste carrinho.', tentar_em_minutos: 10 }
     else {
-      const conteudo: Conteudo = { mensagem: rotina.mensagem, assunto: rotina.assunto, titulo: rotina.titulo, textoBotao: rotina.texto_botao, cupom: rotina.cupom }
-      const doEmail = reserva.canal === 'email' ? await email() : null
-      tentou = true
-      resultado = doEmail
-        ? await enviarEmailDoCarrinho(admin, doEmail, base, reserva, carrinho, conteudo)
-        : await enviarWhatsappAutomatico(admin, base, reserva, carrinho, conteudo)
+      // Nunca oferece o que esgotou: sem conferir o estoque agora, não manda (tenta de novo depois).
+      const estoque = await estoqueDoCarrinho(admin, carrinho.itens)
+      if (!estoque) {
+        resultado = { status: 'aguardando', motivo: 'Não deu para conferir o estoque na Shopify agora. A mensagem só sai com o estoque conferido.', tentar_em_minutos: 15 }
+      } else if (tudoEsgotado(estoque) && carrinho.esgotado_avisado_em) {
+        resultado = { status: 'pulado', motivo: 'Tudo do carrinho esgotou e o cliente já foi avisado' }
+      } else {
+        const conteudo: Conteudo = { mensagem: rotina.mensagem, assunto: rotina.assunto, titulo: rotina.titulo, textoBotao: rotina.texto_botao, cupom: rotina.cupom }
+        const doEmail = reserva.canal === 'email' ? await email() : null
+        tentou = true
+        resultado = doEmail
+          ? await enviarEmailDoCarrinho(admin, doEmail, base, reserva, carrinho, conteudo, estoque)
+          : await enviarWhatsappAutomatico(admin, base, reserva, carrinho, conteudo, estoque)
+        if (resultado.status === 'enviado' && tudoEsgotado(estoque)) await marcarEsgotadoAvisado(admin, carrinho.id)
+      }
     }
   } catch (e) {
     console.error('[carrinhos] envio', reserva.envioId, e instanceof Error ? e.message : e)

@@ -7,7 +7,16 @@ import { ErroShopify, graphql, type AcessoShopify } from '@/features/shopify/api
 import { acessoShopify } from '@/features/shopify/frete'
 import type { Database, Json } from '@/types/database.types'
 
-import { CAMPOS_DO_CARRINHO, CAMPOS_DO_PEDIDO, carrinhoDaLeitura, pedidoDaLeitura, type RegistroCarrinho, type RegistroPedido } from '../regras'
+import {
+  CAMPOS_DO_CARRINHO,
+  CAMPOS_DO_PEDIDO,
+  carrinhoDaLeitura,
+  estoqueDoNo,
+  pedidoDaLeitura,
+  type EstoqueDaVariante,
+  type RegistroCarrinho,
+  type RegistroPedido,
+} from '../regras'
 
 /**
  * Carrinho abandonado ↔ Shopify.
@@ -15,7 +24,9 @@ import { CAMPOS_DO_CARRINHO, CAMPOS_DO_PEDIDO, carrinhoDaLeitura, pedidoDaLeitur
  *     apontando para /api/webhooks/shopify-carrinhos (HMAC com o Client secret do app);
  *   • Conferência: a rodada lê abandonedCheckouts e orders alterados desde a última leitura —
  *     cobre aviso perdido e traz a foto dos produtos, que o webhook não manda;
- *   • Tudo só LEITURA na Shopify (read_orders, que o app já tem). Nada é alterado na loja.
+ *   • Estoque: antes de cada mensagem, o estoque das variantes do carrinho (read_products) — a
+ *     mensagem nunca oferece o que esgotou;
+ *   • Tudo só LEITURA na Shopify (read_orders e read_products, que o app já tem). Nada é alterado na loja.
  * Docs: https://shopify.dev/docs/api/admin-graphql/2026-10/queries/abandonedCheckouts
  *       https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/webhookSubscriptionCreate
  */
@@ -321,6 +332,39 @@ export async function lerShopify(admin: ClienteAdmin, opcoes: { completo?: boole
 // ---------------------------------------------------------------------------------------------
 // Fotos dos produtos (o webhook não manda; o e-mail precisa)
 // ---------------------------------------------------------------------------------------------
+
+const ESTOQUE = `query EstoqueDoCarrinho($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on ProductVariant { legacyResourceId availableForSale inventoryQuantity inventoryItem { tracked } product { status } } }
+}`
+
+/**
+ * Estoque agora, na Shopify, das variantes pedidas (id numérico → estoque). Variante apagada
+ * volta esgotada. Devolve null quando não deu para conferir (Shopify fora, sem conexão): quem
+ * chama não manda mensagem sem conferir — a regra é nunca oferecer o que esgotou.
+ * Lê só produtos (read_products, que o app já tem).
+ */
+export async function estoqueDasVariantes(admin: ClienteAdmin, varianteIds: string[]): Promise<Record<string, EstoqueDaVariante> | null> {
+  const ids = [...new Set(varianteIds.filter((id) => /^\d+$/.test(id)))]
+  if (ids.length === 0) return {}
+  try {
+    const estoque: Record<string, EstoqueDaVariante> = {}
+    // 100 por consulta (carrinho grande cabe em uma ou duas).
+    for (let i = 0; i < ids.length; i += 100) {
+      const lote = ids.slice(i, i + 100)
+      const dados = await comAcesso(admin, (acesso) =>
+        graphql<{ nodes: Array<unknown> }>(acesso, ESTOQUE, { ids: lote.map((id) => `gid://shopify/ProductVariant/${id}`) }, ESPERA_MS, 'O app da Shopify não tem a permissão de produtos (read_products).'),
+      )
+      if (!dados) return null
+      lote.forEach((id, n) => {
+        estoque[id] = estoqueDoNo(dados.nodes?.[n] ?? null)
+      })
+    }
+    return estoque
+  } catch (e) {
+    console.error('[carrinhos] estoque das variantes', resumo(e))
+    return null
+  }
+}
 
 const FOTOS = `query FotosDosProdutos($ids: [ID!]!) {
   nodes(ids: $ids) { ... on Product { legacyResourceId featuredMedia { preview { image { url(transform: { maxWidth: 240, maxHeight: 240 }) } } } } }

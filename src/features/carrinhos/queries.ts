@@ -162,6 +162,8 @@ export type CarrinhoNaTela = {
   conversaAtendimentoId: string | null
   conversaEm: string | null
   ultimoCliqueEm: string | null
+  /** Tudo do carrinho esgotou e o cliente já recebeu o aviso (a régua não manda mais lembrete). */
+  esgotadoAvisadoEm: string | null
   envios: EnvioNaTela[]
 }
 
@@ -270,6 +272,7 @@ export async function listarCarrinhos(aba: AbaCarrinhos, pagina = 1, busca?: str
     conversaAtendimentoId: c.conversa_atendimento_id,
     conversaEm: c.conversa_em,
     ultimoCliqueEm: c.ultimo_clique_em,
+    esgotadoAvisadoEm: c.esgotado_avisado_em,
     envios: porCarrinho.get(c.id) ?? [],
   }))
   return { carrinhos, total: count ?? 0 }

@@ -118,6 +118,7 @@ export type Database = {
           criado_na_shopify: string
           cupons: string[]
           email: string | null
+          esgotado_avisado_em: string | null
           id: string
           ignorado_por: string | null
           imagens: Json
@@ -163,6 +164,7 @@ export type Database = {
           criado_na_shopify: string
           cupons?: string[]
           email?: string | null
+          esgotado_avisado_em?: string | null
           id?: string
           ignorado_por?: string | null
           imagens?: Json
@@ -208,6 +210,7 @@ export type Database = {
           criado_na_shopify?: string
           cupons?: string[]
           email?: string | null
+          esgotado_avisado_em?: string | null
           id?: string
           ignorado_por?: string | null
           imagens?: Json

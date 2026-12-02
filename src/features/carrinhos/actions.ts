@@ -17,14 +17,34 @@ import { formParaObjeto, uuid } from '@/lib/validacao'
 import type { Json } from '@/types/database.types'
 
 import { amostraDeCarrinho } from './queries'
-import { lerItens, linkCurto, MODELOS, montarMensagem } from './regras'
+import { MODELOS, montarMensagem, type EstoqueDoCarrinho } from './regras'
 import { esquemaAjustes, esquemaMensagemManual, esquemaRotina } from './schema'
 import { baseParaCliente, SEM_ENDERECO_PUBLICO } from './servidor/base'
-import { concluirEnvio, enviarEmailDoCarrinho, htmlDoEmail, prepararEmail, type Conteudo, type Reserva } from './servidor/envio'
+import {
+  concluirEnvio,
+  enviarEmailDoCarrinho,
+  estoqueDoCarrinho,
+  htmlDoEmail,
+  marcarEsgotadoAvisado,
+  prepararEmail,
+  textoDoWhatsapp,
+  tudoEsgotado,
+  type Conteudo,
+  type Reserva,
+} from './servidor/envio'
 import { ligarTempoReal, lerShopify } from './servidor/shopify'
 
 const CAMINHO = '/carrinhos'
 const CAMINHO_ROTINAS = '/carrinhos/rotinas'
+
+const SEM_ESTOQUE_CONFERIDO = 'Não deu para conferir o estoque na Shopify agora. Tente de novo em instantes: a mensagem só sai com o estoque conferido.'
+
+/** O que o estoque mudou na mensagem (para a equipe saber o que o cliente recebeu). */
+function notaDoEstoque(estoque: EstoqueDoCarrinho): string {
+  if (tudoEsgotado(estoque)) return ' — tudo do carrinho esgotou: ela avisou e ofereceu outras opções'
+  if (estoque.esgotados.length > 0) return ` — só com o que ainda tem; ${estoque.esgotados.length === 1 ? '1 item esgotou e foi avisado' : `${estoque.esgotados.length} itens esgotaram e foram avisados`}`
+  return ''
+}
 
 function atualizarTelas() {
   revalidatePath(CAMINHO)
@@ -35,7 +55,7 @@ function atualizarTelas() {
 // Shopify
 // ---------------------------------------------------------------------------------------------
 
-/** "Atualizar agora": lê na Shopify os carrinhos e pedidos desde a última leitura (a 1ª traz 30 dias). */
+/** "Atualizar agora": lê na Shopify os carrinhos e pedidos desde a última leitura (a 1ª traz 90 dias). */
 export async function sincronizarCarrinhos(): Promise<EstadoAcao> {
   await exigirEquipe()
   const leitura = await lerShopify(createAdminClient(), { prazoMs: 75_000 })
@@ -176,10 +196,14 @@ export async function chamarNoWhatsapp(carrinhoId: string, texto: string): Promi
     }
   }
 
+  // Nunca oferece o que esgotou: confere o estoque antes de reservar o envio.
+  const admin = createAdminClient()
+  const estoque = await estoqueDoCarrinho(admin, carrinho.itens)
+  if (!estoque) return falha(SEM_ESTOQUE_CONFERIDO)
+
   const { data: reservado, error: erroReserva } = await supabase.rpc('preparar_envio_manual_carrinho', { p_carrinho_id: carrinho.id, p_canal: 'whatsapp' })
   if (erroReserva) return falha(traduzirErro(erroReserva))
   const reserva = reservado as unknown as ReservaManual
-  const admin = createAdminClient()
 
   const { data: conversa, error: erroConversa } = await supabase.rpc('abrir_conversa_carrinho', { p_carrinho_id: carrinho.id, ...(chatid ? { p_chatid: chatid } : {}) })
   if (erroConversa) {
@@ -189,17 +213,15 @@ export async function chamarNoWhatsapp(carrinhoId: string, texto: string): Promi
   }
   const atendimentoId = (conversa as { atendimento_id: string }).atendimento_id
 
-  const final = montarMensagem(mensagem.data, {
-    nome: carrinho.nome_cliente,
-    itens: lerItens(carrinho.itens),
-    total: carrinho.total,
-    link: linkCurto(base, reserva.codigo),
-  })
+  const final = textoDoWhatsapp(base, { codigo: reserva.codigo }, carrinho, { mensagem: mensagem.data }, estoque)
   const envio = await enviarMensagem(atendimentoId, final)
   await concluirEnvio(admin, reserva.envio_id, envio.ok ? { status: 'enviado', mensagem: final } : { status: 'falhou', motivo: envio.mensagem ?? 'Falha ao enviar.', mensagem: final })
+  if (envio.ok && tudoEsgotado(estoque)) await marcarEsgotadoAvisado(admin, carrinho.id)
   atualizarTelas()
   revalidatePath('/atendimento')
-  return envio.ok ? { ...sucesso('Mensagem enviada. A conversa está no Atendimento, com você.'), atendimentoId } : { ...falha(envio.mensagem ?? 'Falha ao enviar pelo WhatsApp da loja.'), atendimentoId }
+  return envio.ok
+    ? { ...sucesso(`Mensagem enviada${notaDoEstoque(estoque)}. A conversa está no Atendimento, com você.`), atendimentoId }
+    : { ...falha(envio.mensagem ?? 'Falha ao enviar pelo WhatsApp da loja.'), atendimentoId }
 }
 
 /** "Enviar e-mail": manda agora o e-mail do carrinho, com o texto de uma rotina de e-mail ou o texto padrão. */
@@ -217,22 +239,29 @@ export async function enviarEmailAoCarrinho(carrinhoId: string, rotinaId: string
     conteudo = { mensagem: rotina.mensagem, assunto: rotina.assunto, titulo: rotina.titulo, textoBotao: rotina.texto_botao, cupom: rotina.cupom }
   }
 
+  // Nunca oferece o que esgotou: confere o estoque antes de reservar o envio.
+  const admin = createAdminClient()
+  const { data: doCarrinho } = await admin.from('carrinhos').select('itens').eq('id', carrinhoId).maybeSingle()
+  if (!doCarrinho) return falha('Carrinho não encontrado.')
+  const estoque = await estoqueDoCarrinho(admin, doCarrinho.itens)
+  if (!estoque) return falha(SEM_ESTOQUE_CONFERIDO)
+
   const { data: reservado, error } = await supabase.rpc('preparar_envio_manual_carrinho', { p_carrinho_id: carrinhoId, p_canal: 'email', ...(rotinaId ? { p_rotina_id: rotinaId } : {}) })
   if (error) return falha(traduzirErro(error))
   const r = reservado as unknown as ReservaManual
   const reserva: Reserva = { envioId: r.envio_id, carrinhoId, rotinaId, canal: 'email', destino: r.destino, codigo: r.codigo }
 
-  const admin = createAdminClient()
   const { data: carrinho } = await admin.from('carrinhos').select('*').eq('id', carrinhoId).maybeSingle()
   if (!carrinho) {
     await concluirEnvio(admin, reserva.envioId, { status: 'falhou', motivo: 'Carrinho não encontrado.' })
     return falha('Carrinho não encontrado.')
   }
-  const resultado = await enviarEmailDoCarrinho(admin, await prepararEmail(admin, base), base, reserva, carrinho, conteudo)
+  const resultado = await enviarEmailDoCarrinho(admin, await prepararEmail(admin, base), base, reserva, carrinho, conteudo, estoque)
   // À mão não há fila: o que não saiu agora fica como falha, com o motivo.
   await concluirEnvio(admin, reserva.envioId, resultado.status === 'aguardando' ? { ...resultado, status: 'falhou' } : resultado)
+  if (resultado.status === 'enviado' && tudoEsgotado(estoque)) await marcarEsgotadoAvisado(admin, carrinho.id)
   atualizarTelas()
-  return resultado.status === 'enviado' ? sucesso(`E-mail enviado para ${r.destino}.`) : falha(resultado.motivo ?? 'Não foi possível enviar o e-mail.')
+  return resultado.status === 'enviado' ? sucesso(`E-mail enviado para ${r.destino}${notaDoEstoque(estoque)}.`) : falha(resultado.motivo ?? 'Não foi possível enviar o e-mail.')
 }
 
 /** Tira o carrinho da régua ("não insistir") ou devolve. */

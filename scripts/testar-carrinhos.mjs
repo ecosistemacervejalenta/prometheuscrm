@@ -9,13 +9,16 @@
 import { readFileSync } from 'node:fs'
 
 import {
+  avisoDeEsgotados,
   brl,
   carrinhoDaLeitura,
   carrinhoDoWebhook,
   cartTokenDoLink,
   destinoDoLink,
   ehRobo,
+  emailComEstoque,
   emSilencio,
+  estoqueDoNo,
   faltaCupom,
   htmlDoEmailDoCarrinho,
   idNumerico,
@@ -30,8 +33,12 @@ import {
   primeiroNomeDoCliente,
   proximoLembrete,
   resumoDosItens,
+  separarPorEstoque,
   tempoDeEspera,
+  totalDoQueTem,
+  variantesDoCarrinho,
   variaveisDesconhecidas,
+  whatsappComEstoque,
 } from '../src/features/carrinhos/regras.ts'
 
 let falhas = 0
@@ -292,6 +299,63 @@ igual('destino: só para a loja (checkout da Shopify ou o domínio da loja)', [
   destinoDoLink('https://loja.myshopify.com@evil.example/x', { hosts: HOSTS }),
   destinoDoLink('https://user:senha@loja.myshopify.com/x', { hosts: HOSTS }),
 ], [true, true, null, null, null, null])
+
+// -----------------------------------------------------------------------------
+// Estoque: a mensagem nunca oferece o que esgotou
+// -----------------------------------------------------------------------------
+const noVariante = (campos) => ({ legacyResourceId: '1', availableForSale: true, inventoryQuantity: 10, inventoryItem: { tracked: true }, product: { status: 'ACTIVE' }, ...campos })
+igual('estoque: com quantidade, disponível', estoqueDoNo(noVariante({ inventoryQuantity: 14 })), { disponivel: true, quantidade: 14 })
+igual('estoque: zerado não é oferecido', estoqueDoNo(noVariante({ availableForSale: false, inventoryQuantity: 0 })), { disponivel: false, quantidade: 0 })
+igual('estoque: NEGATIVO não é oferecido, mesmo com a venda sem estoque liberada', estoqueDoNo(noVariante({ availableForSale: true, inventoryQuantity: -3 })), { disponivel: false, quantidade: 0 })
+igual('estoque: sem controle de estoque na loja, disponível (sem quantidade)', estoqueDoNo(noVariante({ inventoryQuantity: 0, inventoryItem: { tracked: false } })), { disponivel: true, quantidade: null })
+igual('estoque: produto fora do ar (rascunho/arquivado) não é oferecido', estoqueDoNo(noVariante({ product: { status: 'DRAFT' } })).disponivel, false)
+igual('estoque: variante apagada (nó nulo) conta como esgotada', estoqueDoNo(null), { disponivel: false, quantidade: 0 })
+
+const item = (titulo, variante_id, quantidade, preco) => ({ titulo, variante: null, quantidade, preco, total: preco * quantidade, produto_id: null, variante_id, sku: null })
+const ipa = item('Cerveja IPA 473ml', '101', 2, 30)
+const sour = item('Cerveja Sour 473ml', '102', 6, 20)
+const stout = item('Cerveja Stout <Especial>', '103', 1, 40)
+const avulso = item('Taça avulsa', null, 1, 15)
+const ESTOQUE = { 101: { disponivel: true, quantidade: 10 }, 102: { disponivel: true, quantidade: 5 }, 103: { disponivel: false, quantidade: 0 } }
+const estoqueParcial = separarPorEstoque([ipa, sour, stout, avulso], ESTOQUE)
+igual(
+  'estoque: separa o que tem (com "restam" quando a loja tem menos) do que esgotou; item sem variante segue',
+  { tem: estoqueParcial.disponiveis.map((i) => [i.titulo, i.restam ?? null]), esgotou: estoqueParcial.esgotados.map((i) => i.titulo) },
+  { tem: [['Cerveja IPA 473ml', null], ['Cerveja Sour 473ml', 5], ['Taça avulsa', null]], esgotou: ['Cerveja Stout <Especial>'] },
+)
+igual('estoque: variante que a consulta não trouxe conta como esgotada', separarPorEstoque([item('X', '999', 1, 1)], ESTOQUE).esgotados.length, 1)
+igual('estoque: total recalculado só com o que tem (60 + 5×20 + 15)', totalDoQueTem(estoqueParcial.disponiveis), 175)
+igual('estoque: ids das variantes para consultar (sem repetir, sem item avulso)', variantesDoCarrinho([ipa, sour, stout, avulso, ipa]), ['101', '102', '103'])
+
+const LOJA = 'https://cervejalentamarket.com.br/'
+const dadosBase = { nome: 'MARIA souza', itens: [ipa, sour, stout, avulso], total: 300, link: 'https://crm.exemplo/c/abc', urlDaLoja: LOJA }
+const wParcial = whatsappComEstoque(MODELOS.whatsapp, { ...dadosBase, estoque: estoqueParcial })
+verdade('WhatsApp parcial: lista só o que tem (com o que resta)', wParcial.texto.includes('• 2× Cerveja IPA 473ml') && wParcial.texto.includes('• 6× Cerveja Sour 473ml — restam 5') && !wParcial.texto.includes('• 1× Cerveja Stout'))
+verdade('WhatsApp parcial: avisa o que esgotou, logo depois da lista, e oferece outras opções', /Taça avulsa\n\nSó um aviso: Cerveja Stout <Especial> esgotou desde então, mas temos outras opções parecidas/.test(wParcial.texto))
+verdade('WhatsApp parcial: mantém o link do carrinho', wParcial.texto.includes('https://crm.exemplo/c/abc') && !wParcial.tudoEsgotado)
+verdade('WhatsApp parcial: {total} recalculado', whatsappComEstoque('Total: {total}', { ...dadosBase, estoque: estoqueParcial }).texto.startsWith('Total: R$ 175,00\n\nSó um aviso:'))
+verdade('WhatsApp parcial: texto sem {itens} recebe o aviso no fim', whatsappComEstoque(MODELOS.whatsappComCupom, { ...dadosBase, cupom: 'VOLTA10', estoque: estoqueParcial }).texto.endsWith('é só responder que a gente indica.'))
+verdade('WhatsApp: vários esgotados viram uma frase só', avisoDeEsgotados([stout, item('A', '1', 1, 1), item('B', '2', 1, 1), item('C', '3', 1, 1)]).startsWith('Só um aviso: Cerveja Stout <Especial>, A, B e mais 1 item esgotaram desde então'))
+igual('WhatsApp sem conferir estoque (prévia/teste): o carrinho vai como está', whatsappComEstoque(MODELOS.whatsapp, dadosBase).texto, montarMensagem(MODELOS.whatsapp, dadosBase))
+
+const estoqueTodos = separarPorEstoque([stout], ESTOQUE)
+const wTodos = whatsappComEstoque(MODELOS.whatsapp, { ...dadosBase, estoque: estoqueTodos })
+verdade('WhatsApp tudo esgotado: no lugar do carrinho, o aviso com outras opções', wTodos.tudoEsgotado && wTodos.texto.startsWith('Oi, Maria! Aqui é do Cerveja Lenta') && wTodos.texto.includes('A cerveja que você separou na nossa loja esgotou desde então') && wTodos.texto.includes('• 1× Cerveja Stout <Especial>'))
+verdade('WhatsApp tudo esgotado: leva à loja (com a origem), nunca ao carrinho', wTodos.texto.includes('https://cervejalentamarket.com.br/?utm_source=prometheus&utm_medium=whatsapp') && !wTodos.texto.includes('/c/abc') && !/\{[a-z]+\}/.test(wTodos.texto))
+verdade('WhatsApp tudo esgotado: o cupom da rotina continua valendo', whatsappComEstoque(MODELOS.whatsapp, { ...dadosBase, cupom: 'VOLTA10', estoque: estoqueTodos }).texto.includes('O cupom *VOLTA10* continua valendo'))
+igual('WhatsApp tudo esgotado: texto livre da equipe (sem carrinho) sai como foi escrito', whatsappComEstoque('Oi, {nome}! Chegaram novidades, quer que eu separe?', { ...dadosBase, estoque: estoqueTodos }).texto, 'Oi, Maria! Chegaram novidades, quer que eu separe?')
+
+const eParcial = emailComEstoque({ mensagem: 'Oi, {nome}!', assunto: 'Assunto', cupom: null }, { ...dadosBase, estoque: estoqueParcial })
+igual('E-mail parcial: lista e total só com o que tem; o carrinho continua no botão', [eParcial.itens.length, eParcial.esgotados.length, eParcial.total, eParcial.link, eParcial.tudoEsgotado], [3, 1, 175, 'https://crm.exemplo/c/abc', false])
+const eTodos = emailComEstoque({ mensagem: 'Oi, {nome}!', assunto: 'Assunto', cupom: 'VOLTA10' }, { ...dadosBase, estoque: estoqueTodos })
+igual('E-mail tudo esgotado: vira o aviso com outras opções e o botão leva à loja', [eTodos.conteudo.assunto, eTodos.conteudo.textoBotao, eTodos.conteudo.cupom, eTodos.link.startsWith(LOJA), eTodos.tudoEsgotado], [MODELOS.emailEsgotadoAssunto, MODELOS.emailEsgotadoBotao, 'VOLTA10', true, true])
+
+const hParcial = htmlDoEmailDoCarrinho({ titulo: 't', mensagem: 'm', textoBotao: 'b', link: 'https://crm.exemplo/c/abc', itens: estoqueParcial.disponiveis, esgotados: estoqueParcial.esgotados, imagens: {}, total: 175 }, MARCA)
+verdade('E-mail parcial: o que esgotou aparece como "Esgotou" (escapado) e fora do total', hParcial.includes('>Esgotou</td>') && hParcial.includes('Cerveja Stout &lt;Especial&gt;') && hParcial.includes('Total do que ainda tem') && hParcial.includes('R$ 175,00'))
+verdade('E-mail parcial: mostra o que resta e convida para outras opções', hParcial.includes('você separou 6, restam 5') && hParcial.includes('R$ 100,00') && hParcial.includes('Uma cerveja esgotou desde então'))
+const hTodos = htmlDoEmailDoCarrinho({ titulo: 't', mensagem: 'm', textoBotao: 'Ver outras opções', link: LOJA, itens: [], esgotados: estoqueTodos.esgotados, imagens: {}, total: 0, cupom: 'VOLTA10' }, MARCA)
+verdade('E-mail tudo esgotado: sem total, botão para a loja e cupom para usar no fechamento', !hTodos.includes('Total do') && hTodos.includes('O botão abre a nossa loja') && hTodos.includes('É só usar no fechamento da compra') && hTodos.includes(`href="${LOJA}"`))
+verdade('E-mail sem esgotados: igual a antes', html.includes('Total do carrinho') && html.includes('do jeito que você deixou') && !html.includes('Esgotou'))
 
 // -----------------------------------------------------------------------------
 // Rota pública do link curto

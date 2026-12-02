@@ -20,6 +20,8 @@ export type ItemDoCarrinho = {
   produto_id: string | null
   variante_id: string | null
   sku: string | null
+  /** Conferido o estoque: a loja tem menos do que o cliente separou (só o que resta é oferecido). */
+  restam?: number
 }
 
 /** Entrada de registrar_carrinho() no banco. */
@@ -388,9 +390,11 @@ export function resumoDosItens(itens: ItemDoCarrinho[], maximo = 3): string {
   return partes.join(', ') + (resto > 0 ? ` e mais ${resto}` : '')
 }
 
-/** Lista para o WhatsApp: uma linha por item, no máximo 8. */
+/** Lista para o WhatsApp: uma linha por item, no máximo 8 ("restam N" quando a loja tem menos). */
 export function linhasDosItens(itens: ItemDoCarrinho[], maximo = 8): string {
-  const linhas = itens.slice(0, maximo).map((i) => `• ${i.quantidade}× ${i.titulo}${i.variante ? ` (${i.variante})` : ''}`)
+  const linhas = itens
+    .slice(0, maximo)
+    .map((i) => `• ${i.quantidade}× ${i.titulo}${i.variante ? ` (${i.variante})` : ''}${i.restam !== undefined ? ` — ${i.restam === 1 ? 'resta 1' : `restam ${i.restam}`}` : ''}`)
   const resto = itens.length - maximo
   if (resto > 0) linhas.push(`• e mais ${resto} ${resto === 1 ? 'item' : 'itens'}`)
   return linhas.join('\n')
@@ -420,25 +424,35 @@ export const VARIAVEIS_DO_CARRINHO = [
 
 export type DadosDaMensagem = {
   nome: string | null | undefined
+  /** O que a mensagem oferece (com o estoque conferido: só o que ainda tem). */
   itens: ItemDoCarrinho[]
   total: number | string
   link: string
   cupom?: string | null
+  /** O que esgotou desde o carrinho: nunca é oferecido; vira um aviso com outras opções. */
+  esgotados?: ItemDoCarrinho[]
 }
 
 /**
  * Troca as variáveis do texto. Sem nome, "Oi, {nome}!" vira "Oi!" (nunca "Oi, !"); linhas que
- * ficam vazias somem (ex.: a linha do cupom numa rotina sem cupom).
+ * ficam vazias somem (ex.: a linha do cupom numa rotina sem cupom). Com itens esgotados, o aviso
+ * entra logo depois da lista ({itens}) ou, se o texto não tem a lista, no fim — menos no e-mail
+ * (itensEmLinha), que mostra o aviso no próprio HTML.
  */
 export function montarMensagem(modelo: string, dados: DadosDaMensagem, opcoes: { itensEmLinha?: boolean } = {}): string {
   const nome = primeiroNomeDoCliente(dados.nome)
   // Sempre função no replace: um "$" no nome ou no título do produto não pode virar padrão.
   const comNome = nome ? modelo.replace(/\{nome\}/g, () => nome) : modelo.replace(/(?:[ \t]*,)?[ \t]*\{nome\}/g, '')
-  const itens = opcoes.itensEmLinha ? resumoDosItens(dados.itens, 6) : linhasDosItens(dados.itens)
+  const esgotados = dados.esgotados ?? []
+  const aviso = !opcoes.itensEmLinha && esgotados.length > 0 && dados.itens.length > 0 ? avisoDeEsgotados(esgotados) : ''
+  const lista = opcoes.itensEmLinha ? resumoDosItens(dados.itens, 6) : linhasDosItens(dados.itens)
+  const itens = aviso ? `${lista}\n\n${aviso}` : lista
   const total = brl(dados.total)
   const cupom = (dados.cupom ?? '').trim()
-  const pronto = comNome
+  const comAviso = aviso && !/\{itens\}/.test(comNome) ? `${comNome}\n\n${aviso}` : comNome
+  const pronto = comAviso
     .replace(/\{itens\}/g, () => itens)
+    .replace(/\{esgotados\}/g, () => linhasDosItens(esgotados))
     .replace(/\{total\}/g, () => total)
     .replace(/\{link\}/g, () => dados.link)
     .replace(/\{cupom\}/g, () => cupom)
@@ -470,7 +484,181 @@ export const MODELOS = {
   emailTitulo: 'Você deixou cervejas no carrinho',
   emailMensagem: 'Oi, {nome}! Você separou estas cervejas e não finalizou a compra. Seu carrinho continua guardado: é só clicar no botão para terminar de onde parou.',
   emailBotao: 'Finalizar minha compra',
+  // Tudo do carrinho esgotou: no lugar do lembrete, o aviso com outras opções (sem link de carrinho).
+  emailEsgotadoAssunto: 'Esgotou, mas temos outras opções para você 🍺',
+  emailEsgotadoTitulo: 'Esgotou, mas temos outras opções',
+  emailEsgotadoMensagem:
+    'Oi, {nome}! As cervejas que você separou na nossa loja esgotaram desde então — desculpa! Mas sempre chegam rótulos novos e parecidos: dá uma olhada nas novidades pelo botão abaixo ou responda este e-mail que a gente indica as melhores do momento.',
+  emailEsgotadoBotao: 'Ver outras opções',
 } as const
+
+// ---------------------------------------------------------------------------------------------
+// Estoque: a mensagem nunca oferece o que esgotou
+// ---------------------------------------------------------------------------------------------
+
+/** Estoque de uma variante na Shopify. quantidade nula = a loja não controla o estoque dela. */
+export type EstoqueDaVariante = { disponivel: boolean; quantidade: number | null }
+
+/**
+ * Nó ProductVariant da Shopify → estoque. Só está disponível o que a Shopify vende agora
+ * (availableForSale), com o produto ativo e — se a loja controla o estoque — com quantidade
+ * acima de zero: estoque zerado ou negativo nunca é oferecido, mesmo com a venda sem estoque
+ * liberada. Nó nulo (variante apagada) = esgotado.
+ */
+export function estoqueDoNo(no: unknown): EstoqueDaVariante {
+  const n = objeto(no)
+  if (!n) return { disponivel: false, quantidade: 0 }
+  const status = texto(objeto(n.product)?.status, 20)
+  const controlado = objeto(n.inventoryItem)?.tracked !== false
+  const qtd = typeof n.inventoryQuantity === 'number' && Number.isFinite(n.inventoryQuantity) ? Math.trunc(n.inventoryQuantity) : null
+  const quantidade = controlado ? qtd : null
+  const disponivel = n.availableForSale === true && (status === null || status === 'ACTIVE') && (quantidade === null || quantidade > 0)
+  return { disponivel, quantidade: disponivel ? quantidade : 0 }
+}
+
+/** Como o carrinho está no estoque agora: o que ainda dá para comprar e o que esgotou. */
+export type EstoqueDoCarrinho = { disponiveis: ItemDoCarrinho[]; esgotados: ItemDoCarrinho[] }
+
+/**
+ * Separa os itens pelo estoque (chave = id numérico da variante). Variante que a consulta não
+ * trouxe conta como esgotada; item sem variante (raro: item avulso) não tem como ser conferido e
+ * segue oferecido. Quando a loja tem menos do que o cliente separou, o item leva `restam`.
+ */
+export function separarPorEstoque(itens: ItemDoCarrinho[], estoque: Record<string, EstoqueDaVariante>): EstoqueDoCarrinho {
+  const disponiveis: ItemDoCarrinho[] = []
+  const esgotados: ItemDoCarrinho[] = []
+  for (const item of itens) {
+    const id = idNumerico(item.variante_id)
+    if (!id) {
+      disponiveis.push(item)
+      continue
+    }
+    const e = estoque[id]
+    if (!e?.disponivel) {
+      esgotados.push(item)
+      continue
+    }
+    disponiveis.push(e.quantidade !== null && e.quantidade < item.quantidade ? { ...item, restam: e.quantidade } : item)
+  }
+  return { disponiveis, esgotados }
+}
+
+/** Ids numéricos das variantes do carrinho (para consultar o estoque). */
+export function variantesDoCarrinho(itens: ItemDoCarrinho[]): string[] {
+  return [...new Set(itens.map((i) => idNumerico(i.variante_id)).filter((id): id is string => Boolean(id)))]
+}
+
+/** Valor do que ainda dá para comprar (o que resta de cada item, pelo preço da unidade). */
+export function totalDoQueTem(itens: ItemDoCarrinho[]): number {
+  const soma = itens.reduce((t, i) => t + (i.restam !== undefined ? i.preco * i.restam : i.total), 0)
+  return Math.round(soma * 100) / 100
+}
+
+/** Nomes para uma frase: "A", "A e B", "A, B e mais 2 itens". */
+function listaDeNomes(itens: ItemDoCarrinho[], maximo = 3): string {
+  const nomes = itens.slice(0, maximo).map((i) => i.titulo)
+  const resto = itens.length - nomes.length
+  if (resto > 0) return `${nomes.join(', ')} e mais ${resto} ${resto === 1 ? 'item' : 'itens'}`
+  return nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : (nomes[0] ?? '')
+}
+
+/** O aviso do que esgotou, com o convite para outras opções (o cliente responde e a equipe indica). */
+export function avisoDeEsgotados(esgotados: ItemDoCarrinho[]): string {
+  const verbo = esgotados.length === 1 ? 'esgotou' : 'esgotaram'
+  return `Só um aviso: ${listaDeNomes(esgotados)} ${verbo} desde então, mas temos outras opções parecidas — é só responder que a gente indica.`
+}
+
+/** A loja (sem carrinho para abrir), com a origem marcada. */
+export function linkDaLoja(urlDaLoja: string, canal: CanalDoCarrinho): string {
+  try {
+    const url = new URL(urlDaLoja)
+    url.searchParams.set('utm_source', 'prometheus')
+    url.searchParams.set('utm_medium', canal)
+    url.searchParams.set('utm_campaign', 'carrinho-abandonado')
+    return url.toString()
+  } catch {
+    return urlDaLoja
+  }
+}
+
+/** WhatsApp quando tudo do carrinho esgotou: avisa, oferece outras opções e leva à loja. */
+export function modeloDoWhatsappEsgotado(quantos: number, cupom: string | null | undefined): string {
+  const abertura = quantos === 1 ? 'A cerveja que você separou na nossa loja esgotou desde então' : 'As cervejas que você separou na nossa loja esgotaram desde então'
+  return (
+    `Oi, {nome}! Aqui é do Cerveja Lenta 🍺\n\n${abertura} — desculpa!\n{esgotados}\n\n` +
+    'Mas sempre chegam rótulos novos e parecidos. Dá uma olhada nas novidades:\n{link}' +
+    ((cupom ?? '').trim() ? '\n\nO cupom *{cupom}* continua valendo: é só usar no fechamento da compra.' : '') +
+    '\n\nSe quiser, é só responder por aqui que a gente indica as melhores do momento.'
+  )
+}
+
+export type DadosParaEnvio = {
+  nome: string | null | undefined
+  /** Todos os itens do carrinho, como estão guardados. */
+  itens: ItemDoCarrinho[]
+  /** Total do carrinho na Shopify. */
+  total: number | string
+  /** Link curto do carrinho (/c/<código>). */
+  link: string
+  cupom?: string | null
+  /** Estoque conferido agora. Sem ele (prévia, teste da rotina), o carrinho vai como está. */
+  estoque?: EstoqueDoCarrinho | null
+  urlDaLoja: string
+}
+
+/**
+ * Texto do WhatsApp conferido com o estoque: oferece só o que tem (total recalculado) e avisa o
+ * que esgotou. Se tudo esgotou, a mensagem que fala do carrinho ({itens}, {link} ou {total}) dá
+ * lugar ao aviso com outras opções — um texto livre da equipe, sem nada disso, sai como foi escrito.
+ */
+export function whatsappComEstoque(modelo: string, d: DadosParaEnvio): { texto: string; tudoEsgotado: boolean } {
+  const e = d.estoque
+  if (!e) return { texto: montarMensagem(modelo, { nome: d.nome, itens: d.itens, total: d.total, link: d.link, cupom: d.cupom }), tudoEsgotado: false }
+  if (e.disponiveis.length === 0 && e.esgotados.length > 0) {
+    const usaCarrinho = /\{(itens|link|total)\}/.test(modelo)
+    const texto = montarMensagem(usaCarrinho ? modeloDoWhatsappEsgotado(e.esgotados.length, d.cupom) : modelo, {
+      nome: d.nome,
+      itens: [],
+      esgotados: e.esgotados,
+      total: 0,
+      link: linkDaLoja(d.urlDaLoja, 'whatsapp'),
+      cupom: d.cupom,
+    })
+    return { texto, tudoEsgotado: true }
+  }
+  const mudou = e.esgotados.length > 0 || e.disponiveis.some((i) => i.restam !== undefined)
+  return {
+    texto: montarMensagem(modelo, { nome: d.nome, itens: e.disponiveis, esgotados: e.esgotados, total: mudou ? totalDoQueTem(e.disponiveis) : d.total, link: d.link, cupom: d.cupom }),
+    tudoEsgotado: false,
+  }
+}
+
+/** O que o e-mail usa depois de conferir o estoque (mesmas regras do WhatsApp). */
+export type EmailComEstoque = {
+  conteudo: { mensagem: string; assunto?: string | null; titulo?: string | null; textoBotao?: string | null; cupom?: string | null }
+  link: string
+  itens: ItemDoCarrinho[]
+  esgotados: ItemDoCarrinho[]
+  total: number | string
+  tudoEsgotado: boolean
+}
+
+export function emailComEstoque(conteudo: EmailComEstoque['conteudo'], d: DadosParaEnvio): EmailComEstoque {
+  const e = d.estoque
+  if (!e) return { conteudo, link: d.link, itens: d.itens, esgotados: [], total: d.total, tudoEsgotado: false }
+  if (e.disponiveis.length === 0 && e.esgotados.length > 0) {
+    return {
+      conteudo: { mensagem: MODELOS.emailEsgotadoMensagem, assunto: MODELOS.emailEsgotadoAssunto, titulo: MODELOS.emailEsgotadoTitulo, textoBotao: MODELOS.emailEsgotadoBotao, cupom: conteudo.cupom },
+      link: linkDaLoja(d.urlDaLoja, 'email'),
+      itens: [],
+      esgotados: e.esgotados,
+      total: 0,
+      tudoEsgotado: true,
+    }
+  }
+  const mudou = e.esgotados.length > 0 || e.disponiveis.some((i) => i.restam !== undefined)
+  return { conteudo, link: d.link, itens: e.disponiveis, esgotados: e.esgotados, total: mudou ? totalDoQueTem(e.disponiveis) : d.total, tudoEsgotado: false }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Link de recuperação
@@ -543,6 +731,8 @@ export type DadosDoEmail = {
   imagens: Record<string, string>
   total: number | string
   cupom?: string | null
+  /** Esgotou desde o carrinho: aparece apagado, como "Esgotou", e nunca entra no total. */
+  esgotados?: ItemDoCarrinho[]
 }
 
 /**
@@ -562,25 +752,51 @@ export function htmlDoEmailDoCarrinho(dados: DadosDoEmail, marca: MarcaDoEmail):
     .map((p) => `<p style="margin:0 0 14px;font-family:${fonte};font-size:16px;line-height:26px;color:${corTexto}">${escaparHtml(p).replace(/\n/g, '<br>')}</p>`)
     .join('')
 
-  const linhas = dados.itens
-    .slice(0, 12)
-    .map((i) => {
-      const imagem = i.produto_id ? dados.imagens[i.produto_id] : undefined
-      const foto = imagem
-        ? `<img src="${escaparHtml(imagem)}" width="64" height="64" alt="" style="display:block;width:64px;height:64px;border-radius:8px;object-fit:contain;background:${creme}">`
-        : `<div style="width:64px;height:64px;border-radius:8px;background:${creme}"></div>`
-      return (
-        `<tr>` +
-        `<td width="64" valign="top" style="padding:10px 0;border-bottom:1px solid ${creme}">${foto}</td>` +
-        `<td valign="top" style="padding:10px 12px;border-bottom:1px solid ${creme};font-family:${fonte};font-size:15px;line-height:22px;color:${corTexto}">` +
-        `${escaparHtml(i.titulo)}${i.variante ? `<br><span style="color:${textoSuave};font-size:13px">${escaparHtml(i.variante)}</span>` : ''}` +
-        `<br><span style="color:${textoSuave};font-size:13px">${i.quantidade} × ${brl(i.preco)}</span></td>` +
-        `<td valign="top" align="right" style="padding:10px 0;border-bottom:1px solid ${creme};font-family:${fonte};font-size:15px;line-height:22px;color:${corTexto};white-space:nowrap">${brl(i.total)}</td>` +
-        `</tr>`
+  const esgotados = dados.esgotados ?? []
+  // Sem nada para comprar: o e-mail é o aviso de que esgotou (o botão leva à loja, não ao carrinho).
+  const tudoEsgotado = dados.itens.length === 0 && esgotados.length > 0
+  const parcial = esgotados.length > 0 || dados.itens.some((i) => i.restam !== undefined)
+  const fotoDo = (i: ItemDoCarrinho, apagada: boolean) => {
+    const imagem = i.produto_id ? dados.imagens[i.produto_id] : undefined
+    const estilo = `display:block;width:64px;height:64px;border-radius:8px;object-fit:contain;background:${creme}${apagada ? ';opacity:0.45' : ''}`
+    return imagem ? `<img src="${escaparHtml(imagem)}" width="64" height="64" alt="" style="${estilo}">` : `<div style="width:64px;height:64px;border-radius:8px;background:${creme}"></div>`
+  }
+  const celulaNome = (i: ItemDoCarrinho, cor: string, detalhe: string) =>
+    `<td valign="top" style="padding:10px 12px;border-bottom:1px solid ${creme};font-family:${fonte};font-size:15px;line-height:22px;color:${cor}">` +
+    `${escaparHtml(i.titulo)}${i.variante ? `<br><span style="color:${textoSuave};font-size:13px">${escaparHtml(i.variante)}</span>` : ''}` +
+    `<br><span style="color:${textoSuave};font-size:13px">${detalhe}</span></td>`
+  const visiveis = dados.itens.slice(0, 12)
+  const linhas =
+    visiveis
+      .map((i) => {
+        const quantos = i.restam ?? i.quantidade
+        const detalhe = i.restam !== undefined ? `${quantos} × ${brl(i.preco)} · você separou ${i.quantidade}, restam ${i.restam}` : `${quantos} × ${brl(i.preco)}`
+        return (
+          `<tr>` +
+          `<td width="64" valign="top" style="padding:10px 0;border-bottom:1px solid ${creme}">${fotoDo(i, false)}</td>` +
+          celulaNome(i, corTexto, detalhe) +
+          `<td valign="top" align="right" style="padding:10px 0;border-bottom:1px solid ${creme};font-family:${fonte};font-size:15px;line-height:22px;color:${corTexto};white-space:nowrap">${brl(i.restam !== undefined ? i.preco * i.restam : i.total)}</td>` +
+          `</tr>`
+        )
+      })
+      .join('') +
+    esgotados
+      .slice(0, Math.max(0, 12 - visiveis.length))
+      .map(
+        (i) =>
+          `<tr>` +
+          `<td width="64" valign="top" style="padding:10px 0;border-bottom:1px solid ${creme}">${fotoDo(i, true)}</td>` +
+          celulaNome(i, textoSuave, `Você separou ${i.quantidade}`) +
+          `<td valign="top" align="right" style="padding:10px 0;border-bottom:1px solid ${creme};font-family:${fonte};font-size:13px;line-height:22px;font-weight:700;color:${textoSuave};white-space:nowrap;text-transform:uppercase">Esgotou</td>` +
+          `</tr>`,
       )
-    })
-    .join('')
-  const resto = dados.itens.length - 12
+      .join('')
+  const resto = dados.itens.length + esgotados.length - Math.min(12, dados.itens.length + esgotados.length)
+  const avisoParcial =
+    esgotados.length > 0 && !tudoEsgotado
+      ? `<tr><td colspan="3" style="padding:14px 0 0;font-family:${fonte};font-size:14px;line-height:21px;color:${corTexto}">` +
+        `${esgotados.length === 1 ? 'Uma cerveja esgotou' : 'Algumas cervejas esgotaram'} desde então e ficou de fora. Quer outras opções parecidas? É só responder este e-mail que a gente indica.</td></tr>`
+      : ''
   const cupom = (dados.cupom ?? '').trim()
 
   return (
@@ -600,22 +816,25 @@ export function htmlDoEmailDoCarrinho(dados: DadosDoEmail, marca: MarcaDoEmail):
     `<tr><td style="background:${branco};padding:4px 28px 0">` +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${linhas}` +
     (resto > 0 ? `<tr><td colspan="3" style="padding:10px 0;font-family:${fonte};font-size:13px;color:${textoSuave}">e mais ${resto} ${resto === 1 ? 'item' : 'itens'}</td></tr>` : '') +
-    `<tr><td colspan="2" style="padding:14px 12px 0 0;font-family:${fonte};font-size:15px;font-weight:700;color:${corTexto}">Total do carrinho</td>` +
-    `<td align="right" style="padding:14px 0 0;font-family:${fonte};font-size:17px;font-weight:700;color:${verde};white-space:nowrap">${brl(dados.total)}</td></tr>` +
+    (tudoEsgotado
+      ? ''
+      : `<tr><td colspan="2" style="padding:14px 12px 0 0;font-family:${fonte};font-size:15px;font-weight:700;color:${corTexto}">${parcial ? 'Total do que ainda tem' : 'Total do carrinho'}</td>` +
+        `<td align="right" style="padding:14px 0 0;font-family:${fonte};font-size:17px;font-weight:700;color:${verde};white-space:nowrap">${brl(dados.total)}</td></tr>`) +
+    avisoParcial +
     `</table></td></tr>` +
     // Cupom
     (cupom
       ? `<tr><td style="background:${branco};padding:20px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>` +
         `<td align="center" style="border:2px dashed ${dourado};border-radius:8px;padding:14px 12px;font-family:${fonte};font-size:15px;line-height:22px;color:${corTexto}">` +
         `Use o cupom <strong style="font-size:17px;letter-spacing:1px;color:${verde}">${escaparHtml(cupom)}</strong><br>` +
-        `<span style="font-size:13px;color:${textoSuave}">Pelo botão abaixo ele já entra aplicado.</span></td></tr></table></td></tr>`
+        `<span style="font-size:13px;color:${textoSuave}">${tudoEsgotado ? 'É só usar no fechamento da compra.' : 'Pelo botão abaixo ele já entra aplicado.'}</span></td></tr></table></td></tr>`
       : '') +
     // Botão
     `<tr><td align="center" style="background:${branco};padding:26px 28px 12px">` +
     `<a href="${link}" style="display:inline-block;background:${verde};color:${branco};font-family:${fonte};font-size:16px;font-weight:700;text-decoration:none;border-radius:6px;padding:15px 34px">${escaparHtml(dados.textoBotao)}</a>` +
     `</td></tr>` +
     `<tr><td align="center" style="background:${branco};padding:0 28px 34px;font-family:${fonte};font-size:13px;line-height:20px;color:${textoSuave}">` +
-    `O botão abre o seu carrinho do jeito que você deixou. Dúvidas? É só responder este e-mail.</td></tr>` +
+    `${tudoEsgotado ? 'O botão abre a nossa loja.' : parcial ? 'O botão abre o seu carrinho com o que ainda tem.' : 'O botão abre o seu carrinho do jeito que você deixou.'} Dúvidas? É só responder este e-mail.</td></tr>` +
     // Rodapé (mesmo do layout base do e-mail marketing)
     `<tr><td align="center" style="background:${verde};padding:28px 24px 32px;font-family:${fonte};font-size:12px;line-height:18px;color:${creme}">` +
     `<a href="${escaparHtml(marca.urlDaLoja)}"><img src="${escaparHtml(marca.logo)}" width="64" alt="Cerveja Lenta" style="display:block;border:0;width:64px;height:auto;margin:0 auto 14px"></a>` +

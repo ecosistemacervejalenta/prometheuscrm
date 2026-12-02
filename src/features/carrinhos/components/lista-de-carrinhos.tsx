@@ -97,6 +97,7 @@ function Situacao({ c, rotinas, automacao }: { c: CarrinhoNaTela; rotinas: Rotin
   // O automático vale para este carrinho? (chave geral ligada e, em modo de teste, contato de teste)
   const naRegua =
     c.status === 'aberto' &&
+    !c.esgotadoAvisadoEm &&
     automacao.automacoes_ligadas &&
     (!automacao.modo_teste || (c.email !== null && automacao.emails_teste.includes(c.email)) || (c.whatsapp !== null && automacao.whatsapps_teste.includes(c.whatsapp)))
   const proximo = naRegua
@@ -130,6 +131,7 @@ function Situacao({ c, rotinas, automacao }: { c: CarrinhoNaTela; rotinas: Rotin
       ) : (
         !falha && !proximo && !esperando && <p className="text-suave">{c.status === 'perdido' ? 'Venceu sem nenhum lembrete.' : 'Nenhum lembrete enviado.'}</p>
       )}
+      {c.esgotadoAvisadoEm && <p className="text-suave">Tudo do carrinho esgotou: o cliente foi avisado e convidado a ver outras opções.</p>}
       {esperando && (
         <p className="flex items-start gap-1.5 text-alerta">
           <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
