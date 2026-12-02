@@ -24,6 +24,9 @@ import { acessoMercadoLivre } from './rotina'
  * Quem fala com o grupo é o n8n: o CRM manda o evento mercado_livre.alerta pela fila de webhooks
  * com a mensagem pronta (o mesmo caminho dos avisos de validade dos lotes). Cada coisa avisa uma
  * vez só (tabela ml_alertas, coluna chave) — o Mercado Livre repete notificações.
+ * O Mercado Livre também atrasa ou perde notificações: a conferência a cada 10 min
+ * (conferirAlertasMercadoLivre) pega reclamações, perguntas e mensagens que ficaram sem alerta.
+ * Avaria, extravio, roubo e retorno do envio avisam pela rotina dos casos (casos-sincronizacao).
  *
  * Doc: developers.mercadolivre.com.br/pt_br/produto-receba-notificacoes, /mensagens-post-venda,
  * /gerenciar-reclamacoes.
@@ -429,9 +432,92 @@ export async function processarNotificacaoMercadoLivre(supabase: Admin, aviso: N
 // Conferência periódica (rede de segurança se uma notificação se perder)
 
 const JANELA_CONFERENCIA_MS = 48 * 3600_000
+/** A rotina tem 60 s: o que não couber (conversas) fica para a rodada seguinte, 10 min depois. */
+const ORCAMENTO_CONFERENCIA_MS = 45_000
+/** Conversas relidas a cada rodada: as das vendas destes últimos dias (e as que têm mensagem não lida). */
+const DIAS_DAS_CONVERSAS = 30
+const CONVERSAS_EM_PARALELO = 6
 
 type BuscaReclamacoes = { data?: Reclamacao[] }
 type BuscaPerguntas = { questions?: Pergunta[] }
+type ConversaMl = { messages?: MensagemNova[] | null }
+type NaoLidasMl = { results?: { resource?: string | null; pack_id?: string | number | null }[] | null }
+
+/**
+ * Mensagens de comprador das últimas 48 h que ainda não viraram alerta, da mais antiga para a
+ * mais nova. O Mercado Livre às vezes atrasa ou perde a notificação de mensagem (2026-12-02: uma
+ * chegou 11 min depois e a outra não chegou), então a conferência relê as conversas das vendas
+ * dos últimos 30 dias e as que têm mensagem não lida. Só lê: mark_as_read=false deixa a conversa
+ * como estava para a equipe.
+ */
+export async function mensagensSemAlerta(
+  supabase: Admin,
+  acesso: string,
+  contaId: string,
+  desde: Date,
+  temTempo: () => boolean,
+): Promise<{ ids: string[]; conversas: number; erros: string[] }> {
+  const erros: string[] = []
+  const conversas = new Set<string>()
+  const { data: vendas, error } = await supabase
+    .from('ml_vendas')
+    .select('id')
+    .gte('vendida_em', new Date(Date.now() - DIAS_DAS_CONVERSAS * 86_400_000).toISOString())
+    .order('vendida_em', { ascending: false })
+    .limit(1000)
+  if (error) throw error
+  for (const v of vendas ?? []) conversas.add(String(v.id))
+  // Não lidas: pega também a venda que ainda não entrou na conferência (acabou de acontecer).
+  const naoLidas = await tentar(ml.consultar<NaoLidasMl>(acesso, '/messages/unread?role=seller&tag=post_sale'))
+  for (const r of naoLidas?.results ?? []) {
+    const pacote = String(r.pack_id ?? r.resource?.match(/packs\/(\d+)/)?.[1] ?? '')
+    if (/^\d+$/.test(pacote)) conversas.add(pacote)
+  }
+
+  const achadas = new Map<string, string>() // id da mensagem → quando chegou
+  const fila = [...conversas]
+  let parar = false
+  const trabalhar = async () => {
+    while (fila.length && !parar && temTempo()) {
+      const pacote = fila.shift() as string
+      try {
+        const conversa = await ml.consultar<ConversaMl>(acesso, `/messages/packs/${pacote}/sellers/${contaId}?tag=post_sale&mark_as_read=false&limit=10`)
+        for (const m of conversa?.messages ?? []) {
+          const quando = m.message_date?.created ?? m.message_date?.received
+          if (!m.id || !quando || String(m.from?.user_id ?? '') === contaId) continue
+          if (new Date(quando).getTime() >= desde.getTime()) achadas.set(m.id, quando)
+        }
+      } catch (erro) {
+        if (erro instanceof ml.AutorizacaoExpirada) {
+          parar = true
+          throw erro
+        }
+        const motivo = erro instanceof Error ? erro.message : 'erro'
+        // Limite de chamadas: para e deixa o resto para a próxima rodada.
+        if (/429|too many/i.test(motivo)) parar = true
+        if (erros.length < 3) erros.push(`conversa ${pacote}: ${motivo}`)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONVERSAS_EM_PARALELO }, trabalhar))
+  if (fila.length) erros.push(`${fila.length} conversas ficaram para a próxima rodada`)
+  if (!achadas.size) return { ids: [], conversas: conversas.size, erros }
+
+  const { data: avisados, error: erroAvisados } = await supabase
+    .from('ml_alertas')
+    .select('chave')
+    .in(
+      'chave',
+      [...achadas.keys()].map((id) => `mensagem:${id}`),
+    )
+  if (erroAvisados) throw erroAvisados
+  const jaAvisados = new Set((avisados ?? []).map((a) => a.chave))
+  const ids = [...achadas.entries()]
+    .filter(([id]) => !jaAvisados.has(`mensagem:${id}`))
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([id]) => id)
+  return { ids, conversas: conversas.size, erros }
+}
 
 /** Data no formato que a busca de reclamações exige (com milissegundos e fuso). */
 function dataComMilissegundos(d: Date) {
@@ -439,13 +525,14 @@ function dataComMilissegundos(d: Date) {
 }
 
 /**
- * Reclamações abertas e perguntas sem resposta das últimas 48 h que ainda não viraram alerta.
- * A chave do alerta impede repetir o que já foi avisado.
+ * Reclamações abertas, perguntas sem resposta e mensagens de comprador das últimas 48 h que ainda
+ * não viraram alerta. A chave do alerta impede repetir o que já foi avisado.
  */
 export async function conferirAlertasMercadoLivre(supabase: Admin) {
+  const inicio = Date.now()
   const conta = await acessoMercadoLivre(supabase)
   if (!conta?.contaId) return { conectado: false, novos: 0 }
-  const desde = new Date(Date.now() - JANELA_CONFERENCIA_MS)
+  const desde = new Date(inicio - JANELA_CONFERENCIA_MS)
   let novos = 0
   const erros: string[] = []
 
@@ -494,7 +581,25 @@ export async function conferirAlertasMercadoLivre(supabase: Admin) {
     erros.push(`perguntas: ${e instanceof Error ? e.message : 'erro'}`)
   }
 
-  return { conectado: true, novos, erros }
+  let conversas = 0
+  try {
+    const temTempo = () => Date.now() - inicio < ORCAMENTO_CONFERENCIA_MS
+    const busca = await mensagensSemAlerta(supabase, conta.acesso, conta.contaId, desde, temTempo)
+    conversas = busca.conversas
+    erros.push(...busca.erros.map((e) => `mensagens: ${e}`))
+    for (const id of busca.ids) {
+      const alerta = await alertaDeMensagem(conta.acesso, conta.contaId, `/messages/${id}`).catch((e) => {
+        console.error('[mercado-livre] conferência de mensagem falhou', id, e)
+        return null
+      })
+      if (alerta && (await registrarEEntregar(supabase, alerta))) novos++
+    }
+  } catch (e) {
+    console.error('[mercado-livre] busca de mensagens falhou', e)
+    erros.push(`mensagens: ${e instanceof Error ? e.message : 'erro'}`)
+  }
+
+  return { conectado: true, novos, conversas, erros }
 }
 
 // ---------------------------------------------------------------------------------------------

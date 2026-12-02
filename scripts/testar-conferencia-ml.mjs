@@ -21,7 +21,7 @@ import {
   temPrejuizo,
   ultimaAtualizacao,
 } from '../src/features/conferencia-ml/calculo.ts'
-import { emAnalise, mensagemDoResumoDeCasos, montarCaso, prometeCredito } from '../src/features/conferencia-ml/casos.ts'
+import { emAnalise, mensagemDoAlertaDeEnvio, mensagemDoResumoDeCasos, montarCaso, prometeCredito, tituloDoAlertaDeEnvio } from '../src/features/conferencia-ml/casos.ts'
 
 let falhas = 0
 const igual = (rotulo, atual, esperado) => {
@@ -405,6 +405,29 @@ igual(
   mensagemDoResumoDeCasos([{ tipo: 'extravio', produtos: 'Caixa perdida no Full', pendencias: ['conferir_credito'], valor: 120, valor_loja: 120, prazo: null, venda_id: null }], 'https://crm.test').replace(/\s/g, ' ').includes('R$ 120,00 prometidos: conferir se caiu'),
   true,
 )
+
+const avariaCoberta = montarCaso(casoReal('avaria_coberta'))
+const alertaDeAvaria = mensagemDoAlertaDeEnvio({ ...avariaCoberta, venda_id: 2000000000000001 }, 'https://crm.test/mercado-livre/casos').replace(/\s/g, ' ')
+igual(
+  'alerta de avaria: o que houve, a venda, o valor e que o ML cobriu',
+  ['Pacote avariado no transporte', 'Venda #2000000000000001', 'R$ 167,90 em produtos', 'O Mercado Livre cobriu', 'fica com a loja (R$ 120,04)', 'https://crm.test/mercado-livre/casos'].map((trecho) => alertaDeAvaria.includes(trecho)),
+  [true, true, true, true, true, true],
+)
+igual('alerta de avaria: título curto', tituloDoAlertaDeEnvio({ tipo: 'avaria', venda_id: 2000000000000001 }), 'Avaria no transporte · venda #2000000000000001')
+const alertaDeExtravio = mensagemDoAlertaDeEnvio(
+  { tipo: 'extravio', venda_id: null, comprador: null, produtos: 'Caixa', valor: 100, dinheiro: 'devolvido', valor_loja: 0, valor_devolvido: 100, cobertura: false, liberado: false, produto: 'extraviado', pendencias: ['sem_cobertura'] },
+  'https://crm.test',
+).replace(/\s/g, ' ')
+igual(
+  'alerta de extravio sem cobertura: manda cobrar o Mercado Livre',
+  ['Pacote extraviado', 'R$ 100,00 devolvidos ao comprador *sem cobertura do Mercado Livre*', 'Venda #'].map((trecho) => alertaDeExtravio.includes(trecho)),
+  [true, true, false],
+)
+const alertaDeRetorno = mensagemDoAlertaDeEnvio(
+  { tipo: 'retorno', venda_id: 1, comprador: null, produtos: 'Caixa', valor: 50, dinheiro: 'devolvido', valor_loja: 0, valor_devolvido: 50, cobertura: false, liberado: false, produto: 'voltou', pendencias: ['conferir_produto'] },
+  'https://crm.test',
+).replace(/\s/g, ' ')
+igual('alerta de retorno: pede para conferir o produto', alertaDeRetorno.includes('O produto voltou para a loja: conferir se chegou'), true)
 
 console.log(falhas ? `\n✗ ${falhas} verificação(ões) falharam` : '\n✓ contas da conferência e casos OK')
 process.exit(falhas ? 1 : 0)

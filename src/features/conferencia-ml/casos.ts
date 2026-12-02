@@ -351,3 +351,64 @@ export function mensagemDoResumoDeCasos(casos: CasoNoResumo[], link: string): st
   linhas.push('', `👉 Ver e marcar como conferido: ${link}`)
   return linhas.join('\n')
 }
+
+// ---------------------------------------------------------------------------------------------
+// Alerta no grupo quando um envio não chega ao comprador (avaria, extravio, roubo, retorno)
+
+/** Tipos de caso que nascem do envio (não viram reclamação, então não têm outro alerta). */
+export const TIPOS_DE_ENVIO_NAO_ENTREGUE: TipoDeCaso[] = ['avaria', 'extravio', 'roubo', 'retorno']
+
+const O_QUE_HOUVE_NO_ENVIO: Partial<Record<TipoDeCaso, { titulo: string; frase: string }>> = {
+  avaria: { titulo: 'Avaria no transporte', frase: '💥 *Pacote avariado no transporte* — não foi entregue ao comprador' },
+  extravio: { titulo: 'Extravio no transporte', frase: '❓ *Pacote extraviado no transporte* — não foi entregue ao comprador' },
+  roubo: { titulo: 'Roubo no transporte', frase: '🚫 *Pacote roubado no transporte* — não foi entregue ao comprador' },
+  retorno: { titulo: 'Voltou sem entregar', frase: '↩️ *Pacote voltou sem ser entregue ao comprador*' },
+}
+
+export type CasoDoEnvio = Pick<
+  CasoMl,
+  'tipo' | 'venda_id' | 'comprador' | 'produtos' | 'valor' | 'dinheiro' | 'valor_loja' | 'valor_devolvido' | 'cobertura' | 'liberado' | 'produto' | 'pendencias'
+>
+
+/** Título curto do alerta (lista de alertas no CRM). */
+export const tituloDoAlertaDeEnvio = (c: Pick<CasoMl, 'tipo' | 'venda_id'>) =>
+  `${O_QUE_HOUVE_NO_ENVIO[c.tipo]?.titulo ?? 'Envio não entregue'}${c.venda_id ? ` · venda #${c.venda_id}` : ''}`
+
+/** Onde ficou o dinheiro da venda, em uma linha do WhatsApp. */
+function dinheiroDoEnvio(c: CasoDoEnvio): string {
+  switch (c.dinheiro) {
+    case 'com_a_loja':
+      return c.cobertura
+        ? `✅ O Mercado Livre cobriu: reembolsa o comprador e a venda fica com a loja (${moeda.format(c.valor_loja)}${c.liberado ? '' : ', a liberar'}).`
+        : `✅ ${moeda.format(c.valor_loja)} ficam com a loja.`
+    case 'devolvido':
+      return c.pendencias.includes('sem_cobertura')
+        ? `⚠️ ${moeda.format(c.valor_devolvido)} devolvidos ao comprador *sem cobertura do Mercado Livre* — cobrar o Mercado Livre.`
+        : `↩️ ${moeda.format(c.valor_devolvido)} devolvidos ao comprador.`
+    case 'retido':
+      return `⏳ ${moeda.format(c.valor_loja)} retidos até o Mercado Livre decidir.`
+    case 'parcial':
+      return `⚠️ ${moeda.format(c.valor_devolvido)} devolvidos ao comprador e ${moeda.format(c.valor_loja)} com a loja.`
+    default:
+      return '⏳ O Mercado Livre ainda não definiu o dinheiro desta venda.'
+  }
+}
+
+/** Mensagem do alerta (WhatsApp). `link` abre Mercado Livre › Devoluções e estornos no CRM. */
+export function mensagemDoAlertaDeEnvio(c: CasoDoEnvio, link: string): string {
+  const voltando = c.produto === 'voltando' || c.produto === 'voltou' || c.pendencias.includes('produto_voltando') || c.pendencias.includes('conferir_produto')
+  return [
+    '🚨 *ALERTA · MERCADO LIVRE*',
+    O_QUE_HOUVE_NO_ENVIO[c.tipo]?.frase ?? '📦 *Envio não entregue ao comprador*',
+    '',
+    c.venda_id ? `🧾 Venda #${c.venda_id}${c.comprador ? ` · ${c.comprador}` : ''}` : null,
+    c.produtos ? `📦 ${c.produtos}` : null,
+    c.valor > 0.004 ? `💰 ${moeda.format(c.valor)} em produtos` : null,
+    dinheiroDoEnvio(c),
+    voltando ? `🔁 O produto ${c.produto === 'voltou' ? 'voltou' : 'está voltando'} para a loja: conferir se chegou e em que estado.` : null,
+    '',
+    `👉 Acompanhe em Mercado Livre › Devoluções e estornos: ${link}`,
+  ]
+    .filter((linha): linha is string => linha !== null)
+    .join('\n')
+}

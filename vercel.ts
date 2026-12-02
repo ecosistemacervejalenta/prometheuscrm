@@ -29,7 +29,7 @@ export const config: VercelConfig = {
     { path: '/api/cron/campanhas', schedule: '*/5 * * * *' },
     // Mercado Livre e Shopee: renova o acesso e confere as contas, 1x/dia (o refresh da Shopee vence em 30 dias).
     { path: '/api/cron/marketplaces', schedule: '20 10 * * *' },
-    // Mercado Livre: confere reclamações e perguntas que não viraram alerta no grupo (a cada 10 min).
+    // Mercado Livre: confere reclamações, perguntas e mensagens que não viraram alerta no grupo (a cada 10 min).
     { path: '/api/cron/marketplaces?modo=alertas', schedule: '3,13,23,33,43,53 * * * *' },
     // Mercado Livre: conferência de vendas (quanto o ML paga × custo na Olist) e avisos de prejuízo (a cada 10 min).
     { path: '/api/cron/mercado-livre-vendas', schedule: '6,16,26,36,46,56 * * * *' },

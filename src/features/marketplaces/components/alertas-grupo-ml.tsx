@@ -33,7 +33,7 @@ export function AlertasGrupoMercadoLivre({ alertas, conectado }: { alertas: Aler
     <Card>
       <CardHeader
         titulo="Alertas no grupo do WhatsApp"
-        descricao="Pergunta nova, mensagem de comprador e reclamação no Mercado Livre viram um alerta no grupo da equipe (pelo n8n)."
+        descricao="Pergunta nova, mensagem de comprador, reclamação e envio não entregue (avaria, extravio, roubo) no Mercado Livre viram um alerta no grupo da equipe (pelo n8n)."
         acoes={
           <ActionButton acao={testarAlertaMercadoLivre}>
             <BellRing /> Enviar alerta de teste

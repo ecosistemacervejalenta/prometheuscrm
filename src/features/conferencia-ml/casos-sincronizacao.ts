@@ -19,7 +19,22 @@ import {
   RECLAMACOES_POR_PAGINA,
 } from './api'
 import type { PagamentoMp, PedidoMl } from './calculo'
-import { mensagemDoResumoDeCasos, montarCaso, type CasoMl, type CasoNoResumo, type DetalheDaReclamacao, type PendenciaDoCaso, type ReclamacaoMl, type TipoDeCaso } from './casos'
+import {
+  mensagemDoAlertaDeEnvio,
+  mensagemDoResumoDeCasos,
+  montarCaso,
+  TIPOS_DE_ENVIO_NAO_ENTREGUE,
+  tituloDoAlertaDeEnvio,
+  type CasoDoEnvio,
+  type CasoMl,
+  type CasoNoResumo,
+  type DetalheDaReclamacao,
+  type DinheiroDoCaso,
+  type PendenciaDoCaso,
+  type ProdutoDoCaso,
+  type ReclamacaoMl,
+  type TipoDeCaso,
+} from './casos'
 
 /**
  * Leitura das devoluções e estornos do Mercado Livre (só LÊ). Roda na rotina
@@ -28,7 +43,7 @@ import { mensagemDoResumoDeCasos, montarCaso, type CasoMl, type CasoNoResumo, ty
  *   1. reclamações mexidas desde a última rodada (na primeira, o histórico de 120 dias);
  *   2. casos que ainda têm pendência (o dinheiro foi liberado? a devolução chegou?);
  *   3. vendas da conferência com envio não entregue (avaria, extravio, roubo, retorno) — não
- *      viram reclamação, então só aparecem aqui.
+ *      viram reclamação, então só aparecem aqui (e o alerta no grupo também sai daqui).
  * As chamadas são uma de cada vez: as rotas de reclamação do Mercado Livre limitam por minuto.
  */
 
@@ -239,6 +254,14 @@ export async function sincronizarCasos(supabase: Admin, site: string, orcamentoM
       }
     }
 
+    // Envio não entregue não vira reclamação: o alerta no grupo sai daqui (uma vez por envio).
+    if (!historico) {
+      await avisarEnviosNaoEntregues(supabase, site).catch((erro) => {
+        falhas.push(`alerta de envio: ${mensagemDe(erro)}`)
+        console.error('[casos-ml] alerta de envio não entregue', erro)
+      })
+    }
+
     if (config.casos_resumo_diario) resumo.resumoEnviado = await enviarResumoDiario(supabase, site)
   } catch (erro) {
     resumo.ok = false
@@ -257,6 +280,70 @@ export async function sincronizarCasos(supabase: Admin, site: string, orcamentoM
     })
     .eq('id', 1)
   return resumo
+}
+
+/** Envio não entregue mais antigo que isto não avisa mais (o grupo só recebe o que é novo). */
+const JANELA_DO_ALERTA_DE_ENVIO_MS = 2 * 86_400_000
+
+/**
+ * Avaria, extravio, roubo ou retorno à loja: alerta no grupo da equipe (pelo n8n, como os outros
+ * alertas do Mercado Livre), uma vez por envio — a chave do alerta é a do caso (envio:{id}).
+ * Vai na lista de alertas como "reclamação": é o mesmo tipo de problema e evita mudar o banco.
+ */
+async function avisarEnviosNaoEntregues(supabase: Admin, site: string): Promise<number> {
+  const { data: casos, error } = await supabase
+    .from('ml_casos')
+    .select('chave, tipo, envio_id, venda_id, comprador, produtos, valor, dinheiro, valor_loja, valor_devolvido, cobertura, liberado, produto, pendencias')
+    .eq('origem', 'envio')
+    .in('tipo', TIPOS_DE_ENVIO_NAO_ENTREGUE)
+    .gte('aberto_em', new Date(Date.now() - JANELA_DO_ALERTA_DE_ENVIO_MS).toISOString())
+    .order('aberto_em')
+  if (error) throw error
+  if (!casos?.length) return 0
+  const { data: avisados, error: erroAvisados } = await supabase.from('ml_alertas').select('chave').in('chave', casos.map((c) => c.chave))
+  if (erroAvisados) throw erroAvisados
+  const jaAvisados = new Set((avisados ?? []).map((a) => a.chave))
+
+  const link = linkDosCasos(site)
+  let enviados = 0
+  for (const c of casos) {
+    if (jaAvisados.has(c.chave)) continue
+    const caso: CasoDoEnvio = {
+      tipo: c.tipo as TipoDeCaso,
+      venda_id: c.venda_id,
+      comprador: c.comprador,
+      produtos: c.produtos,
+      valor: Number(c.valor),
+      dinheiro: c.dinheiro as DinheiroDoCaso,
+      valor_loja: Number(c.valor_loja),
+      valor_devolvido: Number(c.valor_devolvido),
+      cobertura: c.cobertura,
+      liberado: c.liberado,
+      produto: c.produto as ProdutoDoCaso,
+      pendencias: c.pendencias as PendenciaDoCaso[],
+    }
+    const { data: eventoId, error: erroAlerta } = await supabase.rpc('registrar_alerta_ml', {
+      p_tipo: 'reclamacao',
+      p_chave: c.chave,
+      p_recurso: c.envio_id ? `/shipments/${c.envio_id}` : null,
+      p_titulo: tituloDoAlertaDeEnvio(caso),
+      p_link: link,
+      p_payload: {
+        mensagem: mensagemDoAlertaDeEnvio(caso, link),
+        botao: { texto: 'Abrir no CRM', url: link },
+        rodape: 'Prometheus CRM · Mercado Livre',
+        tipo: 'reclamacao',
+        titulo: tituloDoAlertaDeEnvio(caso),
+        link,
+      },
+    })
+    if (erroAlerta) throw erroAlerta
+    if (!eventoId) continue
+    const entrega = await entregarEventoAgora(eventoId)
+    if (entrega.status === 'falhou') console.error('[casos-ml] alerta de envio não chegou ao n8n (fica na fila)', c.chave, entrega.erro)
+    enviados++
+  }
+  return enviados
 }
 
 /** Hora cheia agora em Brasília (0–23). */
