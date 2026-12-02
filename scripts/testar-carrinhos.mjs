@@ -91,7 +91,12 @@ igual('webhook: cupons (vazio fica de fora)', c.cupons, ['CERVEJALENTA10'])
 igual('webhook: datas em UTC e não concluído', [c.criado_em, c.atualizado_em, c.concluido_em], ['2026-09-02T13:11:34.000Z', '2026-09-02T13:15:00.000Z', null])
 igual('webhook: aceite de marketing e origem', [c.aceita_marketing, c.origem], [false, 'webhook'])
 igual('webhook: sem imagens (o webhook não manda)', c.imagens, {})
-igual('webhook: sem id não vira carrinho', carrinhoDoWebhook({ email: 'a@b.co' }), null)
+igual('webhook: sem id, token nem cart_token não vira carrinho', carrinhoDoWebhook({ email: 'a@b.co' }), null)
+const webhookAtual = { ...webhook }
+delete webhookAtual.id
+igual('webhook da API atual (sem id): a chave provisória é o cart_token', [carrinhoDoWebhook(webhookAtual).shopify_checkout_id, carrinhoDoWebhook(webhookAtual).cart_token], ['ct:hWNGMpULabc123', 'hWNGMpULabc123'])
+igual('webhook sem id nem cart_token: cai no token', carrinhoDoWebhook({ ...webhookAtual, cart_token: null, abandoned_checkout_url: null }).shopify_checkout_id, 'tk:3c8ff8aaaa')
+igual('webhook sem cart_token no corpo: tira do link', carrinhoDoWebhook({ ...webhookAtual, cart_token: null }).shopify_checkout_id, 'ct:hWNGMpULabc123')
 igual('webhook: corpo estranho não quebra', [carrinhoDoWebhook(null), carrinhoDoWebhook('x'), carrinhoDoWebhook([])], [null, null, null])
 igual('webhook: telefone cai para cobrança, cliente e endereço padrão, nessa ordem', [
   carrinhoDoWebhook({ ...webhook, shipping_address: null }).telefone,

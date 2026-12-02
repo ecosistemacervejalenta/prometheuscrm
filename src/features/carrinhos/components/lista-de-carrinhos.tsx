@@ -213,7 +213,7 @@ function Detalhes({ c, loja }: { c: CarrinhoNaTela; loja: string | null }) {
                 Abrir o cliente no CRM
               </Link>
             )}
-            {admin && (
+            {admin && ((c.status === 'recuperado' && c.pedidoShopifyId) || /^\d+$/.test(c.shopifyCheckoutId)) && (
               <a
                 href={c.status === 'recuperado' && c.pedidoShopifyId ? `${admin}/orders/${c.pedidoShopifyId}` : `${admin}/checkouts/${c.shopifyCheckoutId}`}
                 target="_blank"

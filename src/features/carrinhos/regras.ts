@@ -136,13 +136,18 @@ export function cartTokenDoLink(link: string | null | undefined): string | null 
  */
 export function carrinhoDoWebhook(corpo: unknown): RegistroCarrinho | null {
   const c = objeto(corpo)
-  const id = idNumerico(c?.id)
-  if (!c || !id) return null
+  if (!c) return null
+  const link = linkSeguro(c.abandoned_checkout_url)
+  const cartToken = texto(c.cart_token, 100) ?? cartTokenDoLink(link)
+  const token = texto(c.token, 100)
+  // Na API atual o aviso não traz o id do checkout: a chave provisória é o cart_token (o banco
+  // troca pelo id de verdade quando a conferência traz o mesmo checkout).
+  const id = idNumerico(c.id) ?? (cartToken ? `ct:${cartToken}` : token ? `tk:${token}` : null)
+  if (!id) return null
   const cliente = objeto(c.customer)
   const entrega = objeto(c.shipping_address)
   const cobranca = objeto(c.billing_address)
   const padrao = objeto(cliente?.default_address)
-  const link = linkSeguro(c.abandoned_checkout_url)
 
   const itens: ItemDoCarrinho[] = lista(c.line_items)
     .map((bruto) => {
@@ -166,8 +171,8 @@ export function carrinhoDoWebhook(corpo: unknown): RegistroCarrinho | null {
 
   return {
     shopify_checkout_id: id,
-    token: texto(c.token, 100),
-    cart_token: texto(c.cart_token, 100) ?? cartTokenDoLink(link),
+    token,
+    cart_token: cartToken,
     nome: texto(c.name, 60),
     link,
     email: texto(c.email, 320) ?? texto(cliente?.email, 320),

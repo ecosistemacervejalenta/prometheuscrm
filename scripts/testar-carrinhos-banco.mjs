@@ -738,6 +738,20 @@ expectEq('três checkouts antes da mesma compra: só um fica com o pedido', hist
 expectEq('(os outros saem como substituídos, sem pedido)', historico.filter((h) => h.status === 'substituido' && h.pedido_numero === null).length, 2)
 expectEq('o pedido conta uma vez no resumo', (await um(`select count(*)::int n from carrinhos where pedido_numero = '#1500' and status = 'recuperado'`)).n, 1)
 
+// f) O aviso em tempo real da API atual não traz o id: entra pelo cart_token e vira o mesmo
+//    carrinho que a conferência traz com o id de verdade (sem duplicar).
+await servidor()
+const pelaConferencia = carrinho({ email: 'aovivo@loja.com', ha: 3 })
+const aviso = { ...pelaConferencia, shopify_checkout_id: `ct:${pelaConferencia.cart_token}`, link: null, origem: 'webhook' }
+expectEq('aviso sem id cria o carrinho com a chave provisória', (await registrar(aviso)).situacao, 'novo')
+expectEq('(gravado pela chave do cart_token)', (await um(`select count(*)::int n from carrinhos where shopify_checkout_id = $1`, [aviso.shopify_checkout_id])).n, 1)
+expectEq('a conferência traz o mesmo checkout com o id: atualiza o mesmo carrinho', (await registrar({ ...pelaConferencia, origem: 'leitura', atualizado_em: new Date(Date.now() + 1000).toISOString() })).situacao, 'atualizado')
+const umSo = await q(`select shopify_checkout_id, link_recuperacao is not null tem_link from carrinhos where shopify_cart_token = $1`, [pelaConferencia.cart_token])
+expectEq('um carrinho só, com o id de verdade e o link da conferência', umSo, [{ shopify_checkout_id: pelaConferencia.shopify_checkout_id, tem_link: true }])
+expectEq('um aviso novo sem id acha o carrinho pelo cart_token', (await registrar({ ...aviso, total: 99, atualizado_em: new Date(Date.now() + 2000).toISOString() })).situacao, 'atualizado')
+expectEq('(continua um só, com o valor novo)', await q(`select shopify_checkout_id, total::float t from carrinhos where shopify_cart_token = $1`, [pelaConferencia.cart_token]), [{ shopify_checkout_id: pelaConferencia.shopify_checkout_id, t: 99 }])
+expectEq('o pedido acha o carrinho do aviso pelo token do checkout', await pedido({ pedido_id: '8901', numero: '#1600', valor: 99, checkout_token: aviso.token, criado_em: new Date(Date.now() + 3000).toISOString() }), (await linha(pelaConferencia.shopify_checkout_id)).id)
+
 // d) Validade × espera: reduzir a validade com rotina ligada mais longa é recusado.
 await como(ana)
 const r6d = (await um(`insert into carrinho_rotinas (nome, canal, espera_minutos, mensagem, assunto) values ('E-mail 6 dias', 'email', 8640, 'Volte para o carrinho.', 'Ainda quer?') returning id`)).id
