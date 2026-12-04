@@ -353,6 +353,8 @@ export type TipoMovimento =
   | 'tratativa'
   | 'balanco'
   | 'falha_balanco'
+  | 'pedido_cancelado'
+  | 'devolucao'
 
 export type MovimentoDoLote = {
   id: number
@@ -362,7 +364,7 @@ export type MovimentoDoLote = {
   saldo: number | null
   estoque_antes: number | null
   estoque_depois: number | null
-  /** rotina | aviso_olist | botao | salvar_lote | cadastro | conferencia | manual | alteracao_direta | balanco */
+  /** rotina | aviso_olist | botao | salvar_lote | cadastro | conferencia | manual | alteracao_direta | balanco | cancelamento | devolucao */
   origem: string | null
   /** O que mudou, campo a campo, e outras informações do evento. */
   detalhes: Record<string, unknown>

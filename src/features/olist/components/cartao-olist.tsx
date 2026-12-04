@@ -127,8 +127,9 @@ export function GuiaOlist({ status, site }: { status: StatusOlist; site: string 
             conteudo: (
               <>
                 Em <strong>Menu › Configurações › aba Geral › Aplicativos › + novo aplicativo</strong>. Em permissões, marque{' '}
-                <strong>Leitura</strong> em <strong>Pedidos</strong> e <strong>Produtos</strong>, e <strong>Leitura e Escrita</strong> em{' '}
-                <strong>Estoque</strong>.
+                <strong>Leitura</strong> em <strong>Produtos</strong>, e <strong>Leitura e Escrita</strong> em <strong>Estoque</strong> e em{' '}
+                <strong>Pedidos</strong> (o CRM só usa a escrita em pedidos para estornar o estoque de pedido cancelado, depois que a equipe
+                aprova em Lotes e validades › Cancelamentos).
               </>
             ),
           },

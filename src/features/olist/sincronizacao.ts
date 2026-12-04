@@ -38,7 +38,7 @@ export type ResultadoSincronizacao =
   | { ok: false; codigo: 'nao_conectado' | 'em_andamento' | 'erro'; motivo: string }
 
 /** "AAAA-MM-DD HH:mm:ss" no horário de Brasília (formato do filtro dataAtualizacao). */
-function dataHoraBrasilia(data: Date): string {
+export function dataHoraBrasilia(data: Date): string {
   const partes = new Intl.DateTimeFormat('en-CA', {
     timeZone: FUSO,
     year: 'numeric',

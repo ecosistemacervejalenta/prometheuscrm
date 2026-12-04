@@ -2,6 +2,7 @@ import 'server-only'
 
 import { after } from 'next/server'
 
+import type { ResultadoDaDevolucao } from '@/features/lotes/cancelamentos'
 import type { ResultadoDoBalanco } from '@/features/lotes/olist'
 import { envServidor } from '@/lib/env.server'
 import { urlDaRequisicao } from '@/lib/url'
@@ -27,6 +28,9 @@ export type PedidoRotinaEstoque =
   // Balanço de estoque (a única escrita dos lotes na Olist): pelo id do registro em lotes_balancos,
   // nunca por um número avulso.
   | { acao: 'lote-balanco'; balanco: number }
+  // Pedido cancelado: estorno do estoque do pedido na Olist, pelo id do caso em lotes_cancelamentos
+  // que a equipe aprovou — nunca por um pedido avulso.
+  | { acao: 'lote-cancelamento'; cancelamento: string }
 
 export type RespostaRotinaEstoque =
   | ({ ok: true } & PaginaBuscaComEstoque)
@@ -36,6 +40,7 @@ export type RespostaRotinaEstoque =
   | { ok: true; produtoAchado: ProdutoAchadoOlist | null }
   | { ok: true; produtosGtin: ProdutoAchadoOlist[] }
   | { ok: true; balanco: ResultadoDoBalanco }
+  | { ok: true; cancelamento: ResultadoDaDevolucao }
   | { ok: boolean; mensagem: string }
 
 export async function pedirARotinaEstoque(pedido: PedidoRotinaEstoque, site?: string): Promise<RespostaRotinaEstoque> {

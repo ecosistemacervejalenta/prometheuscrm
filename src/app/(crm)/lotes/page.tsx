@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { BellRing, CalendarClock, PackageCheck, RefreshCw, RotateCcw, SearchX, Send } from 'lucide-react'
+import { BellRing, CalendarClock, PackageCheck, PackageX, RefreshCw, RotateCcw, SearchX, Send } from 'lucide-react'
 
 import { ActionButton } from '@/components/ui/action-button'
+import { Alert } from '@/components/ui/alert'
 import { ButtonLink } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -14,6 +15,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { testarAvisoNoGrupo } from '@/features/lotes/actions-avisos'
 import { BuscaPorCodigo } from '@/features/lotes/components/busca-por-codigo'
 import { PainelValidades } from '@/features/lotes/components/painel-validades'
+import { contarCancelamentosAbertos } from '@/features/lotes/queries-cancelamentos'
 import { FREQUENCIA_LEITURA, quandoLeu, resumoLeituras } from '@/features/lotes/leitura'
 import { SeloValidade } from '@/features/lotes/components/selo-validade'
 import {
@@ -74,7 +76,7 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
   const filtro = FILTROS_LOTES.find((f) => f === situacaoDaUrl)
   const pagina = Math.max(1, Math.floor(Number(param(busca.pagina))) || 1)
 
-  const cervejas = await listarCervejasDosLotes()
+  const [cervejas, cancelamentos] = await Promise.all([listarCervejasDosLotes(), contarCancelamentosAbertos()])
   const resumo = resumoDosLotes(cervejas)
   const leituras = resumoLeituras(cervejas)
 
@@ -121,6 +123,12 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
         titulo="Lotes e validades"
         acoes={
           <>
+            <ButtonLink href="/lotes/cancelamentos" tamanho="md" variante={cancelamentos.decidir ? 'escuro' : undefined}>
+              <PackageX /> Cancelamentos
+              {cancelamentos.decidir + cancelamentos.emTransito > 0 && (
+                <span className="tipo-dado rounded-md bg-volt px-1.5 text-[11px] text-ink">{cancelamentos.decidir + cancelamentos.emTransito}</span>
+              )}
+            </ButtonLink>
             <ButtonLink href="/lotes/avisos" tamanho="md">
               <BellRing /> Avisos no grupo
             </ButtonLink>
@@ -153,6 +161,16 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
           )
         }
       />
+
+      {cancelamentos.decidir > 0 && (
+        <Alert tom="alerta" titulo={`${plural(cancelamentos.decidir, 'pedido cancelado espera', 'pedidos cancelados esperam')} decisão sobre o estoque`} className="mb-4 lg:mb-6">
+          O estoque não volta sozinho na Olist.{' '}
+          <Link href="/lotes/cancelamentos" className="font-semibold text-ink underline">
+            Diga onde está o produto
+          </Link>
+          .
+        </Alert>
+      )}
 
       <Card className="mb-4 p-4 lg:mb-6 lg:p-5">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center lg:gap-6">

@@ -112,7 +112,7 @@ export function eventoDaTratativa(aviso: DadosDoAviso, tratativa: { autor: strin
 }
 
 /** Hora cheia agora em Brasília (0–23). */
-function horaDeBrasilia(): number {
+export function horaDeBrasilia(): number {
   return Number(new Intl.DateTimeFormat('en-US', { timeZone: FUSO, hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
 }
 

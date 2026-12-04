@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { verificarChave } from '@/features/integracoes/api-auth'
 import { processarAvisosDeValidade } from '@/features/lotes/avisos'
+import { conferirCancelamentos, devolverEstoqueDoCancelamento } from '@/features/lotes/cancelamentos'
 import {
   atualizarEstoqueDasCervejasDosLotes,
   consultarGtinNaOlist,
@@ -24,11 +25,14 @@ export const maxDuration = 300
  *   GET  → Vercel Cron a cada 5 min (vercel.ts): vence caixas sem pagamento, envia a fila de
  *          lançamentos e atualiza o estoque das pré-vendas ativas. No fim, relê o estoque de
  *          algumas cervejas do módulo Lotes e validades (só consulta), confere em qual canal saiu
- *          cada baixa nova do histórico (pedidos da Olist, só consulta) e manda ao n8n os avisos
- *          de validade dos lotes (grupo da equipe), das 8h às 20h.
+ *          cada baixa nova do histórico (pedidos da Olist, só consulta), abre os casos dos pedidos
+ *          cancelados na Olist (só consulta; a equipe aprova a volta do estoque) e manda ao n8n os
+ *          avisos de validade e de cancelamento (grupo da equipe), das 8h às 20h.
  *   POST → pedidos da tela: { acao: 'buscar', termo, offset? } | { acao: 'detalhes', ids } | { acao: 'produto', id } |
  *          { acao: 'processar' } | { acao: 'lote-sku', sku } | { acao: 'lote-gtin', gtin } | { acao: 'lote-produto', id } |
- *          { acao: 'lote-balanco', balanco } (envia à Olist o balanço registrado em lotes_balancos).
+ *          { acao: 'lote-balanco', balanco } (envia à Olist o balanço registrado em lotes_balancos) |
+ *          { acao: 'lote-cancelamento', cancelamento } (estorna na Olist o estoque do pedido cancelado
+ *          cuja devolução a equipe aprovou em lotes_cancelamentos).
  */
 export async function GET(request: NextRequest) {
   const negado = verificarChave(request, envServidor.cronSecret, 'CRON_SECRET')
@@ -52,7 +56,16 @@ export async function GET(request: NextRequest) {
           return null
         })
       : null
-    resposta = { ...rotina, lotes, vendasDasBaixas }
+    // Pedidos cancelados na Olist: o estoque só volta com a aprovação da equipe (aviso no grupo).
+    const cancelamentos = rotina.ok
+      ? await urlDoSite()
+          .then((site) => conferirCancelamentos(site))
+          .catch((e) => {
+            if (!(e instanceof OlistNaoConectado)) console.error('[lotes] cancelamentos', e)
+            return null
+          })
+      : null
+    resposta = { ...rotina, lotes, vendasDasBaixas, cancelamentos }
   } catch (e) {
     console.error('[olist-estoque] rotina falhou', e)
     resposta = { ok: false, motivo: e instanceof Error ? e.message : 'erro' }
@@ -117,6 +130,14 @@ export async function POST(request: NextRequest) {
         if (!Number.isSafeInteger(pedido.balanco) || pedido.balanco <= 0) return NextResponse.json({ ok: false, mensagem: 'Balanço inválido.' }, { status: 400 })
         resposta = { ok: true, balanco: await enviarBalancoParaOlist(pedido.balanco) }
         break
+      case 'lote-cancelamento': {
+        const id = String(pedido.cancelamento ?? '')
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+          return NextResponse.json({ ok: false, mensagem: 'Cancelamento inválido.' }, { status: 400 })
+        }
+        resposta = { ok: true, cancelamento: await devolverEstoqueDoCancelamento(id, await urlDoSite()) }
+        break
+      }
       default:
         return NextResponse.json({ ok: false, mensagem: 'Pedido inválido.' }, { status: 400 })
     }

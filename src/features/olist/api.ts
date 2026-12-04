@@ -88,14 +88,20 @@ type OpcoesRequisicao = {
 }
 
 /**
- * TRAVA DE ESCRITA — a Olist é o ERP da empresa. O CRM só LÊ a Olist, com UMA exceção: lançar
- * estoque (POST /estoque/{id}, o mesmo que "Lançar estoque" na tela da Olist): entrada e saída
- * (pré-vendas) e balanço (contagem do módulo Lotes e validades — autorizado pelo dono da loja em
- * 2026-11-27; testado no produto clone: troca só o saldo, o cadastro fica idêntico).
- * Nada de cadastro de produto (descrição, peso, EAN, preços, custo...), pedidos ou notas.
+ * TRAVA DE ESCRITA — a Olist é o ERP da empresa. O CRM só LÊ a Olist, com DUAS exceções, ambas
+ * só de estoque:
+ *   1. lançar estoque (POST /estoque/{id}, o mesmo que "Lançar estoque" na tela da Olist): entrada
+ *      e saída (pré-vendas) e balanço (contagem do módulo Lotes e validades — autorizado pelo dono
+ *      da loja em 2026-11-27; testado no produto clone: troca só o saldo, o cadastro fica idêntico);
+ *   2. estornar o estoque de um pedido cancelado (POST /pedidos/{id}/estornar-estoque, sem corpo —
+ *      o mesmo "estornar estoque" da tela do pedido na Olist), só depois que alguém da equipe
+ *      aprovou em Lotes e validades › Cancelamentos (autorizado pelo dono da loja em 2026-12-04).
+ *      Não muda a situação, os itens, os valores nem nada mais do pedido.
+ * Nada de cadastro de produto (descrição, peso, EAN, preços, custo...), dados de pedido ou notas.
  * Qualquer outra escrita é barrada aqui, antes de sair do servidor. Não afrouxe esta trava.
  */
 const ESCRITA_PERMITIDA = /^\/estoque\/\d+$/
+const ESTORNO_DE_PEDIDO = /^\/pedidos\/\d+\/estornar-estoque$/
 const CAMPOS_DO_LANCAMENTO = new Set(['tipo', 'quantidade', 'precoUnitario', 'observacoes'])
 /** Teto de um balanço (o total contado de uma cerveja): acima disso é erro de digitação. */
 export const MAX_BALANCO_OLIST = 100_000
@@ -109,6 +115,10 @@ function conferirEscritaOlist(metodo: string, caminho: string, corpo: unknown) {
   }
   const bloquear = (motivo: string) => {
     throw new EscritaBloqueadaOlist(`Bloqueado pela trava de escrita da Olist (${metodo} ${caminho.split('?')[0]}): ${motivo}`)
+  }
+  if (metodo === 'POST' && ESTORNO_DE_PEDIDO.test(caminho)) {
+    if (corpo !== undefined) bloquear('o estorno de estoque do pedido não leva dados.')
+    return
   }
   if (metodo !== 'POST' || !ESCRITA_PERMITIDA.test(caminho)) bloquear('o CRM só pode lançar estoque.')
   if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) bloquear('lançamento sem dados.')
@@ -163,7 +173,9 @@ async function requisicao(caminho: string, accessToken: string, opcoes: OpcoesRe
     if (resposta.status === 401) throw new ErroApiOlist('Olist recusou o token de acesso (401).', 401)
     if (resposta.status === 403) {
       throw new ErroApiOlist(
-        'A Olist negou o acesso (403): libere Produtos e Estoque no aplicativo do CRM na Olist e reconecte em Configurações › Olist ERP.',
+        ESTORNO_DE_PEDIDO.test(caminho)
+          ? 'A Olist negou o estorno (403): o aplicativo do CRM na Olist precisa de Leitura e Escrita em Pedidos. Libere lá e reconecte em Configurações › Olist ERP.'
+          : 'A Olist negou o acesso (403): libere Produtos e Estoque no aplicativo do CRM na Olist e reconecte em Configurações › Olist ERP.',
         403,
       )
     }
@@ -603,6 +615,17 @@ export async function lancarBalancoEstoqueOlist(
     },
   })) as { idLancamento?: number } | null
   return typeof r?.idLancamento === 'number' ? r.idLancamento : null
+}
+
+/**
+ * ESTORNO DE ESTOQUE de um pedido cancelado: devolve ao estoque da Olist o que o pedido tinha
+ * baixado (o mesmo "estornar estoque" da tela do pedido na Olist). Só a devolução aprovada em
+ * Lotes e validades › Cancelamentos chama (lotes/cancelamentos.ts, a partir de um caso aprovado).
+ * Não muda mais nada do pedido. A Olist responde 204 (sem corpo) quando estorna.
+ */
+export async function estornarEstoqueDoPedidoOlist(accessToken: string, pedidoId: number): Promise<void> {
+  if (!Number.isSafeInteger(pedidoId) || pedidoId <= 0) throw new EscritaBloqueadaOlist('Bloqueado: pedido inválido para o estorno de estoque.')
+  await requisicao(`/pedidos/${pedidoId}/estornar-estoque`, accessToken, { metodo: 'POST', esperarLimite: false })
 }
 
 // -----------------------------------------------------------------------------

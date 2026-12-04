@@ -8,6 +8,8 @@ import {
   Info,
   PackagePlus,
   PackageX,
+  PackageMinus,
+  PackageOpen,
   Pencil,
   PencilLine,
   Plus,
@@ -45,6 +47,8 @@ const VISUAL: Record<TipoMovimento, { icone: LucideIcon; classe: string }> = {
   tratativa: { icone: CircleCheck, classe: 'bg-sucesso-50 text-sucesso' },
   balanco: { icone: ClipboardCheck, classe: 'bg-ink text-white' },
   falha_balanco: { icone: CircleAlert, classe: 'bg-perigo-50 text-perigo' },
+  pedido_cancelado: { icone: PackageMinus, classe: 'bg-alerta-50 text-alerta' },
+  devolucao: { icone: PackageOpen, classe: 'bg-sucesso-50 text-sucesso' },
 }
 
 const FAIXAS: Record<string, string> = { alerta: 'Alerta (16 a 30 dias)', atencao: 'Atenção (8 a 15 dias)', critico: 'Crítico (até 7 dias)' }
@@ -60,6 +64,8 @@ const ORIGENS: Record<string, string> = {
   alteracao_direta: 'alteração direta no banco (fora do CRM)',
   leitura: 'leitura da Olist',
   balanco: 'balanço de estoque',
+  cancelamento: 'pedido cancelado na Olist',
+  devolucao: 'devolução de pedido cancelado',
 }
 
 /** Nome do canal como a equipe fala (a cor é a mesma do painel de vendas). */
@@ -132,6 +138,14 @@ function vendasDaBaixa(d: Record<string, unknown>, criadoEm: string): VendasDaBa
       ]
     }),
   }
+}
+
+/** "Pedido 1234 (Shopee)" — o pedido da Olist de um evento de cancelamento. */
+function pedidoDoCancelamento(d: Record<string, unknown>): string {
+  const pedido = numero(d.pedido)
+  const canal = texto(d.canal)
+  const nomeDoCanal = canal ? (NOMES_DOS_CANAIS[canal] ?? texto(d.ecommerce) ?? 'outro canal') : null
+  return `Pedido ${pedido === null ? 'da Olist' : pedido}${nomeDoCanal ? ` (${nomeDoCanal})` : ''}`
 }
 
 type Descricao = { titulo: string; complemento?: string; destaque?: 'entrada' | 'saida' | 'erro'; vendas?: VendasDaBaixa }
@@ -273,6 +287,41 @@ function descrever(m: MovimentoDoLote): Descricao {
             : `Balanço de estoque sem confirmação${total === null ? '' : ` (seriam ${un(total)})`}: confira o estoque na Olist`,
         complemento: texto(d.erro) ?? undefined,
         destaque: 'erro',
+      }
+    }
+    case 'pedido_cancelado': {
+      const pedido = pedidoDoCancelamento(d)
+      const unidades = numero(d.unidades)
+      const qtd = unidades === null ? 'as unidades' : un(unidades)
+      switch (texto(d.situacao)) {
+        case 'em_transito':
+          return { titulo: `${pedido} cancelado está em trânsito: ${qtd} voltam ao estoque quando chegar` }
+        case 'sem_devolucao':
+          return { titulo: `${pedido} cancelado: ${qtd} não voltam ao estoque`, complemento: texto(d.motivo) ?? undefined }
+        case 'devolucao_recusada':
+          return { titulo: `A Olist não estornou o estoque do ${pedido.toLowerCase()} (nada mudou lá)`, complemento: texto(d.erro) ?? undefined, destaque: 'erro' }
+        case 'devolucao_a_conferir':
+          return { titulo: `Estorno do ${pedido.toLowerCase()} sem confirmação: confira o estoque na Olist`, complemento: texto(d.erro) ?? undefined, destaque: 'erro' }
+        default:
+          return {
+            titulo: `${pedido} cancelado: ${qtd} esperam a decisão da equipe`,
+            complemento: 'O estoque não volta sozinho na Olist: decida em Lotes e validades › Cancelamentos.',
+          }
+      }
+    }
+    case 'devolucao': {
+      const olistAntes = numero(d.olist_antes)
+      const olistDepois = numero(d.olist_depois)
+      return {
+        titulo: `${pedidoDoCancelamento(d)} cancelado: ${un(m.quantidade ?? 0)} voltaram ao estoque ${m.lote ? `no lote ${m.lote}` : 'sem lote'}`,
+        complemento: [
+          texto(d.onde) === 'retornou' ? 'O produto voltou do trânsito.' : 'O produto estava na empresa.',
+          m.estoque_antes !== null && m.estoque_depois !== null ? `Estoque no CRM ${formatarNumero(m.estoque_antes)} → ${un(m.estoque_depois)}.` : null,
+          olistAntes !== null && olistDepois !== null ? `Na Olist, na hora do estorno: ${formatarNumero(olistAntes)} → ${un(olistDepois)}.` : null,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        destaque: 'entrada',
       }
     }
     case 'cerveja_removida': {

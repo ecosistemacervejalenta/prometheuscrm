@@ -40,8 +40,9 @@ export type ResultadoVendasDasBaixas = {
   motivo?: string
 }
 
-type Componente = { id: number; sku: string | null; quantidade: number }
-type ItemParaGravar = {
+/** Uma cerveja de dentro de um kit (quantidade por kit). */
+export type Componente = { id: number; sku: string | null; nome: string | null; quantidade: number }
+export type ItemParaGravar = {
   olist_produto_id: number
   sku: string | null
   quantidade: number
@@ -53,9 +54,9 @@ type ItemParaGravar = {
 /** Componentes de um kit como ficam gravados em olist_custos.componentes. */
 function componentesGravados(valor: unknown): Componente[] {
   if (!Array.isArray(valor)) return []
-  return (valor as Array<{ olist_id?: unknown; sku?: unknown; quantidade?: unknown }>).flatMap((c) =>
+  return (valor as Array<{ olist_id?: unknown; sku?: unknown; nome?: unknown; quantidade?: unknown }>).flatMap((c) =>
     typeof c?.olist_id === 'number' && Number(c.quantidade) > 0
-      ? [{ id: c.olist_id, sku: typeof c.sku === 'string' ? c.sku : null, quantidade: Number(c.quantidade) }]
+      ? [{ id: c.olist_id, sku: typeof c.sku === 'string' ? c.sku : null, nome: typeof c.nome === 'string' ? c.nome : null, quantidade: Number(c.quantidade) }]
       : [],
   )
 }
@@ -65,7 +66,7 @@ function componentesGravados(valor: unknown): Componente[] {
  * produto vem do catálogo de custos (olist_custos, que tem todos os produtos da Olist); a
  * composição é lida na Olist uma vez por kit e fica guardada no catálogo.
  */
-async function kitsDoPedido(supabase: Admin, token: string, ids: number[], memoria: Map<number, Componente[]>): Promise<void> {
+export async function kitsDoPedido(supabase: Admin, token: string, ids: number[], memoria: Map<number, Componente[]>): Promise<void> {
   const novos = ids.filter((id) => !memoria.has(id))
   if (novos.length === 0) return
   const [{ data: catalogo, error }, { data: noControle }] = await Promise.all([
@@ -86,7 +87,7 @@ async function kitsDoPedido(supabase: Admin, token: string, ids: number[], memor
     if (componentes.length === 0) {
       await esperar(PAUSA_ENTRE_CHAMADAS_MS)
       const lidos = await obterComponentesDoKitOlist(token, id)
-      componentes = lidos.map((c) => ({ id: c.id, sku: c.sku, quantidade: c.quantidade }))
+      componentes = lidos.map((c) => ({ id: c.id, sku: c.sku, nome: c.nome, quantidade: c.quantidade }))
       if (produto && lidos.length) {
         await supabase
           .from('olist_custos')
@@ -102,7 +103,7 @@ async function kitsDoPedido(supabase: Admin, token: string, ids: number[], memor
 }
 
 /** Uma linha por produto cujo estoque sai (somando repetidos); kit vira as cervejas dele. */
-function itensParaGravar(itens: Array<{ id: number; sku: string | null; nome: string; quantidade: number }>, kits: Map<number, Componente[]>): ItemParaGravar[] {
+export function itensParaGravar(itens: Array<{ id: number; sku: string | null; nome: string; quantidade: number }>, kits: Map<number, Componente[]>): ItemParaGravar[] {
   const linhas = new Map<string, ItemParaGravar>()
   const somar = (linha: ItemParaGravar) => {
     const chave = `${linha.olist_produto_id}|${linha.kit_olist_id ?? ''}`

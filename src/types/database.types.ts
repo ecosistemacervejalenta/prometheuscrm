@@ -2994,6 +2994,8 @@ export type Database = {
           erro_estoque: string | null
           erro_estoque_em: string | null
           renovando_token_desde: string | null
+          cancelamentos_desde: string | null
+          cancelamentos_conferidos_ate: string | null
         }
         Insert: {
           access_expira_em?: string | null
@@ -3011,6 +3013,8 @@ export type Database = {
           erro_estoque?: string | null
           erro_estoque_em?: string | null
           renovando_token_desde?: string | null
+          cancelamentos_desde?: string | null
+          cancelamentos_conferidos_ate?: string | null
         }
         Update: {
           access_expira_em?: string | null
@@ -3028,6 +3032,8 @@ export type Database = {
           erro_estoque?: string | null
           erro_estoque_em?: string | null
           renovando_token_desde?: string | null
+          cancelamentos_desde?: string | null
+          cancelamentos_conferidos_ate?: string | null
         }
         Relationships: [
           {
@@ -3647,6 +3653,141 @@ export type Database = {
             columns: ["cerveja_id"]
             isOneToOne: false
             referencedRelation: "lotes_cervejas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lotes_cancelamentos: {
+        Row: {
+          atualizado_em: string
+          aviso_evento_id: string | null
+          canal: string
+          data_pedido: string | null
+          destinos: Json | null
+          detectado_em: string
+          devolucao_iniciada_em: string | null
+          devolucao_pedida_em: string | null
+          devolucao_por: string | null
+          devolvido_em: string | null
+          ecommerce: string | null
+          em_transito_desde: string | null
+          em_transito_por: string | null
+          erro: string | null
+          erro_em: string | null
+          estoques: Json | null
+          id: string
+          itens: Json | null
+          itens_lidos_em: string | null
+          numero: number | null
+          numero_ecommerce: string | null
+          pedido_id: number
+          resolvido_em: string | null
+          sem_devolucao_motivo: string | null
+          sem_devolucao_por: string | null
+          status: string
+          teste: boolean
+          ultimo_aviso_evento_id: string | null
+          ultimo_aviso_status: string | null
+          valor: number | null
+        }
+        Insert: {
+          atualizado_em?: string
+          aviso_evento_id?: string | null
+          canal: string
+          data_pedido?: string | null
+          destinos?: Json | null
+          detectado_em?: string
+          devolucao_iniciada_em?: string | null
+          devolucao_pedida_em?: string | null
+          devolucao_por?: string | null
+          devolvido_em?: string | null
+          ecommerce?: string | null
+          em_transito_desde?: string | null
+          em_transito_por?: string | null
+          erro?: string | null
+          erro_em?: string | null
+          estoques?: Json | null
+          id?: string
+          itens?: Json | null
+          itens_lidos_em?: string | null
+          numero?: number | null
+          numero_ecommerce?: string | null
+          pedido_id: number
+          resolvido_em?: string | null
+          sem_devolucao_motivo?: string | null
+          sem_devolucao_por?: string | null
+          status?: string
+          teste?: boolean
+          ultimo_aviso_evento_id?: string | null
+          ultimo_aviso_status?: string | null
+          valor?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          aviso_evento_id?: string | null
+          canal?: string
+          data_pedido?: string | null
+          destinos?: Json | null
+          detectado_em?: string
+          devolucao_iniciada_em?: string | null
+          devolucao_pedida_em?: string | null
+          devolucao_por?: string | null
+          devolvido_em?: string | null
+          ecommerce?: string | null
+          em_transito_desde?: string | null
+          em_transito_por?: string | null
+          erro?: string | null
+          erro_em?: string | null
+          estoques?: Json | null
+          id?: string
+          itens?: Json | null
+          itens_lidos_em?: string | null
+          numero?: number | null
+          numero_ecommerce?: string | null
+          pedido_id?: number
+          resolvido_em?: string | null
+          sem_devolucao_motivo?: string | null
+          sem_devolucao_por?: string | null
+          status?: string
+          teste?: boolean
+          ultimo_aviso_evento_id?: string | null
+          ultimo_aviso_status?: string | null
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lotes_cancelamentos_aviso_evento_id_fkey"
+            columns: ["aviso_evento_id"]
+            isOneToOne: false
+            referencedRelation: "eventos_integracao"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lotes_cancelamentos_devolucao_por_fkey"
+            columns: ["devolucao_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lotes_cancelamentos_em_transito_por_fkey"
+            columns: ["em_transito_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lotes_cancelamentos_sem_devolucao_por_fkey"
+            columns: ["sem_devolucao_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lotes_cancelamentos_ultimo_aviso_evento_id_fkey"
+            columns: ["ultimo_aviso_evento_id"]
+            isOneToOne: false
+            referencedRelation: "eventos_integracao"
             referencedColumns: ["id"]
           },
         ]
@@ -7043,6 +7184,51 @@ export type Database = {
       iniciar_balanco_dos_lotes: {
         Args: { p_cerveja_id: string; p_contagem: Json }
         Returns: Json
+      }
+      registrar_cancelamento_do_pedido: {
+        Args: { p_pedido_id: number; p_teste?: boolean }
+        Returns: string
+      }
+      gravar_itens_do_cancelamento: {
+        Args: { p_id: string; p_itens: Json; p_numero_ecommerce: string | null }
+        Returns: boolean
+      }
+      marcar_cancelamento_em_transito: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      marcar_cancelamento_sem_devolucao: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: undefined
+      }
+      iniciar_devolucao_do_cancelamento: {
+        Args: { p_destinos?: Json; p_id: string }
+        Returns: Json
+      }
+      concluir_devolucao_do_cancelamento: {
+        Args: { p_estoques: Json; p_id: string }
+        Returns: undefined
+      }
+      falhar_devolucao_do_cancelamento: {
+        Args: { p_erro: string; p_estoques?: Json | null; p_id: string; p_status: string }
+        Returns: undefined
+      }
+      enfileirar_aviso_cancelamento: {
+        Args: { p_id: string; p_payload: Json; p_tipo: string }
+        Returns: string | null
+      }
+      lotes_para_devolucao: {
+        Args: { p_id: string }
+        Returns: Json
+      }
+      unidades_do_cancelamento: {
+        Args: { p_itens: Json }
+        Returns: {
+          nome: string
+          olist_id: number
+          quantidade: number
+          sku: string
+        }[]
       }
       enfileirar_aviso_lote: {
         Args: { p_alerta_id: string; p_payload: Json; p_tipo: string; p_tratativa_id: string | null }

@@ -92,6 +92,8 @@ const EVENTOS_VALIDOS = [
   'atendimento.transferido',
   'lote.alerta_validade',
   'lote.tratativa_registrada',
+  'lote.pedido_cancelado',
+  'lote.cancelamento_tratado',
   'carrinho.abandonado',
   'carrinho.recuperado',
 ] as const

@@ -175,6 +175,8 @@ const EVENTOS = [
   { valor: 'atendimento.transferido', rotulo: 'WhatsApp: atendimento transferido' },
   { valor: 'lote.alerta_validade', rotulo: 'Lotes: validade em alerta, atenção ou crítico' },
   { valor: 'lote.tratativa_registrada', rotulo: 'Lotes: tratativa registrada' },
+  { valor: 'lote.pedido_cancelado', rotulo: 'Lotes: pedido cancelado na Olist (aprovar a volta do estoque)' },
+  { valor: 'lote.cancelamento_tratado', rotulo: 'Lotes: decisão sobre pedido cancelado (em trânsito, devolvido, não volta)' },
   { valor: 'carrinho.abandonado', rotulo: 'Carrinho abandonado na loja (30 min parado)' },
   { valor: 'carrinho.recuperado', rotulo: 'Carrinho abandonado virou pedido' },
 ]
