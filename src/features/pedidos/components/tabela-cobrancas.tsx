@@ -9,7 +9,7 @@ import type { Configuracoes } from '@/types'
 import { excluirPedido } from '../actions'
 import { linkDeCobranca, linkDeFrete } from '../cobranca'
 import type { PedidoComItens } from '../queries'
-import { BotaoCobrar, BotaoPago } from './controles'
+import { BotaoCobrar, BotaoDesfazerCobranca, BotaoPago } from './controles'
 import { BotaoEnviarFrete, CotarFrete } from './frete'
 import { CaixaBadge, FreteBadge, PagamentoBadge } from './selos'
 
@@ -131,6 +131,12 @@ export function TabelaCobrancas({
             {p.cobrancas_enviadas > 0 && (
               <p className="tipo-dado mt-2 text-[11px] text-suave">
                 {p.cobrancas_enviadas} cobrança(s) · última {formatarRelativo(p.ultima_cobranca_em)}
+                {p.status_pagamento === 'cobrado' && (
+                  <>
+                    {' · '}
+                    <BotaoDesfazerCobranca pedidoId={p.id} />
+                  </>
+                )}
               </p>
             )}
             {p.frete && p.frete !== 'vip' && (
@@ -203,6 +209,12 @@ export function TabelaCobrancas({
                 {p.cobrancas_enviadas > 0 && (
                   <p className="tipo-dado mt-1 text-[11px] text-suave">
                     {p.cobrancas_enviadas}× · {formatarRelativo(p.ultima_cobranca_em)}
+                    {p.status_pagamento === 'cobrado' && (
+                      <>
+                        {' · '}
+                        <BotaoDesfazerCobranca pedidoId={p.id} />
+                      </>
+                    )}
                   </p>
                 )}
                 {p.status_pagamento === 'pago' && (

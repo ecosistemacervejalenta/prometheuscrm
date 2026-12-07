@@ -10,7 +10,7 @@ import { FORMAS_PAGAMENTO, STATUS_PEDIDO } from '@/lib/rotulos'
 import { cn } from '@/lib/utils'
 import type { StatusPagamento, StatusPedido } from '@/types'
 
-import { definirPagamento, definirStatusPedido, registrarCobranca } from '../actions'
+import { definirPagamento, definirStatusPedido, desfazerCobranca, registrarCobranca } from '../actions'
 
 /**
  * Abre o WhatsApp com a mensagem de cobrança e, ao mesmo tempo, registra a
@@ -58,6 +58,33 @@ export function BotaoCobrar({
   )
 }
 
+/**
+ * "desfazer" ao lado da contagem de cobranças: tira a última cobrança registrada (o "Cobrar"
+ * foi clicado sem querer). Sem outra antes dela, o pagamento volta para pendente.
+ */
+export function BotaoDesfazerCobranca({ pedidoId, className }: { pedidoId: string; className?: string }) {
+  const [pendente, iniciar] = useTransition()
+  const avisar = useAvisos()
+
+  return (
+    <button
+      type="button"
+      disabled={pendente}
+      title="Desfazer a última cobrança (clicou em Cobrar sem querer)"
+      className={cn('inline-flex items-center gap-1 font-semibold text-volt-700 hover:text-ink disabled:opacity-50 print:hidden', className)}
+      onClick={() => {
+        if (!window.confirm('Desfazer a última cobrança? Use quando o “Cobrar” foi clicado sem querer.')) return
+        iniciar(async () => {
+          const r = await desfazerCobranca(pedidoId)
+          if (r.mensagem) avisar(r.mensagem, r.ok === false ? 'erro' : 'sucesso')
+        })
+      }}
+    >
+      <Undo2 className="size-3" aria-hidden /> desfazer
+    </button>
+  )
+}
+
 /** Confirmação de pagamento com escolha da forma (PIX, dinheiro...). */
 export function ControlePagamento({ pedidoId, status }: { pedidoId: string; status: StatusPagamento }) {
   const [forma, setForma] = useState('PIX')
@@ -85,6 +112,7 @@ export function ControlePagamento({ pedidoId, status }: { pedidoId: string; stat
       <ActionButton acao={definirPagamento.bind(null, pedidoId, 'pago', forma)} variante="primario">
         <Check /> Marcar como pago
       </ActionButton>
+      {status === 'cobrado' && <BotaoDesfazerCobranca pedidoId={pedidoId} className="justify-center text-[13px]" />}
     </div>
   )
 }

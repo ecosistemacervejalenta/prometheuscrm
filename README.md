@@ -209,7 +209,7 @@ npm run db:types:local  # regenera os tipos TypeScript
 ### Grupo VIP
 - Todas as vendas com canal **Grupo VIP**, filtráveis por **pré-venda**, **período** e **situação do pagamento**.
 - **Quantidade por cerveja/modelo** (para pedir ao fornecedor e separar) + total.
-- Tabela de **cobranças**: itens de cada cliente, total, situação, quantas cobranças já foram enviadas, botões **Cobrar** (WhatsApp) e **Pago**.
+- Tabela de **cobranças**: itens de cada cliente, total, situação, quantas cobranças já foram enviadas, botões **Cobrar** (WhatsApp) e **Pago**. Clicou em **Cobrar** sem querer? O **desfazer** ao lado da contagem (e no cartão Pagamento do pedido) tira a última cobrança; se era a única, o pagamento volta para pendente (fica na linha do tempo).
 - **Imprimir**: gera um relatório A4 com cabeçalho da marca, resumo por cerveja e a lista de separação por cliente (com caixinha “Separado”).
 
 ### Tarefas (demandas internas)

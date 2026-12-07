@@ -78,6 +78,50 @@ export async function registrarCobranca(id: string): Promise<EstadoAcao> {
   return sucesso('Cobrança registrada.')
 }
 
+/**
+ * Desfaz a última cobrança registrada (o "Cobrar" foi clicado sem querer). Sem outra
+ * cobrança antes dela, o pagamento volta de "cobrado" para "pendente".
+ */
+export async function desfazerCobranca(id: string): Promise<EstadoAcao> {
+  const { supabase } = await exigirEquipe()
+  const { data: p } = await supabase.from('pedidos').select('numero, cliente_id, status_pagamento, cobrancas_enviadas').eq('id', id).maybeSingle()
+  if (!p) return falha('Pedido não encontrado.')
+  if (p.status_pagamento !== 'cobrado' || p.cobrancas_enviadas < 1) return falha('Este pedido não tem cobrança para desfazer.')
+
+  const restantes = p.cobrancas_enviadas - 1
+  // A cobrança anterior (se houver) volta a ser a "última".
+  const { data: anterior } = await supabase
+    .from('atividades')
+    .select('criado_em')
+    .eq('pedido_id', id)
+    .eq('tipo', 'cobranca_enviada')
+    .order('criado_em', { ascending: false })
+    .range(1, 1)
+  const { data: feito, error } = await supabase
+    .from('pedidos')
+    .update({
+      cobrancas_enviadas: restantes,
+      ultima_cobranca_em: restantes > 0 ? (anterior?.[0]?.criado_em ?? null) : null,
+      status_pagamento: restantes > 0 ? 'cobrado' : 'pendente',
+    })
+    .eq('id', id)
+    .eq('status_pagamento', 'cobrado')
+    .eq('cobrancas_enviadas', p.cobrancas_enviadas)
+    .select('id')
+  if (error) return falha(traduzirErro(error))
+  if (!feito?.length) return falha('O pedido mudou enquanto isso. Atualize a página e tente de novo.')
+
+  await supabase.from('atividades').insert({
+    cliente_id: p.cliente_id,
+    pedido_id: id,
+    tipo: 'cobranca_desfeita',
+    descricao: `Cobrança do pedido #${p.numero} desfeita: foi registrada por engano`,
+  })
+  agendarProcessamentoDeEventos()
+  atualizarTelas(id)
+  return sucesso(restantes > 0 ? `Última cobrança desfeita. Ficam ${restantes} cobrança(s).` : 'Cobrança desfeita: o pagamento voltou para pendente.')
+}
+
 export async function definirPagamento(id: string, status: StatusPagamento, forma?: string): Promise<EstadoAcao> {
   const { supabase } = await exigirEquipe()
   const { error } = await supabase
