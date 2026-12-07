@@ -160,7 +160,7 @@ export type ResultadoFilaEstoque = {
 
 /** Por que o banco criou o lançamento (coluna motivo), em palavras para o histórico da Olist. */
 const MOTIVO_NA_OLIST: Record<string, string> = {
-  venda: 'venda no link da pré-venda',
+  venda: 'venda no link',
   item_alterado: 'quantidade alterada na caixa',
   reabertura: 'pedido reaberto',
   cancelamento: 'pedido cancelado',
@@ -168,23 +168,78 @@ const MOTIVO_NA_OLIST: Record<string, string> = {
   item_removido: 'item removido da caixa',
   pedido_excluido: 'pedido excluído',
   devolucao_manual: 'devolução manual pelo botão da pré-venda',
+  vinculo_olist: 'reservada antes de a cerveja ser vinculada à Olist',
+}
+
+/** O lançamento da Olist guarda até 250 caracteres nas observações. */
+const MAX_OBSERVACAO_OLIST = 250
+
+function listaCurta(itens: string[], maximo: number): string {
+  return itens.slice(0, maximo).join(', ') + (itens.length > maximo ? ` e mais ${itens.length - maximo}` : '')
 }
 
 /**
- * Texto do lançamento na Olist (aparece no histórico do estoque do produto). Deixa claro que
- * foi o CRM, que foi AUTOMÁTICO e por quê — a devolução manual (botão da pré-venda) tem texto
- * próprio, gravado no movimento, e nunca é somada a estes.
+ * Texto do lançamento na Olist (aparece no histórico do estoque do produto). Começa por GRUPO
+ * VIP — como o balanço começa por BALANÇO PELO CRM — e diz quantas unidades, de quais Caixas
+ * VIP e pré-vendas, e por quê. A devolução manual (botão da pré-venda) tem texto próprio,
+ * gravado no movimento, e nunca é somada a estes. A referência do lote fica sempre no fim.
  */
-function observacaoDoLote(movimentos: Movimento[], tipo: 'S' | 'E', lote: string): string {
+function observacaoDoLote(movimentos: Movimento[], tipo: 'S' | 'E', quantidade: number, lote: string, itens: DadosDosItens): string {
+  const ref = ` · ref ${lote.slice(0, 8)}`
   // Devolução manual: o texto foi montado no banco (quem, quando, qual pré-venda).
   const manual = movimentos[0]?.observacao
-  if (manual) return `${manual} · ref ${lote.slice(0, 8)}`
-  const numeros = [...new Set(movimentos.map((m) => m.pedido_numero).filter((n): n is number => typeof n === 'number'))].sort((a, b) => a - b)
-  const lista = numeros.slice(0, 8).map((n) => `#${n}`).join(', ')
-  const resto = numeros.length > 8 ? ` e mais ${numeros.length - 8}` : ''
-  const motivos = [...new Set(movimentos.map((m) => MOTIVO_NA_OLIST[m.motivo] ?? m.motivo))].join(', ')
-  const acao = tipo === 'S' ? 'BAIXA AUTOMÁTICA' : 'DEVOLUÇÃO AUTOMÁTICA'
-  return `Prometheus CRM · ${acao} (${motivos})${lista ? ` · Caixa VIP ${lista}${resto}` : ''} · ref ${lote.slice(0, 8)}`
+  let texto: string
+  if (manual) {
+    texto = `GRUPO VIP · ${manual}`
+  } else {
+    // Pedido excluído: o lançamento nasce sem número (o pedido já não existe); vale o da baixa anterior.
+    const numeros = [
+      ...new Set(
+        movimentos
+          .map((m) => m.pedido_numero ?? (m.pedido_item_id ? itens.numeros.get(m.pedido_item_id) : undefined))
+          .filter((n): n is number => typeof n === 'number'),
+      ),
+    ].sort((a, b) => a - b)
+    const caixas = numeros.length ? `Caixa VIP ${listaCurta(numeros.map((n) => `#${n}`), 6)}` : null
+    const titulos = [...new Set(movimentos.flatMap((m) => (m.pedido_item_id && itens.titulos.has(m.pedido_item_id) ? [itens.titulos.get(m.pedido_item_id)!] : [])))]
+    const motivos = [...new Set(movimentos.map((m) => MOTIVO_NA_OLIST[m.motivo] ?? m.motivo))].join(', ')
+    const unidades =
+      tipo === 'S'
+        ? `${quantidade} un. reservada${quantidade === 1 ? '' : 's'} ${caixas ? `na ${caixas}` : 'no Grupo VIP'}`
+        : `${quantidade} un. ${caixas ? `da ${caixas}` : 'do Grupo VIP'}`
+    texto = [
+      `GRUPO VIP · ${tipo === 'S' ? 'BAIXA' : 'DEVOLUÇÃO'} PELO CRM`,
+      unidades,
+      titulos.length ? `pré-venda ${listaCurta(titulos.map((t) => t.slice(0, 40)), 2)}` : null,
+      motivos,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  const espaco = MAX_OBSERVACAO_OLIST - ref.length
+  return (texto.length <= espaco ? texto : `${texto.slice(0, espaco - 1)}…`) + ref
+}
+
+type DadosDosItens = { titulos: Map<string, string>; numeros: Map<string, number> }
+
+/**
+ * Para o texto na Olist: título da pré-venda de cada item dos lançamentos e, quando o pedido foi
+ * excluído (o lançamento nasce sem número), o número da Caixa VIP pela baixa anterior do item.
+ */
+async function dadosDosItens(supabase: Admin, movimentos: Movimento[]): Promise<DadosDosItens> {
+  const ids = [...new Set(movimentos.flatMap((m) => (m.pedido_item_id ? [m.pedido_item_id] : [])))]
+  const semNumero = [...new Set(movimentos.flatMap((m) => (m.pedido_item_id && m.pedido_numero === null ? [m.pedido_item_id] : [])))]
+  if (ids.length === 0) return { titulos: new Map(), numeros: new Map() }
+  const [{ data: itens }, { data: anteriores }] = await Promise.all([
+    supabase.from('pedido_itens').select('id, pre_vendas(titulo)').in('id', ids),
+    semNumero.length
+      ? supabase.from('movimentos_estoque_olist').select('pedido_item_id, pedido_numero').in('pedido_item_id', semNumero).not('pedido_numero', 'is', null)
+      : Promise.resolve({ data: [] as { pedido_item_id: string | null; pedido_numero: number | null }[] }),
+  ])
+  return {
+    titulos: new Map((itens ?? []).flatMap((i) => (i.pre_vendas?.titulo ? [[i.id, i.pre_vendas.titulo] as const] : []))),
+    numeros: new Map((anteriores ?? []).flatMap((m) => (m.pedido_item_id && m.pedido_numero !== null ? [[m.pedido_item_id, m.pedido_numero] as const] : []))),
+  }
 }
 
 async function devolverParaFila(supabase: Admin, ids: number[], segundos: number, erro?: string) {
@@ -250,6 +305,7 @@ export async function processarFilaEstoqueOlist({ tempoMaximoMs = 45_000 } = {})
     const { data: reservados, error } = await supabase.rpc('reservar_movimentos_olist', { p_limite: 200 })
     if (error) throw error
     if (!reservados?.length) break
+    const itens = await dadosDosItens(supabase, reservados)
 
     // Um lançamento por produto e por texto: a devolução manual (com observação própria) vai
     // sempre sozinha — nunca somada a baixas/devoluções automáticas do mesmo produto.
@@ -272,7 +328,14 @@ export async function processarFilaEstoqueOlist({ tempoMaximoMs = 45_000 } = {})
       const tipo = saldo > 0 ? 'S' : 'E'
       try {
         // Saídas e entradas do mesmo produto se compensam: só a diferença vai para a Olist.
-        const idLancamento = saldo === 0 ? null : await lancarEstoqueOlist(token, produtoId, { tipo, quantidade: Math.abs(saldo), observacoes: observacaoDoLote(movimentos, tipo, lote) })
+        const idLancamento =
+          saldo === 0
+            ? null
+            : await lancarEstoqueOlist(token, produtoId, {
+                tipo,
+                quantidade: Math.abs(saldo),
+                observacoes: observacaoDoLote(movimentos, tipo, Math.abs(saldo), lote, itens),
+              })
         await supabase
           .from('movimentos_estoque_olist')
           .update({ status: 'enviado', enviado_em: agora(), enviando_desde: null, lote, id_lancamento: idLancamento, ultimo_erro: null })

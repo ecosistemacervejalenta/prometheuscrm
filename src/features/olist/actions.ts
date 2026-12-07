@@ -148,17 +148,61 @@ export async function importarProdutoDaOlist(olistId: number): Promise<Resultado
 
   const { data: estoque } = await supabase.rpc('estoque_olist_produto', { p_produto_id: salvo.id })
   revalidatePath('/produtos')
+  return { ok: true, novo: !existente, cerveja: paraCervejaSalva(salvo, estoque) }
+}
+
+type LinhaCerveja = { preco: number | string; teor_alcoolico: number | string | null; fotos: string[] | null; cervejas_do_kit: unknown }
+
+function paraCervejaSalva<T extends LinhaCerveja>(salvo: T, estoque: number | null | undefined) {
+  return {
+    ...salvo,
+    preco: Number(salvo.preco),
+    teor_alcoolico: salvo.teor_alcoolico === null ? null : Number(salvo.teor_alcoolico),
+    fotos: salvo.fotos ?? [],
+    cervejas_do_kit: lerKit(salvo.cervejas_do_kit),
+    estoque_olist: estoque ?? null,
+  }
+}
+
+export type ResultadoVinculoOlist = { ok: true; cerveja: CervejaSalva; mensagem: string } | { ok: false; mensagem: string }
+
+/**
+ * Vincula à Olist uma cerveja cadastrada à mão (pedido da loja em 2026-12-07): nome, foto,
+ * descrição e preço do CRM continuam; o estoque passa a ser o da Olist e cada venda baixa lá.
+ * As unidades já reservadas em Caixas VIP não canceladas e não entregues baixam na hora.
+ */
+export async function vincularCervejaNaOlist(produtoId: string, olistId: number): Promise<ResultadoVinculoOlist> {
+  const { supabase } = await exigirEquipe()
+  if (!Number.isSafeInteger(olistId) || olistId <= 0) return { ok: false, mensagem: 'Produto inválido.' }
+
+  const resposta = await pedirARotinaEstoque({ acao: 'produto', id: olistId })
+  if (!('produto' in resposta)) return { ok: false, mensagem: 'mensagem' in resposta ? resposta.mensagem : 'Não foi possível ler o produto na Olist.' }
+  const produto = resposta.produto
+  if (!produto.controlaEstoque) {
+    return { ok: false, mensagem: `“${produto.nome}” não controla estoque na Olist. Ative o controle de estoque do produto lá e tente de novo.` }
+  }
+
+  const { data: vinculo, error } = await supabase.rpc('vincular_produto_olist', {
+    p_produto_id: produtoId,
+    p_olist_id: produto.id,
+    p_olist_kit: produto.kit.map((k) => ({ id: k.id, sku: k.sku, nome: k.nome, quantidade: k.quantidade })),
+  })
+  if (error) return { ok: false, mensagem: traduzirErro(error) }
+  const { caixas = 0, unidades = 0 } = (vinculo ?? {}) as { caixas?: number; unidades?: number }
+  if (unidades > 0) await agendarEnvioEstoqueOlist()
+  revalidatePath('/produtos')
+  revalidatePath('/pre-vendas', 'layout')
+
+  const { data: salvo } = await supabase.from('produtos').select(CAMPOS_CERVEJA).eq('id', produtoId).single()
+  if (!salvo) return { ok: false, mensagem: 'Vinculada à Olist, mas não deu para ler a cerveja agora. Atualize a página.' }
+  const { data: estoque } = await supabase.rpc('estoque_olist_produto', { p_produto_id: produtoId })
   return {
     ok: true,
-    novo: !existente,
-    cerveja: {
-      ...salvo,
-      preco: Number(salvo.preco),
-      teor_alcoolico: salvo.teor_alcoolico === null ? null : Number(salvo.teor_alcoolico),
-      fotos: salvo.fotos ?? [],
-      cervejas_do_kit: lerKit(salvo.cervejas_do_kit),
-      estoque_olist: estoque ?? null,
-    },
+    cerveja: paraCervejaSalva(salvo, estoque),
+    mensagem:
+      unidades > 0
+        ? `“${salvo.nome}” vinculada à Olist (${produto.nome}). ${unidades} unidade(s) já reservada(s) em ${caixas} Caixa(s) VIP baixam lá agora.`
+        : `“${salvo.nome}” vinculada à Olist (${produto.nome}). Daqui em diante cada venda baixa lá.`,
   }
 }
 

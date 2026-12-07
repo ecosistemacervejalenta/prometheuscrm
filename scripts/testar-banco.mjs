@@ -1330,8 +1330,8 @@ await db.exec(`reset role;`)
   const efetivo = async (id) => Number((await um(`select estoque_olist_efetivo($1) n`, [id])).n)
 
   await db.exec(`set role service_role;`)
-  const cx = await comprar('drop-antigo', '11977770001', [{ produto_id: avulsa.id, quantidade: 2 }])
-  await comprar('drop-muda', '11977770001', [{ produto_id: lata.id, quantidade: 2 }, { produto_id: avulsa.id, quantidade: 1 }])
+  const cx = await comprar('drop-antigo', '11955540001', [{ produto_id: avulsa.id, quantidade: 2 }])
+  await comprar('drop-muda', '11955540001', [{ produto_id: lata.id, quantidade: 2 }, { produto_id: avulsa.id, quantidade: 1 }])
   await db.exec(`reset role;`)
   await q(`update pre_vendas set status = 'encerrada' where id = $1`, [pvB.id])
 
@@ -1366,7 +1366,7 @@ await db.exec(`reset role;`)
   await expectError('item que não está na caixa é recusado', `select alterar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: avulsaA.item_id, quantidade: 1 }])])
 
   // A caixa não pode ficar vazia.
-  const cx2 = await comprar('drop-muda', '11977770002', [{ produto_id: lata.id, quantidade: 1 }])
+  const cx2 = await comprar('drop-muda', '11955540002', [{ produto_id: lata.id, quantidade: 1 }])
   const unico = (await publica(cx2.id)).itens[0]
   await expectError('caixa não fica vazia (desistir de tudo é com a loja)', `select alterar_itens_caixa($1, $2::jsonb)`, [cx2.id, JSON.stringify([{ item_id: unico.item_id, quantidade: 0 }])])
 
@@ -2580,6 +2580,70 @@ await db.exec(`reset role;`)
   await expectError('visitante não lê a prospecção', `select count(*) from vw_influenciador_prospectos`)
   await expectError('visitante não registra contato', `select registrar_contato_prospecto($1, 'instagram', 'interessado')`, [garota])
   await db.exec(`reset role;`)
+}
+
+// -----------------------------------------------------------------------------
+// Vincular à Olist uma cerveja cadastrada à mão: daí em diante baixa lá, e as reservas
+// que já estavam em Caixas VIP abertas baixam na hora (entregue/cancelado não)
+// -----------------------------------------------------------------------------
+{
+  const como = (id) => `reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false);`
+  const um = async (sql, params) => (await q(sql, params))[0]
+  await db.exec(`reset role; update perfis set ativo = true where id = '${uid}';`)
+  const lata = await um(`insert into produtos (nome, preco) values ('Lata Vínculo', 20) returning id`)
+  const kit = await um(`insert into produtos (nome, preco) values ('Kit Vínculo', 50) returning id`)
+  const outra = await um(`insert into produtos (nome, preco) values ('Outra Vínculo', 20) returning id`)
+  await q(`insert into estoque_olist (id, nome, disponivel, lido_em) values (9401, 'Lata Vínculo', 10, now()), (9402, 'Comp A', 10, now()), (9403, 'Comp B', 10, now())`)
+  const pv = await um(`insert into pre_vendas (titulo, slug, canal) values ('Drop Vínculo', 'drop-vinculo', 'grupo_vip') returning id`)
+  await q(`insert into pre_venda_itens (pre_venda_id, produto_id, preco) values ($1, $2, 20), ($1, $3, 50), ($1, $4, 20)`, [pv.id, lata.id, kit.id, outra.id])
+  const endereco = { cep: '04567-892', logradouro: 'Rua V', numero: '7', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' }
+  const comprar = (whatsapp, itensCompra) =>
+    um(`select * from registrar_pedido_pre_venda('drop-vinculo', $1::jsonb, $2::jsonb, true)`, [
+      JSON.stringify({ whatsapp, nome: 'Vera Vínculo', email: 'vera@x.com', ...endereco }), JSON.stringify(itensCompra)])
+  const saldoDe = async (filtro, params) =>
+    Number((await um(`select coalesce(sum(case tipo when 'S' then quantidade else -quantidade end), 0)::int n from movimentos_estoque_olist where status <> 'cancelado' and ${filtro}`, params)).n)
+  const vincular = (produtoId, olistId, olistKit = []) =>
+    um(`select vincular_produto_olist($1, $2, $3::jsonb) r`, [produtoId, olistId, JSON.stringify(olistKit)])
+
+  await db.exec(`set role service_role;`)
+  const aberta = await comprar('11933219901', [{ produto_id: lata.id, quantidade: 3 }, { produto_id: kit.id, quantidade: 1 }])
+  const entregue = await comprar('11933219902', [{ produto_id: lata.id, quantidade: 2 }])
+  const cancelada = await comprar('11933219903', [{ produto_id: lata.id, quantidade: 1 }])
+  await db.exec(`reset role;`)
+  await q(`update pedidos set status = 'entregue' where id = $1`, [entregue.id])
+  await q(`update pedidos set status = 'cancelado' where id = $1`, [cancelada.id])
+  expectEq('cerveja cadastrada à mão não baixa na Olist', await saldoDe(`produto_id = $1`, [lata.id]), 0)
+
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);`)
+  await expectError('visitante não vincula cerveja à Olist', `select vincular_produto_olist($1, 9401)`, [lata.id])
+
+  await db.exec(como(uid))
+  expectEq('vincular baixa na hora as reservas da caixa aberta', (await vincular(lata.id, 9401)).r, { caixas: 1, unidades: 3 })
+  expectEq('só a caixa aberta baixa (entregue e cancelada não)',
+    {
+      aberta: await saldoDe(`pedido_id = $1`, [aberta.id]),
+      entregue: await saldoDe(`pedido_id = $1`, [entregue.id]),
+      cancelada: await saldoDe(`pedido_id = $1`, [cancelada.id]),
+      motivo: (await um(`select string_agg(distinct motivo, ',') m from movimentos_estoque_olist where produto_id = $1`, [lata.id])).m,
+    },
+    { aberta: 3, entregue: 0, cancelada: 0, motivo: 'vinculo_olist' })
+  expectEq('estoque da Olist no link já desconta a reserva', Number((await um(`select estoque_olist_efetivo(9401) n`)).n), 7)
+  expectEq('o nome do CRM continua', (await um(`select nome, olist_id::int from produtos where id = $1`, [lata.id])), { nome: 'Lata Vínculo', olist_id: 9401 })
+
+  await vincular(kit.id, 9410, [{ id: 9402, sku: 'A', nome: 'Comp A', quantidade: 2 }, { id: 9403, sku: 'B', nome: 'Comp B', quantidade: 1 }])
+  expectEq('kit vinculado baixa cada componente',
+    { a: await saldoDe(`olist_produto_id = 9402`), b: await saldoDe(`olist_produto_id = 9403`) }, { a: 2, b: 1 })
+
+  await expectError('cerveja já vinculada não troca de produto', `select vincular_produto_olist($1, 9499)`, [lata.id])
+  await expectError('produto da Olist vincula a uma cerveja só', `select vincular_produto_olist($1, 9401)`, [outra.id])
+  expectEq('vínculo recusado não muda nada', (await um(`select olist_id from produtos where id = $1`, [outra.id])).olist_id, null)
+
+  await db.exec(`set role service_role;`)
+  await comprar('11933219901', [{ produto_id: lata.id, quantidade: 1 }])
+  await db.exec(`reset role;`)
+  expectEq('compra nova depois do vínculo baixa só a diferença', await saldoDe(`pedido_id = $1 and produto_id = $2`, [aberta.id, lata.id]), 4)
+  await q(`update pedidos set status = 'cancelado' where id = $1`, [aberta.id])
+  expectEq('cancelar a caixa devolve tudo o que ela baixou', await saldoDe(`produto_id in ($1, $2)`, [lata.id, kit.id]), 0)
 }
 
 if (falhas > 0) {

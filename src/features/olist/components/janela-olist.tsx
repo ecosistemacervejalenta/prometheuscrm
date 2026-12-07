@@ -11,7 +11,7 @@ import type { CervejaSalva } from '@/features/produtos/actions'
 import { formatarMoeda, formatarNumero } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { buscarProdutosNaOlist, detalhesProdutosNaOlist, importarProdutoDaOlist } from '../actions'
+import { buscarProdutosNaOlist, detalhesProdutosNaOlist, importarProdutoDaOlist, vincularCervejaNaOlist, type ResultadoBuscaOlistTela } from '../actions'
 import type { ResultadoBuscaComEstoque } from '../estoque'
 
 /**
@@ -19,19 +19,25 @@ import type { ResultadoBuscaComEstoque } from '../estoque'
  * catálogo (título, foto principal, preço sugerido e, se for kit, as cervejas do kit) vinculada
  * à Olist: o estoque de lá vale no link e cada venda baixa lá. Abre como <dialog> num portal
  * (fica fora do <form> da pré-venda).
+ *
+ * Com `vincular`, liga à Olist uma cerveja cadastrada à mão (nome, foto e preço do CRM ficam):
+ * a busca já começa pelo nome dela e a janela fecha ao vincular.
  */
 export function JanelaOlist({
   jaAdicionados,
   aoImportar,
   aoFechar,
+  vincular,
 }: {
   /** Ids da Olist que já estão marcados nesta pré-venda. */
   jaAdicionados: number[]
-  aoImportar: (cerveja: CervejaSalva) => void
+  aoImportar: (cerveja: CervejaSalva, mensagem?: string) => void
   aoFechar: () => void
+  /** Cerveja do CRM a vincular. `aviso`: aberta sozinha porque o nome dela existe na Olist. */
+  vincular?: { cerveja: CervejaSalva; aviso?: boolean }
 }) {
   const janela = useRef<HTMLDialogElement>(null)
-  const [termo, setTermo] = useState('')
+  const [termo, setTermo] = useState(() => vincular?.cerveja.nome ?? '')
   const [termoBuscado, setTermoBuscado] = useState('')
   const [resultados, setResultados] = useState<ResultadoBuscaComEstoque[] | null>(null)
   /** Quantos a Olist achou e o offset da próxima página ("Ver mais"). */
@@ -64,6 +70,15 @@ export function JanelaOlist({
   }, [])
 
   const fechar = () => janela.current?.close()
+
+  // Vincular: a busca já começa pelo nome da cerveja (os estados mudam só depois da resposta).
+  useEffect(() => {
+    if (!vincular) return
+    const busca = ++buscaAtual.current
+    const texto = vincular.cerveja.nome.trim().slice(0, 80)
+    iniciarBusca(async () => aplicarBusca(busca, texto, await buscarProdutosNaOlist(texto)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vincular])
 
   async function rodarFila() {
     if (rodando.current) return
@@ -104,6 +119,20 @@ export function JanelaOlist({
     void rodarFila()
   }
 
+  function aplicarBusca(busca: number, texto: string, r: ResultadoBuscaOlistTela) {
+    if (busca !== buscaAtual.current) return
+    if (r.ok) {
+      setTermoBuscado(texto)
+      setResultados(r.produtos)
+      setTotal(r.total)
+      setProximo(r.proximo)
+      enfileirar(r.produtos.filter((p) => !p.detalhado).map((p) => p.id))
+    } else {
+      setResultados(null)
+      setErro(r.mensagem)
+    }
+  }
+
   function buscar(e: FormEvent) {
     e.preventDefault()
     setErro(null)
@@ -116,20 +145,7 @@ export function JanelaOlist({
     setResultados(null)
     setProximo(null)
     setTotal(0)
-    iniciarBusca(async () => {
-      const r = await buscarProdutosNaOlist(texto)
-      if (busca !== buscaAtual.current) return
-      if (r.ok) {
-        setTermoBuscado(texto)
-        setResultados(r.produtos)
-        setTotal(r.total)
-        setProximo(r.proximo)
-        enfileirar(r.produtos.filter((p) => !p.detalhado).map((p) => p.id))
-      } else {
-        setResultados(null)
-        setErro(r.mensagem)
-      }
-    })
+    iniciarBusca(async () => aplicarBusca(busca, texto, await buscarProdutosNaOlist(texto)))
   }
 
   /** Próximos 20 da mesma busca (a foto e o estoque deles entram na mesma fila). */
@@ -161,13 +177,14 @@ export function JanelaOlist({
     setImportando(id)
     setErros((atual) => ({ ...atual, [id]: '' }))
     try {
-      const r = await importarProdutoDaOlist(id)
+      const r = vincular ? await vincularCervejaNaOlist(vincular.cerveja.id, id) : await importarProdutoDaOlist(id)
       if (r.ok) {
-        aoImportar(r.cerveja)
+        aoImportar(r.cerveja, 'mensagem' in r ? r.mensagem : undefined)
         setAdicionados((atual) => new Set(atual).add(id))
+        if (vincular) fechar()
       } else setErros((atual) => ({ ...atual, [id]: r.mensagem }))
     } catch {
-      setErros((atual) => ({ ...atual, [id]: 'Não foi possível adicionar. Tente de novo.' }))
+      setErros((atual) => ({ ...atual, [id]: vincular ? 'Não foi possível vincular. Tente de novo.' : 'Não foi possível adicionar. Tente de novo.' }))
     } finally {
       setImportando(null)
     }
@@ -187,10 +204,12 @@ export function JanelaOlist({
         <header className="flex items-start justify-between gap-3 border-b border-linha bg-superficie px-5 pt-[max(14px,env(safe-area-inset-top))] pb-3.5">
           <div className="min-w-0">
             <h2 id="titulo-janela-olist" className="tipo-h3">
-              Buscar na Olist
+              {vincular ? `Vincular à Olist: ${vincular.cerveja.nome}` : 'Buscar na Olist'}
             </h2>
             <p className="text-[13px] text-suave">
-              Traz o título, a foto principal e o estoque. Cada cerveja que entra numa Caixa VIP baixa o estoque lá.
+              {vincular
+                ? `${vincular.aviso ? 'Esta cerveja parece existir na Olist. Se for um destes produtos, vincule' : 'Escolha o produto da Olist que é esta cerveja'}: nome, foto e preço do CRM continuam, o estoque passa a ser o de lá e cada Caixa VIP baixa lá (inclusive o que já está reservado).${vincular.aviso ? ' Se não for nenhum, feche.' : ''}`
+                : 'Traz o título, a foto principal e o estoque. Cada cerveja que entra numa Caixa VIP baixa o estoque lá.'}
             </p>
           </div>
           <button type="button" onClick={fechar} aria-label="Fechar" className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-ink/5">
@@ -327,7 +346,17 @@ export function JanelaOlist({
                       className="shrink-0"
                     >
                       {adicionado ? <Check /> : importando === p.id ? <Loader2 className="animate-spin" /> : null}
-                      {adicionado ? 'Na pré-venda' : importando === p.id ? 'Trazendo…' : 'Adicionar'}
+                      {vincular
+                        ? adicionado
+                          ? 'Vinculada'
+                          : importando === p.id
+                            ? 'Vinculando…'
+                            : 'Vincular'
+                        : adicionado
+                          ? 'Na pré-venda'
+                          : importando === p.id
+                            ? 'Trazendo…'
+                            : 'Adicionar'}
                     </Button>
                   </li>
                 )
@@ -352,9 +381,11 @@ export function JanelaOlist({
         </div>
 
         <footer className="flex items-center justify-between gap-3 border-t border-linha bg-superficie px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-          <p className="text-[13px] text-suave">{novos ? `${novos} adicionada(s) à pré-venda` : 'O estoque é conferido de novo a cada compra.'}</p>
-          <Button variante="primario" onClick={fechar}>
-            Pronto
+          <p className="text-[13px] text-suave">
+            {vincular ? 'Vincule só se for a mesma cerveja.' : novos ? `${novos} adicionada(s) à pré-venda` : 'O estoque é conferido de novo a cada compra.'}
+          </p>
+          <Button variante={vincular ? 'secundario' : 'primario'} onClick={fechar}>
+            {vincular ? (vincular.aviso ? 'Não é nenhuma' : 'Fechar') : 'Pronto'}
           </Button>
         </footer>
       </div>

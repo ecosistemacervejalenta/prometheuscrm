@@ -7358,6 +7358,10 @@ export type Database = {
         Returns: Database["public"]["Enums"]["status_comissao"]
       }
       vincular_acesso_influenciador: { Args: { p_influenciador_id: string; p_usuario_id: string }; Returns: undefined }
+      vincular_produto_olist: {
+        Args: { p_olist_id: number; p_olist_kit?: Json; p_produto_id: string }
+        Returns: Json
+      }
       unidades_para_frete: { Args: { p_pedido_id: string }; Returns: number }
       credenciais_mercado_pago: {
         Args: never

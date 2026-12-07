@@ -639,6 +639,13 @@ Na pré-venda, **Buscar na Olist** traz o produto (título, foto principal copia
 - **Cerveja entrou na Caixa VIP** (link ou pedido manual de pré-venda) → lançamento de **saída** na Olist. Kit baixa cada componente.
 - **Cancelado, item removido, pedido excluído, pré-venda excluída ou caixa vencida** → lançamento de **entrada**. Se a saída ainda nem tinha chegado à Olist, as duas se anulam (nada é enviado).
 - **Caixa VIP sem nenhum pagamento** é cancelada sozinha depois de `configuracoes.caixa_prazo_pagamento_dias` (padrão 7; 0 = nunca), contados da última compra, do fechamento ou da última cobrança. Caixa paga, com parte paga ou com PIX em aberto não vence. Aviso no sino.
+- **Observação no histórico de estoque da Olist** (desde 2026-12-07, como a do balanço): `GRUPO VIP · BAIXA PELO CRM · 2 un. reservadas na Caixa VIP #10020 · pré-venda CERVEJARIA TRILHA · venda no link · ref 1a2b3c4d`; na volta, `GRUPO VIP · DEVOLUÇÃO PELO CRM · 2 un. da Caixa VIP #10020 · … · pedido cancelado · ref …` (pedido excluído usa o número da baixa anterior do item). Até 250 caracteres, a referência sempre no fim.
+
+**Cerveja cadastrada à mão não baixa na Olist** — sem `olist_id`, nada é lançado (foi o caso da pré-venda da Trilha, conferido em 2026-12-07). Por isso, no formulário da pré-venda:
+
+- cerveja marcada sem vínculo mostra **Não baixa na Olist** e o botão **Vincular à Olist**: a janela da Olist já abre buscando pelo nome; nome, foto, descrição e preço do CRM continuam, e o estoque passa a ser o de lá;
+- ao **cadastrar uma cerveja à mão**, o CRM procura o nome na Olist e, se achar, abre a mesma janela ("Não é nenhuma" fecha);
+- vincular **baixa na hora as unidades já reservadas** em Caixas VIP não canceladas e não entregues (motivo `vinculo_olist`), como se a cerveja estivesse vinculada desde o começo; pedido entregue não baixa. Cerveja já vinculada não troca de produto, e um produto da Olist vincula a uma cerveja só. Função `vincular_produto_olist` (só equipe), migration `20261207172638_vincular_cerveja_olist.sql`.
 
 Como funciona:
 

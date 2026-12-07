@@ -1,6 +1,6 @@
 'use client'
 
-import { Beer, ImagePlus, PackageSearch, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Beer, ImagePlus, Link2, PackageSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 
@@ -9,6 +9,7 @@ import { Field, FormActions, FormSection, Input, Select, Textarea } from '@/comp
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useAvisos } from '@/components/ui/toaster'
+import { buscarProdutosNaOlist } from '@/features/olist/actions'
 import { JanelaOlist } from '@/features/olist/components/janela-olist'
 import { tirarCervejaDaLista, type CervejaSalva } from '@/features/produtos/actions'
 import { FotoProduto } from '@/features/produtos/components/foto-produto'
@@ -84,6 +85,8 @@ export function FormularioPreVenda({
   const [ordem, setOrdem] = useState(() => inicial.ordem.map((p) => p.id))
   const [janela, setJanela] = useState<{ cerveja?: Produto; contexto: ContextoDoLink } | null>(null)
   const [buscaOlist, setBuscaOlist] = useState(false)
+  /** Cerveja cadastrada à mão sendo vinculada à Olist (aviso = aberta sozinha, o nome existe lá). */
+  const [vinculando, setVinculando] = useState<{ cerveja: Produto; aviso?: boolean } | null>(null)
   const [tirando, setTirando] = useState<string | null>(null)
   const avisar = useAvisos()
   const raiz = useRef<HTMLDivElement>(null)
@@ -148,6 +151,16 @@ export function FormularioPreVenda({
       [cerveja.id]: { incluido: true, preco: valorParaInput(cerveja.preco), limite: '', estoque: '', ordem: 999 },
     }))
     setOrdem((atual) => [...atual.filter((id) => linhas[id]?.incluido), cerveja.id, ...atual.filter((id) => !linhas[id]?.incluido)])
+    if (olistConectado && !cerveja.olist_id) void conferirNaOlist(cerveja)
+  }
+
+  /**
+   * Cerveja nova cadastrada à mão: sem vínculo ela não baixa o estoque da Olist. Se o nome
+   * existe lá, abre a janela para vincular (a equipe confirma qual é, ou fecha).
+   */
+  async function conferirNaOlist(cerveja: Produto) {
+    const r = await buscarProdutosNaOlist(cerveja.nome).catch(() => null)
+    if (r?.ok && r.total > 0) setVinculando({ cerveja, aviso: true })
   }
 
   /** Tira a cerveja da lista (só no CRM; na Olist nada muda). Com vendas, fica desativada. */
@@ -251,31 +264,46 @@ export function FormularioPreVenda({
                       const linha = linhas[p.id]
                       const incompleta = !p.imagem_url || !p.descricao
                       const estoqueOlist = p.olist_id ? (p.estoque_olist ?? null) : undefined
+                      const semVinculo = olistConectado && !p.olist_id && linha.incluido
                       return (
                         <li key={p.id} className={cn('grid gap-3 p-3 sm:grid-cols-[1fr_auto] sm:items-center', linha.incluido && 'bg-volt-50')}>
                           <div className="flex min-w-0 items-center gap-3">
-                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                              <input
-                                type="checkbox"
-                                checked={linha.incluido}
-                                onChange={(e) => alterar(p.id, 'incluido', e.target.checked)}
-                                className="size-[18px] shrink-0 accent-[#0a0e14]"
-                              />
-                              <FotoProduto url={p.imagem_url} nome={p.nome} className="size-12" />
-                              <span className="min-w-0">
-                                <span className="block truncate font-semibold">{p.nome}</span>
-                                <span className="block truncate text-[12px] text-suave">
-                                  {detalhesDa(p).join(' · ') || 'Sem detalhes'} · catálogo{' '}
-                                  {formatarMoeda(p.preco)}
-                                </span>
-                                {estoqueOlist !== undefined && (
-                                  <span className={cn('tipo-dado block text-[12px]', estoqueOlist !== null && estoqueOlist <= 0 ? 'text-alerta' : 'text-volt-700')}>
-                                    Olist ·{' '}
-                                    {estoqueOlist === null ? 'estoque ainda não lido' : estoqueOlist <= 0 ? 'sem estoque' : `${formatarNumero(estoqueOlist)} em estoque`}
+                            <div className="min-w-0 flex-1">
+                              <label className="flex min-w-0 cursor-pointer items-center gap-3">
+                                <input
+                                  type="checkbox"
+                                  checked={linha.incluido}
+                                  onChange={(e) => alterar(p.id, 'incluido', e.target.checked)}
+                                  className="size-[18px] shrink-0 accent-[#0a0e14]"
+                                />
+                                <FotoProduto url={p.imagem_url} nome={p.nome} className="size-12" />
+                                <span className="min-w-0">
+                                  <span className="block truncate font-semibold">{p.nome}</span>
+                                  <span className="block truncate text-[12px] text-suave">
+                                    {detalhesDa(p).join(' · ') || 'Sem detalhes'} · catálogo{' '}
+                                    {formatarMoeda(p.preco)}
                                   </span>
-                                )}
-                              </span>
-                            </label>
+                                  {estoqueOlist !== undefined && (
+                                    <span className={cn('tipo-dado block text-[12px]', estoqueOlist !== null && estoqueOlist <= 0 ? 'text-alerta' : 'text-volt-700')}>
+                                      Olist ·{' '}
+                                      {estoqueOlist === null ? 'estoque ainda não lido' : estoqueOlist <= 0 ? 'sem estoque' : `${formatarNumero(estoqueOlist)} em estoque`}
+                                    </span>
+                                  )}
+                                </span>
+                              </label>
+                              {semVinculo && (
+                                <p className="mt-1 flex flex-wrap items-center gap-x-2 pl-[78px] text-[12px]">
+                                  <span className="tipo-dado text-alerta">Não baixa na Olist</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setVinculando({ cerveja: p })}
+                                    className="inline-flex items-center gap-1 font-semibold text-volt-700 hover:text-ink"
+                                  >
+                                    <Link2 className="size-3.5" aria-hidden /> Vincular à Olist
+                                  </button>
+                                </p>
+                              )}
+                            </div>
                             <button
                               type="button"
                               onClick={() => abrirJanela(p)}
@@ -382,6 +410,17 @@ export function FormularioPreVenda({
           jaAdicionados={selecionados.flatMap((p) => (p.olist_id ? [p.olist_id] : []))}
           aoImportar={(cerveja) => aoSalvarCerveja(cerveja, true)}
           aoFechar={() => setBuscaOlist(false)}
+        />
+      )}
+      {vinculando && (
+        <JanelaOlist
+          jaAdicionados={[]}
+          vincular={vinculando}
+          aoImportar={(cerveja, mensagem) => {
+            aoSalvarCerveja(cerveja)
+            if (mensagem) avisar(mensagem, 'sucesso')
+          }}
+          aoFechar={() => setVinculando(null)}
         />
       )}
     </Card>
