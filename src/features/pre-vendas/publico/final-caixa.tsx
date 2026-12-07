@@ -10,6 +10,7 @@ import { fecharMinhaCaixa, minhaCaixa, minhaCaixaComFrete } from './actions'
 import type { PedidoFeito } from './armazenamento'
 import { CaixaIlustracao, ConteudoDaCaixa } from './caixa'
 import { caixaQuitada, gruposDaCaixa, type CaixaPublica } from './caixa-dados'
+import { EditorDaCaixa } from './editar-caixa'
 import { classeBotaoGrande, copiarTexto } from './estilos'
 import { PixChaveLoja } from './pagamento'
 import { PixMercadoPago } from './pix-mercado-pago'
@@ -49,6 +50,8 @@ export function TelaCaixa({
   const freteAutomatico = loja.freteAutomatico
   /** A primeira conferência no servidor ainda não voltou: frete "a cotar" aparece como "calculando". */
   const [conferindoFrete, setConferindoFrete] = useState(() => freteAutomatico && Boolean(pedidoId))
+  /** O cliente está mudando as quantidades da caixa. */
+  const [editando, setEditando] = useState(false)
 
   // Sempre confere a caixa no servidor: pode ter recebido itens de outra pré-venda ou sido paga.
   // Com a Shopify conectada, a mesma ida ao servidor calcula o frete que ainda estiver "a cotar".
@@ -127,6 +130,37 @@ export function TelaCaixa({
     valor: caixa.frete !== 'a_cotar' ? formatarMoeda(caixa.taxaEntrega) : calculandoFrete ? 'calculando…' : 'a cotar',
   }
   const destino = [caixa.cliente.cidade, caixa.cliente.uf].filter(Boolean).join('/')
+  const podeAlterar = modo !== 'paga' && caixa.podeAlterar && caixa.itens.some((i) => i.editavel)
+
+  if (editando) {
+    return (
+      <div className="animar-passo space-y-6">
+        <header>
+          <p className="tipo-rotulo text-volt-700">Alterar</p>
+          <h1 className="tipo-h2 mt-2 text-balance">Mude as quantidades da sua caixa</h1>
+        </header>
+        <EditorDaCaixa
+          caixa={caixa}
+          whatsappLoja={loja.whatsapp}
+          aoAtualizar={setCaixa}
+          aoCancelar={() => setEditando(false)}
+          aoSalvar={({ caixa: nova }) => {
+            setCaixa(nova)
+            setEditando(false)
+            window.scrollTo({ top: 0 })
+            // Frete pelo peso: com outras unidades, é calculado de novo para a caixa inteira.
+            if (freteAutomatico && nova.frete === 'a_cotar') {
+              setConferindoFrete(true)
+              minhaCaixaComFrete(nova.pedidoId)
+                .then((c) => c && setCaixa(c))
+                .catch(() => {})
+                .finally(() => setConferindoFrete(false))
+            }
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="animar-passo space-y-4">
@@ -199,6 +233,8 @@ export function TelaCaixa({
           </section>
         ) : loja.mercadoPago ? (
           <PixMercadoPago
+            // Caixa alterada: outro valor, outro PIX.
+            key={`${caixa.pedidoId}-${caixa.devido}`}
             pedidoId={caixa.pedidoId}
             aoMudar={(s) => {
               if (s === 'pago') setPagoAgora(true)
@@ -213,6 +249,13 @@ export function TelaCaixa({
       <ConteudoDaCaixa
         numero={caixa.numero}
         grupos={gruposDaCaixa(caixa.itens)}
+        acao={
+          podeAlterar ? (
+            <button type="button" onClick={() => setEditando(true)} className="text-[14px] font-semibold text-volt-700 hover:text-ink">
+              Alterar
+            </button>
+          ) : undefined
+        }
         frete={freteCaixa}
         total={caixa.total}
         rotuloTotal={caixa.frete === 'a_cotar' ? 'Total da caixa (sem frete)' : 'Total da caixa'}

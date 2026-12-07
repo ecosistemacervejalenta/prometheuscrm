@@ -53,14 +53,15 @@ import { TelaCaixa } from './final-caixa'
 import { AberturaPreVenda, PerfilDaLoja } from './abertura'
 import { AvisoPrivacidade } from './aviso-privacidade'
 import { CartaoCervejaLink, textosDaEscolha } from './cartao-cerveja'
+import { EditorDaCaixa, type CaixaAlterada } from './editar-caixa'
 import type { PreVendaPublica } from './queries'
 
-type Etapa = 'inicio' | 'cervejas' | 'whatsapp' | 'codigo' | 'caixa' | 'conferir' | 'nome' | 'sobrenome' | 'email' | 'cep' | 'numero' | 'revisao' | 'pago'
+type Etapa = 'inicio' | 'cervejas' | 'whatsapp' | 'codigo' | 'caixa' | 'conferir' | 'nome' | 'sobrenome' | 'email' | 'cep' | 'numero' | 'revisao' | 'editar' | 'pago'
 type Item = PreVendaPublica['itens'][number]
 type ConsultaCep = { cep: string; buscando: boolean; naoEncontrado: boolean; vip: boolean | null }
 
 /** Etapas que entram no histórico do navegador (#passo-nome...): o "voltar" do Android e o gesto do iPhone voltam uma pergunta. */
-const NO_HISTORICO: Etapa[] = ['cervejas', 'whatsapp', 'codigo', 'caixa', 'conferir', 'nome', 'sobrenome', 'email', 'cep', 'numero', 'revisao']
+const NO_HISTORICO: Etapa[] = ['cervejas', 'whatsapp', 'codigo', 'caixa', 'conferir', 'nome', 'sobrenome', 'email', 'cep', 'numero', 'revisao', 'editar']
 
 /** Etapas que contam na barra de progresso. */
 const PROGRESSO: Etapa[] = ['cervejas', 'whatsapp', 'nome', 'sobrenome', 'email', 'cep', 'numero', 'revisao']
@@ -225,6 +226,7 @@ function Fluxo({
     titulo: preVenda.titulo,
     previsao: preVenda.previsao_entrega,
     itens: selecionados.map((i) => ({
+      id: null,
       descricao: i.nome,
       quantidade: quantidades[i.produto_id],
       total: i.preco * quantidades[i.produto_id],
@@ -232,8 +234,12 @@ function Fluxo({
       preVendaTitulo: preVenda.titulo,
       previsaoEntrega: preVenda.previsao_entrega,
       imagemUrl: i.imagem_url,
+      editavel: false,
+      maximo: 0,
     })),
   }
+  /** Nada escolhido hoje (o cliente tirou tudo ao alterar a caixa): a caixa aparece sem o "Entrando agora". */
+  const novosDeHoje = selecionados.length > 0 ? grupoDeHoje : null
   const enderecoCompleto = [cliente.logradouro, cliente.bairro, cliente.cidade, cliente.uf].every((v) => v.trim())
   const nomeCompleto = `${cliente.nome} ${cliente.sobrenome}`.trim().replace(/\s+/g, ' ')
   const escolha = textosDaEscolha(itens)
@@ -273,7 +279,7 @@ function Fluxo({
       if (atual.current.pedido) setEtapa('pago')
       else if (!NO_HISTORICO.includes(alvo)) setEtapa('inicio')
       else if (alvo === 'conferir' && !atual.current.lembrado) setEtapa('whatsapp')
-      else if (alvo === 'caixa' && !atual.current.caixa) setEtapa('whatsapp')
+      else if ((alvo === 'caixa' || alvo === 'editar') && !atual.current.caixa) setEtapa('whatsapp')
       else if (alvo === 'codigo' && !codigoPara.current) setEtapa('whatsapp')
       else setEtapa(alvo)
       window.scrollTo({ top: 0 })
@@ -610,6 +616,29 @@ function Fluxo({
     ir(preVenda.ativa ? 'cervejas' : 'pago', { substituir: true })
   }
 
+  /** Alterou a caixa: a caixa nova vem do servidor; as cervejas de hoje mudam só aqui. */
+  function aplicarAlteracao({ caixa: nova, hoje }: CaixaAlterada) {
+    setCaixa(nova)
+    setQuantidades((atual) => ({ ...atual, ...hoje }))
+  }
+
+  /** Mudou só o que já estava na caixa e não quer mais nada hoje: vai para a tela da caixa (pagar ou deixar aberta). */
+  function verMinhaCaixa() {
+    if (!caixa) return
+    setCaixaFinal(caixa)
+    setPedido({
+      pedidoId: caixa.pedidoId,
+      numero: caixa.numero,
+      total: caixa.total,
+      subtotal: caixa.subtotal,
+      taxaEntrega: caixa.taxaEntrega,
+      frete: caixa.frete === 'vip' ? 'vip' : 'a_cotar',
+      nome: nomeCompleto || primeiroNome,
+      itens: [],
+    })
+    ir('pago', { substituir: true })
+  }
+
   function guardarEscolha(escolha: 'aberta' | 'pagar') {
     if (!pedido) return
     const atualizado = { ...pedido, escolha }
@@ -636,7 +665,7 @@ function Fluxo({
 
   if (!preVenda.ativa) return <PreVendaEncerrada dados={dados} />
 
-  const indice = PROGRESSO.indexOf(etapa === 'conferir' ? 'numero' : etapa === 'codigo' ? 'whatsapp' : etapa)
+  const indice = PROGRESSO.indexOf(etapa === 'conferir' ? 'numero' : etapa === 'codigo' ? 'whatsapp' : etapa === 'editar' ? 'revisao' : etapa)
 
   return (
     <Moldura
@@ -714,7 +743,8 @@ function Fluxo({
               className="mt-4"
               numero={caixa.numero}
               grupos={gruposDaCaixa(caixa.itens)}
-              novos={grupoDeHoje}
+              novos={novosDeHoje}
+              acao={<BotaoAlterar aoAlterar={() => ir('editar')} />}
               frete={linhaDoFrete}
               total={totalPrevisto}
               rotuloTotal={freteACotar ? 'Total da caixa (sem frete)' : 'Total da caixa'}
@@ -1075,11 +1105,13 @@ function Fluxo({
               rotulo="Quase lá"
               titulo={caixa ? 'Confira sua Caixa VIP' : 'Confira seu pedido'}
               descricao={
-                caixa
-                  ? freteRefeito
-                    ? 'As cervejas de hoje entram na caixa que você já tem — com um frete só, recalculado pelo peso.'
-                    : 'As cervejas de hoje entram na caixa que você já tem — com o mesmo frete.'
-                  : 'Suas cervejas vão para a sua Caixa VIP. No fim você escolhe: pagar agora ou deixar a caixa aberta para as próximas pré-vendas.'
+                caixa && unidades === 0
+                  ? 'Sua caixa ficou assim. Toque em “Ver minha caixa” para pagar ou deixá-la aberta.'
+                  : caixa
+                    ? freteRefeito
+                      ? 'As cervejas de hoje entram na caixa que você já tem — com um frete só, recalculado pelo peso.'
+                      : 'As cervejas de hoje entram na caixa que você já tem — com o mesmo frete.'
+                    : 'Suas cervejas vão para a sua Caixa VIP. No fim você escolhe: pagar agora ou deixar a caixa aberta para as próximas pré-vendas.'
               }
             />
 
@@ -1087,18 +1119,14 @@ function Fluxo({
               className="mt-6"
               numero={caixa?.numero}
               grupos={caixa ? gruposDaCaixa(caixa.itens) : []}
-              novos={grupoDeHoje}
+              novos={novosDeHoje}
               frete={linhaDoFrete}
               total={totalPrevisto}
               rotuloTotal={freteACotar ? 'Total da caixa (sem frete)' : 'Total da caixa'}
               pago={caixa?.pago ?? 0}
               devido={devidoPrevisto}
               previsaoEnvio={previsaoEnvio}
-              acao={
-                <button type="button" onClick={() => ir('cervejas')} className="text-[14px] font-semibold text-volt-700 hover:text-ink">
-                  Alterar
-                </button>
-              }
+              acao={<BotaoAlterar aoAlterar={() => ir(caixa ? 'editar' : 'cervejas')} />}
             />
             {freteRefeito && (
               <p className="mt-3 rounded-2xl bg-volt-50 p-3 text-[14px] leading-5 text-ink/80">
@@ -1167,24 +1195,67 @@ function Fluxo({
                   {formatarMoeda(caixa && caixa.pago > 0 ? devidoPrevisto : totalPrevisto)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={confirmar}
-                disabled={enviando || frete?.buscando || unidades === 0}
-                className={classeBotaoGrande('volt')}
-              >
-                {enviando ? <LoaderCircle className="animate-spin" aria-hidden /> : <Check className="max-[360px]:hidden" aria-hidden />}
-                {caixa ? (
-                  <>
-                    Colocar<span className="max-sm:hidden"> na caixa</span>
-                  </>
-                ) : (
-                  <>
-                    Confirmar<span className="max-sm:hidden"> pedido</span>
-                  </>
-                )}
-              </button>
+              {caixa && unidades === 0 ? (
+                <button type="button" onClick={verMinhaCaixa} className={classeBotaoGrande('volt')}>
+                  <PackageOpen className="max-[360px]:hidden" aria-hidden /> Ver<span className="max-sm:hidden"> minha</span> caixa
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={confirmar}
+                  disabled={enviando || frete?.buscando || unidades === 0}
+                  className={classeBotaoGrande('volt')}
+                >
+                  {enviando ? <LoaderCircle className="animate-spin" aria-hidden /> : <Check className="max-[360px]:hidden" aria-hidden />}
+                  {caixa ? (
+                    <>
+                      Colocar<span className="max-sm:hidden"> na caixa</span>
+                    </>
+                  ) : (
+                    <>
+                      Confirmar<span className="max-sm:hidden"> pedido</span>
+                    </>
+                  )}
+                </button>
+              )}
             </BarraInferior>
+          </div>
+        )}
+
+        {/* Alterar a Caixa VIP: o que já está nela e as cervejas de hoje ------------------ */}
+        {etapa === 'editar' && caixa && (
+          <div className="pb-6">
+            <Titulo
+              rotulo="Alterar"
+              titulo="Mude as quantidades"
+              descricao="Vale para o que já está na sua caixa e para as cervejas que você está escolhendo agora."
+            />
+            <div className="mt-6">
+              <EditorDaCaixa
+                caixa={caixa}
+                hoje={{
+                  titulo: preVenda.titulo,
+                  itens: selecionados.map((i) => ({
+                    produtoId: i.produto_id,
+                    descricao: i.nome,
+                    quantidade: quantidades[i.produto_id],
+                    maximo: maximoDo(i),
+                    preco: i.preco,
+                  })),
+                }}
+                whatsappLoja={loja.whatsapp}
+                aoAtualizar={setCaixa}
+                aoCancelar={() => window.history.back()}
+                aoSalvar={(r) => {
+                  aplicarAlteracao(r)
+                  window.history.back()
+                }}
+                aoEscolherMais={(r) => {
+                  aplicarAlteracao(r)
+                  ir('cervejas', { substituir: true })
+                }}
+              />
+            </div>
           </div>
         )}
       </div>
@@ -1310,6 +1381,14 @@ function Pergunta({
   )
 }
 
+
+function BotaoAlterar({ aoAlterar }: { aoAlterar: () => void }) {
+  return (
+    <button type="button" onClick={aoAlterar} className="text-[14px] font-semibold text-volt-700 hover:text-ink">
+      Alterar
+    </button>
+  )
+}
 
 function MensagemErro({ erro, className }: { erro: string | null; className?: string }) {
   if (!erro) return null

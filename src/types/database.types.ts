@@ -7110,6 +7110,10 @@ export type Database = {
         Args: { p_itens: Json; p_pedido_id: string; p_pre_venda_id: string }
         Returns: Json
       }
+      alterar_itens_caixa: {
+        Args: { p_itens: Json; p_pedido_id: string }
+        Returns: Json
+      }
       caixa_do_whatsapp: { Args: { p_whatsapp: string }; Returns: Json }
       caixa_publica: { Args: { p_pedido_id: string }; Returns: Json }
       anonimizar_cliente: { Args: { p_cliente_id: string }; Returns: Json }

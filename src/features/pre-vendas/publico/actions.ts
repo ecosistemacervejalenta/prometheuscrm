@@ -307,6 +307,55 @@ export async function minhaCaixaComFrete(pedidoId: string): Promise<CaixaPublica
   return lerCaixa(data)
 }
 
+const esquemaAlteracao = z.object({
+  pedidoId: z.uuid(),
+  itens: z
+    .array(z.object({ itemId: z.uuid(), quantidade: z.number().int().min(0).max(999) }))
+    .min(1, 'Nada para alterar.')
+    .max(100),
+})
+
+export type ResultadoAlteracao =
+  | { ok: true; caixa: CaixaPublica | null }
+  /** Recusada: `caixa` traz a caixa de agora (ex.: a pré-venda fechou e a cerveja ganhou cadeado). */
+  | { ok: false; mensagem: string; caixa?: CaixaPublica | null }
+
+/**
+ * O cliente mudou as quantidades do que já está na Caixa VIP (0 = tirar). Só do aparelho que
+ * confirmou o WhatsApp do dono da caixa. O banco confere o resto: caixa sem pagamento, pré-venda
+ * ainda ativa, limite por cliente e estoque (da pré-venda e da Olist) para o que sobe.
+ */
+export async function alterarMinhaCaixa(entrada: z.input<typeof esquemaAlteracao>): Promise<ResultadoAlteracao> {
+  const dados = esquemaAlteracao.safeParse(entrada)
+  if (!dados.success) return { ok: false, mensagem: dados.error.issues[0]?.message ?? 'Dados inválidos.' }
+  const { pedidoId, itens } = dados.data
+
+  const db = createAdminClient()
+  const [confirmado, { data: dono }] = await Promise.all([whatsappConfirmado(), db.rpc('whatsapp_do_pedido', { p_pedido_id: pedidoId })])
+  if (!mesmoNumero(confirmado, dono)) {
+    return { ok: false, mensagem: 'Para mudar a caixa, abra o link da pré-venda e confirme o seu WhatsApp com o código.' }
+  }
+
+  const { data, error } = await db.rpc('alterar_itens_caixa', {
+    p_pedido_id: pedidoId,
+    p_itens: itens.map((i) => ({ item_id: i.itemId, quantidade: i.quantidade })),
+  })
+  if (error) {
+    const { data: agora } = await db.rpc('caixa_publica', { p_pedido_id: pedidoId })
+    return { ok: false, mensagem: traduzirErro(error), caixa: lerCaixa(agora) }
+  }
+
+  const r = (data ?? {}) as { alterado?: boolean; frete_refazer?: boolean; slugs?: string[] }
+  if (r.alterado) {
+    agendarFilaEstoqueOlist() // diminuiu → devolve à Olist; aumentou → baixa
+    for (const slug of r.slugs ?? []) revalidatePath(`/p/${slug}`)
+    // Frete pelo peso: a tela final pede o cálculo; este garante o frete mesmo se o cliente sair.
+    if (r.frete_refazer) after(async () => void (await garantirFreteDoPedido(createAdminClient(), pedidoId)))
+  }
+  const { data: caixa } = await db.rpc('caixa_publica', { p_pedido_id: pedidoId })
+  return { ok: true, caixa: lerCaixa(caixa) }
+}
+
 /** O cliente escolheu "fechar a caixa e pagar agora" (só do aparelho que confirmou o WhatsApp do dono da caixa). */
 export async function fecharMinhaCaixa(pedidoId: string): Promise<CaixaPublica | null> {
   const id = idPedido.safeParse(pedidoId)

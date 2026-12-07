@@ -264,7 +264,7 @@ export function CartaoCervejaLink({
   )
 }
 
-function Contador({ nome, quantidade, maximo, aoDefinir }: { nome: string; quantidade: number; maximo: number; aoDefinir?: (n: number) => void }) {
+export function Contador({ nome, quantidade, maximo, aoDefinir }: { nome: string; quantidade: number; maximo: number; aoDefinir?: (n: number) => void }) {
   const parado = !aoDefinir
   return (
     <div className="flex shrink-0 items-center gap-1 rounded-2xl bg-papel p-1">

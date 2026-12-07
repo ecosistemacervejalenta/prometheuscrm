@@ -1306,6 +1306,107 @@ await db.exec(`reset role;`)
 }
 
 // -----------------------------------------------------------------------------
+// Caixa VIP: o cliente muda as quantidades pelo link (só caixa sem pagamento e
+// cervejas de pré-venda ainda ativa; aumentar segue as regras da compra)
+// -----------------------------------------------------------------------------
+{
+  const como = (id) => `reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false);`
+  const um = async (sql, params) => (await q(sql, params))[0]
+  const lata = await um(`insert into produtos (nome, preco, olist_id) values ('Lata Muda', 20, 9201) returning id`)
+  const avulsa = await um(`insert into produtos (nome, preco) values ('Garrafa Muda', 10) returning id`)
+  await q(`insert into estoque_olist (id, nome, disponivel, lido_em) values (9201, 'Lata Muda', 10, now())`)
+  const pvA = await um(`insert into pre_vendas (titulo, slug, canal) values ('Drop Muda', 'drop-muda', 'grupo_vip') returning id`)
+  const pvB = await um(`insert into pre_vendas (titulo, slug, canal) values ('Drop Antigo', 'drop-antigo', 'grupo_vip') returning id`)
+  await q(`insert into pre_venda_itens (pre_venda_id, produto_id, preco, limite_por_cliente, quantidade_disponivel) values ($1, $2, 20, 4, null), ($1, $3, 10, null, 6)`,
+    [pvA.id, lata.id, avulsa.id])
+  await q(`insert into pre_venda_itens (pre_venda_id, produto_id, preco) values ($1, $2, 15)`, [pvB.id, avulsa.id])
+  const endereco = { cep: '04567-890', logradouro: 'Rua C', numero: '3', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' }
+  const comprar = (slug, whatsapp, itensCompra) =>
+    um(`select * from registrar_pedido_pre_venda($1, $2::jsonb, $3::jsonb, true)`, [slug,
+      JSON.stringify({ whatsapp, nome: 'Mara Muda', email: 'mara@x.com', ...endereco }), JSON.stringify(itensCompra)])
+  const alterar = (pedidoId, mudancas) => um(`select alterar_itens_caixa($1, $2::jsonb) r`, [pedidoId, JSON.stringify(mudancas)])
+  const publica = async (id) => (await um(`select caixa_publica($1) r`, [id])).r
+  const itemDe = (cx, descricao, preVendaId) => cx.itens.find((i) => i.descricao === descricao && i.pre_venda_id === preVendaId)
+  const efetivo = async (id) => Number((await um(`select estoque_olist_efetivo($1) n`, [id])).n)
+
+  await db.exec(`set role service_role;`)
+  const cx = await comprar('drop-antigo', '11977770001', [{ produto_id: avulsa.id, quantidade: 2 }])
+  await comprar('drop-muda', '11977770001', [{ produto_id: lata.id, quantidade: 2 }, { produto_id: avulsa.id, quantidade: 1 }])
+  await db.exec(`reset role;`)
+  await q(`update pre_vendas set status = 'encerrada' where id = $1`, [pvB.id])
+
+  await db.exec(`set role service_role;`)
+  let pub = await publica(cx.id)
+  const lataItem = itemDe(pub, 'Lata Muda', pvA.id)
+  const avulsaA = itemDe(pub, 'Garrafa Muda', pvA.id)
+  const avulsaB = itemDe(pub, 'Garrafa Muda', pvB.id)
+  expectEq('caixa pública diz o que dá para mudar e até quanto sobe',
+    { pode: pub.pode_alterar, lata: [lataItem.editavel, lataItem.maximo], avulsaA: [avulsaA.editavel, avulsaA.maximo], fechada: [avulsaB.editavel, avulsaB.maximo], id: typeof lataItem.item_id },
+    { pode: true, lata: [true, 4], avulsaA: [true, 6], fechada: [false, 2], id: 'string' })
+
+  const r1 = (await alterar(cx.id, [{ item_id: lataItem.item_id, quantidade: 1 }, { item_id: avulsaA.item_id, quantidade: 3 }])).r
+  pub = await publica(cx.id)
+  expectEq('cliente diminui uma cerveja e aumenta outra: subtotal refeito',
+    { r: r1.alterado, slugs: r1.slugs, lata: itemDe(pub, 'Lata Muda', pvA.id).quantidade, avulsa: itemDe(pub, 'Garrafa Muda', pvA.id).quantidade, subtotal: Number(pub.subtotal), unidades: Number(pub.unidades) },
+    { r: true, slugs: ['drop-muda'], lata: 1, avulsa: 3, subtotal: 30 + 20 + 30, unidades: 6 })
+  expectEq('diminuir devolve a diferença ao estoque da Olist', await efetivo(9201), 9)
+  expectEq('mudança fica na linha do tempo da caixa', (await um(`select descricao from atividades where pedido_id = $1 and tipo = 'caixa_itens_alterados'`, [cx.id])).descricao,
+    `Caixa VIP #${cx.numero}: o cliente mudou pelo link — Lata Muda: 2 → 1; Garrafa Muda: 1 → 3`)
+  expectEq('nada mudou: não grava nada', (await alterar(cx.id, [{ item_id: lataItem.item_id, quantidade: 1 }])).r.alterado, false)
+
+  await expectError('subir além do limite por cliente', `select alterar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: lataItem.item_id, quantidade: 5 }])])
+  await expectError('subir além do estoque da pré-venda', `select alterar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: avulsaA.item_id, quantidade: 7 }])])
+  await expectError('cerveja de pré-venda encerrada não muda', `select alterar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: avulsaB.item_id, quantidade: 1 }])])
+  expectEq('mudança recusada não deixa nada pela metade', Number((await publica(cx.id)).subtotal), 80)
+
+  await alterar(cx.id, [{ item_id: avulsaA.item_id, quantidade: 0 }])
+  expectEq('quantidade 0 tira a cerveja da caixa', (await publica(cx.id)).itens.map((i) => `${i.quantidade}× ${i.descricao}`).sort(), ['1× Lata Muda', '2× Garrafa Muda'])
+
+  // Item de outra caixa (ou que já saiu desta) é recusado.
+  await expectError('item que não está na caixa é recusado', `select alterar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: avulsaA.item_id, quantidade: 1 }])])
+
+  // A caixa não pode ficar vazia.
+  const cx2 = await comprar('drop-muda', '11977770002', [{ produto_id: lata.id, quantidade: 1 }])
+  const unico = (await publica(cx2.id)).itens[0]
+  await expectError('caixa não fica vazia (desistir de tudo é com a loja)', `select alterar_itens_caixa($1, $2::jsonb)`, [cx2.id, JSON.stringify([{ item_id: unico.item_id, quantidade: 0 }])])
+
+  // Frete calculado pelo peso é refeito; o cotado à mão fica (com aviso para a equipe).
+  await db.exec(`reset role;`)
+  await q(`update pedidos set frete = 'cotado', taxa_entrega = 30, frete_cotacao = '{"origem":"shopify","situacao":"ok","unidades":1}' where id = $1`, [cx2.id])
+  await db.exec(`set role service_role;`)
+  const r2 = (await alterar(cx2.id, [{ item_id: unico.item_id, quantidade: 2 }])).r
+  expectEq('frete pelo peso volta para "a cotar" ao mudar as unidades',
+    { refazer: r2.frete_refazer, ...(await um(`select frete::text, taxa_entrega::int taxa, frete_cotacao ->> 'situacao' situacao from pedidos where id = $1`, [cx2.id])) },
+    { refazer: true, frete: 'a_cotar', taxa: 0, situacao: 'desatualizada' })
+  await db.exec(`reset role;`)
+  await q(`update pedidos set frete = 'cotado', taxa_entrega = 25, frete_cotacao = null where id = $1`, [cx2.id])
+  await db.exec(`set role service_role;`)
+  await alterar(cx2.id, [{ item_id: unico.item_id, quantidade: 1 }])
+  expectEq('frete cotado à mão fica e a equipe é avisada',
+    { ...(await um(`select frete::text, taxa_entrega::int taxa from pedidos where id = $1`, [cx2.id])),
+      aviso: (await um(`select descricao like '%frete cotado antes da mudança: confira' a from atividades where pedido_id = $1 and tipo = 'caixa_itens_alterados' order by criado_em desc, id desc limit 1`, [cx2.id])).a },
+    { frete: 'cotado', taxa: 25, aviso: true })
+
+  // Com pagamento (PIX ou baixa da equipe), a caixa não muda pelo link.
+  await db.exec(`reset role;`)
+  await q(`update pedidos set pago_fora_pix = 10 where id = $1`, [cx2.id])
+  await db.exec(`set role service_role;`)
+  expectEq('caixa com pagamento: nada aparece como editável', (await publica(cx2.id)).pode_alterar, false)
+  await expectError('caixa com pagamento não muda pelo link', `select alterar_itens_caixa($1, $2::jsonb)`, [cx2.id, JSON.stringify([{ item_id: unico.item_id, quantidade: 2 }])])
+  await db.exec(`reset role;`)
+  await q(`update pedidos set pago_fora_pix = 0, status = 'separado' where id = $1`, [cx2.id])
+  await db.exec(`set role service_role;`)
+  await expectError('caixa separada não muda pelo link', `select alterar_itens_caixa($1, $2::jsonb)`, [cx2.id, JSON.stringify([{ item_id: unico.item_id, quantidade: 2 }])])
+  await db.exec(`reset role;`)
+
+  await db.exec(como(uid))
+  await expectError('equipe não chama a função do link', `select alterar_itens_caixa($1, '[]'::jsonb)`, [cx.id])
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);`)
+  await expectError('visitante não chama a função do link', `select alterar_itens_caixa($1, '[]'::jsonb)`, [cx.id])
+  await db.exec(`reset role;`)
+}
+
+// -----------------------------------------------------------------------------
 // Lotes e validades: cadastro pelo SKU (só leitura da Olist), lotes e RLS
 // -----------------------------------------------------------------------------
 {

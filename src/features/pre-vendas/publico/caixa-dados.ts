@@ -4,6 +4,8 @@
  */
 
 export type ItemDaCaixa = {
+  /** Id do item no pedido (null = cerveja que ainda não entrou, a "de hoje"). */
+  id: string | null
   descricao: string
   quantidade: number
   total: number
@@ -11,6 +13,10 @@ export type ItemDaCaixa = {
   preVendaTitulo: string | null
   previsaoEntrega: string | null
   imagemUrl: string | null
+  /** O cliente pode mudar a quantidade pelo link (caixa sem pagamento e pré-venda ainda ativa). */
+  editavel: boolean
+  /** Até quanto pode subir (limite por cliente e estoque da pré-venda e da Olist). */
+  maximo: number
 }
 
 export type CaixaPublica = {
@@ -29,6 +35,8 @@ export type CaixaPublica = {
   total: number
   pago: number
   devido: number
+  /** Sem pagamento e ainda não separada: o cliente pode mudar as quantidades pelo link. */
+  podeAlterar: boolean
   unidades: number
   previsaoEnvio: string | null
   cliente: { primeiroNome: string; temEmail: boolean; cidade: string | null; uf: string | null; bairro: string | null }
@@ -60,6 +68,7 @@ export function lerCaixa(json: unknown): CaixaPublica | null {
     total: numero(c.total),
     pago: numero(c.pago),
     devido: numero(c.devido),
+    podeAlterar: c.pode_alterar === true,
     unidades: numero(c.unidades),
     previsaoEnvio: texto(c.previsao_envio),
     cliente: {
@@ -70,6 +79,7 @@ export function lerCaixa(json: unknown): CaixaPublica | null {
       bairro: texto(cliente.bairro),
     },
     itens: itens.map((i) => ({
+      id: texto(i.item_id),
       descricao: String(i.descricao ?? ''),
       quantidade: numero(i.quantidade),
       total: numero(i.total),
@@ -77,6 +87,8 @@ export function lerCaixa(json: unknown): CaixaPublica | null {
       preVendaTitulo: texto(i.pre_venda_titulo),
       previsaoEntrega: texto(i.previsao_entrega),
       imagemUrl: texto(i.imagem_url),
+      editavel: i.editavel === true && typeof i.item_id === 'string',
+      maximo: numero(i.maximo),
     })),
   }
 }

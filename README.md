@@ -293,6 +293,7 @@ sequenceDiagram
 - **Grupo VIP:** quem compra por uma pré-venda com canal *Grupo VIP* passa a ser marcado como **VIP**.
 - **Link personalizado:** `/p/drop-outubro?w=5511987654321` já preenche o WhatsApp (usado no botão “Enviar pré-venda” da ficha do cliente).
 - **Encerramento:** após `encerra_em` (ou ao clicar “Encerrar”), o link mostra “pré-venda encerrada”.
+- **Alterar a Caixa VIP (desde 2026-12-07):** o **Alterar** da caixa (no passo da caixa, na revisão e na tela final) abre a caixa inteira com − e + em cada cerveja: o que já estava nela e o que está entrando agora (0 = tirar). O que já está na caixa só muda pelo link com a **caixa sem nenhum pagamento** (nem PIX pago, nem baixa da equipe), **ainda não separada** e com a **pré-venda daquela cerveja ainda ativa**; senão aparece com cadeado e o botão “Falar com a loja”. Aumentar segue as regras da compra (limite por cliente, estoque da pré-venda e da Olist); diminuir devolve a diferença à Olist; a caixa não fica vazia. Frete calculado pelo peso é refeito; frete cotado à mão fica, com aviso na linha do tempo (`caixa_itens_alterados`). Só o aparelho que confirmou o WhatsApp do dono da caixa altera (`alterarMinhaCaixa` → `alterar_itens_caixa`, service role). Mudou só o que já estava e não quer nada hoje → **Ver minha caixa** leva à tela de pagar/deixar aberta.
 - **Prévia no WhatsApp:** a página tem Open Graph com o banner da marca (`public/brand/banner-1500x500.png`).
 
 ---
