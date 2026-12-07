@@ -16,9 +16,10 @@ import { basePagamentoPix, cobrancasPixDoPedido } from '@/features/mercado-pago/
 import { definirCaixa, excluirPedido } from '@/features/pedidos/actions'
 import { linkDeCobranca, linkDeFrete } from '@/features/pedidos/cobranca'
 import { BotaoCobrar, ControlePagamento, SeletorStatus } from '@/features/pedidos/components/controles'
+import { ItensDaCaixa, type EdicaoDaCaixaNoCrm } from '@/features/pedidos/components/editar-caixa'
 import { BotaoEnviarFrete, CotarFrete } from '@/features/pedidos/components/frete'
 import { CaixaBadge, CanalBadge, FreteBadge, PagamentoBadge } from '@/features/pedidos/components/selos'
-import { atividadesDoPedido, obterPedido } from '@/features/pedidos/queries'
+import { atividadesDoPedido, cervejasParaCaixa, obterPedido } from '@/features/pedidos/queries'
 import { BotaoCalcularFrete, FreteCalculadoDoPedido } from '@/features/shopify/components/frete-do-pedido'
 import { fraseDaFalha, lerCotacaoDoPedido } from '@/features/shopify/cotacao'
 import { statusShopify } from '@/features/shopify/queries'
@@ -82,6 +83,39 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
           : podeCalcularFrete
             ? `CEP ${cepEntrega} fora da lista VIP. O frete é calculado sozinho quando o cliente abre ou fecha a caixa — ou calcule agora.`
             : `CEP ${cepEntrega} fora da lista VIP. Informe o valor e envie ao cliente pelo WhatsApp.`
+  // Caixa VIP: a equipe muda os itens (inclusive o que o link recusa: caixa paga, pré-venda encerrada).
+  const podeEditarItens = Boolean(pedido.caixa) && !['entregue', 'cancelado'].includes(pedido.status)
+  const pagoPix = cobrancasPix.reduce((s, c) => s + (c.status === 'pago' ? Number(c.valor_pago ?? 0) : 0), 0)
+  const pagoFora = Number(pedido.pago_fora_pix ?? 0)
+  const edicaoDaCaixa: EdicaoDaCaixaNoCrm | null = podeEditarItens
+    ? {
+        pedidoId: pedido.id,
+        itens: pedido.pedido_itens.map((i) => ({
+          id: i.id,
+          descricao: i.descricao,
+          quantidade: i.quantidade,
+          preco: Number(i.preco_unitario),
+          produtoId: i.produto_id,
+          preVendaId: i.pre_venda_id,
+          preVendaTitulo: i.pre_vendas?.titulo ?? null,
+        })),
+        preVendas: await cervejasParaCaixa([...preVendasDosItens].filter((v): v is string => Boolean(v))),
+        contas: {
+          taxaEntrega: Number(pedido.taxa_entrega),
+          desconto: Number(pedido.desconto),
+          frete: pedido.frete,
+          freteCalculado: pedido.frete === 'cotado' && cotacaoFrete !== null,
+          status: pedido.status,
+          statusPagamento: pedido.status_pagamento,
+          pago:
+            pedido.status_pagamento === 'pago'
+              ? Math.max(Number(pedido.total), pagoPix + pagoFora)
+              : pedido.status_pagamento === 'estornado'
+                ? 0
+                : pagoPix + pagoFora,
+        },
+      }
+    : null
   const linkFrete =
     pedido.frete === 'cotado'
       ? linkDeFrete(config, {
@@ -122,60 +156,61 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           <Card>
-            <CardHeader titulo="Itens" descricao={`${pedido.pedido_itens.reduce((s, i) => s + i.quantidade, 0)} unidade(s)`} />
-            <ListaMobile>
-              {pedido.pedido_itens.map((i) => (
-                <li key={i.id} className="flex items-center gap-3 px-4 py-3">
-                  <span className="tipo-dado grid size-9 shrink-0 place-items-center rounded-xl bg-volt-50 text-[13px] font-semibold text-volt-700">
-                    {i.quantidade}×
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium">{i.descricao}</p>
-                    <p className="tipo-dado truncate text-[12px] text-suave">
-                      {formatarMoeda(i.preco_unitario)} cada{variasPreVendas && i.pre_vendas ? ` · ${i.pre_vendas.titulo}` : ''}
-                    </p>
-                  </div>
-                  <p className="tipo-dado shrink-0 text-[14px]">{formatarMoeda(i.total)}</p>
-                </li>
-              ))}
-            </ListaMobile>
-            <Table somenteDesktop>
-              <THead>
-                <TR>
-                  <TH>Produto</TH>
-                  <TH className="text-right">Qtd.</TH>
-                  <TH className="text-right">Unitário</TH>
-                  <TH className="text-right">Total</TH>
-                </TR>
-              </THead>
-              <TBody>
+            <ItensDaCaixa titulo="Itens" descricao={`${pedido.pedido_itens.reduce((s, i) => s + i.quantidade, 0)} unidade(s)`} edicao={edicaoDaCaixa}>
+              <ListaMobile>
                 {pedido.pedido_itens.map((i) => (
-                  <TR key={i.id}>
-                    <TD className="font-medium">
-                      {i.descricao}
-                      {variasPreVendas && i.pre_vendas && <p className="text-[12px] font-normal text-suave">{i.pre_vendas.titulo}</p>}
-                    </TD>
-                    <TD className="tipo-dado text-right">{i.quantidade}</TD>
-                    <TD className="tipo-dado text-right">{formatarMoeda(i.preco_unitario)}</TD>
-                    <TD className="tipo-dado text-right">{formatarMoeda(i.total)}</TD>
-                  </TR>
+                  <li key={i.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="tipo-dado grid size-9 shrink-0 place-items-center rounded-xl bg-volt-50 text-[13px] font-semibold text-volt-700">
+                      {i.quantidade}×
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-medium">{i.descricao}</p>
+                      <p className="tipo-dado truncate text-[12px] text-suave">
+                        {formatarMoeda(i.preco_unitario)} cada{variasPreVendas && i.pre_vendas ? ` · ${i.pre_vendas.titulo}` : ''}
+                      </p>
+                    </div>
+                    <p className="tipo-dado shrink-0 text-[14px]">{formatarMoeda(i.total)}</p>
+                  </li>
                 ))}
-              </TBody>
-            </Table>
-            <dl className="space-y-1.5 border-t border-linha px-4 py-4 text-sm lg:px-5">
-              <div className="flex justify-between"><dt className="text-suave">Subtotal</dt><dd className="tipo-dado">{formatarMoeda(pedido.subtotal)}</dd></div>
-              <div className="flex justify-between">
-                <dt className="text-suave">Frete</dt>
-                <dd className="tipo-dado">{pedido.frete === 'a_cotar' ? 'a cotar' : formatarMoeda(pedido.taxa_entrega)}</dd>
-              </div>
-              {Number(pedido.desconto) > 0 && (
-                <div className="flex justify-between"><dt className="text-suave">Desconto</dt><dd className="tipo-dado">− {formatarMoeda(pedido.desconto)}</dd></div>
-              )}
-              <div className="flex items-baseline justify-between pt-2">
-                <dt className="font-semibold">Total</dt>
-                <dd className="tipo-numero text-2xl">{formatarMoeda(pedido.total)}</dd>
-              </div>
-            </dl>
+              </ListaMobile>
+              <Table somenteDesktop>
+                <THead>
+                  <TR>
+                    <TH>Produto</TH>
+                    <TH className="text-right">Qtd.</TH>
+                    <TH className="text-right">Unitário</TH>
+                    <TH className="text-right">Total</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {pedido.pedido_itens.map((i) => (
+                    <TR key={i.id}>
+                      <TD className="font-medium">
+                        {i.descricao}
+                        {variasPreVendas && i.pre_vendas && <p className="text-[12px] font-normal text-suave">{i.pre_vendas.titulo}</p>}
+                      </TD>
+                      <TD className="tipo-dado text-right">{i.quantidade}</TD>
+                      <TD className="tipo-dado text-right">{formatarMoeda(i.preco_unitario)}</TD>
+                      <TD className="tipo-dado text-right">{formatarMoeda(i.total)}</TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+              <dl className="space-y-1.5 border-t border-linha px-4 py-4 text-sm lg:px-5">
+                <div className="flex justify-between"><dt className="text-suave">Subtotal</dt><dd className="tipo-dado">{formatarMoeda(pedido.subtotal)}</dd></div>
+                <div className="flex justify-between">
+                  <dt className="text-suave">Frete</dt>
+                  <dd className="tipo-dado">{pedido.frete === 'a_cotar' ? 'a cotar' : formatarMoeda(pedido.taxa_entrega)}</dd>
+                </div>
+                {Number(pedido.desconto) > 0 && (
+                  <div className="flex justify-between"><dt className="text-suave">Desconto</dt><dd className="tipo-dado">− {formatarMoeda(pedido.desconto)}</dd></div>
+                )}
+                <div className="flex items-baseline justify-between pt-2">
+                  <dt className="font-semibold">Total</dt>
+                  <dd className="tipo-numero text-2xl">{formatarMoeda(pedido.total)}</dd>
+                </div>
+              </dl>
+            </ItensDaCaixa>
           </Card>
 
           {pedido.frete && pedido.frete !== 'vip' && pedido.status !== 'cancelado' && (

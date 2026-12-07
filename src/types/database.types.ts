@@ -7480,6 +7480,10 @@ export type Database = {
       desconectar_olist: { Args: never; Returns: undefined }
       desconectar_whatsapp_oficial: { Args: never; Returns: undefined }
       destravar_rotina_campanhas: { Args: never; Returns: undefined }
+      editar_itens_caixa: {
+        Args: { p_itens: Json; p_novos?: Json; p_pedido_id: string }
+        Returns: Json
+      }
       eh_admin: { Args: never; Returns: boolean }
       eh_membro_equipe: { Args: never; Returns: boolean }
       endereco_do_cliente: {

@@ -71,6 +71,40 @@ export async function atividadesDoPedido(id: string) {
   return data ?? []
 }
 
+/**
+ * Cervejas que a equipe pode acrescentar a uma Caixa VIP: as das pré-vendas abertas e as das
+ * pré-vendas que já estão na caixa (mesmo encerradas), com o preço e o que ainda sobra.
+ */
+export async function cervejasParaCaixa(preVendasDaCaixa: string[]) {
+  const { supabase } = await exigirEquipe()
+  const daCaixa = preVendasDaCaixa.length > 0 ? `,id.in.(${preVendasDaCaixa.join(',')})` : ''
+  const { data: preVendas } = await supabase
+    .from('vw_pre_vendas')
+    .select('id, titulo, status_efetivo')
+    .or(`status_efetivo.eq.ativa${daCaixa}`)
+    .order('criado_em', { ascending: false })
+  const ids = (preVendas ?? []).flatMap((p) => (p.id ? [p.id] : []))
+  if (ids.length === 0) return []
+
+  const { data: itens } = await supabase
+    .from('vw_pre_venda_itens')
+    .select('pre_venda_id, produto_id, nome, volume_ml, preco, restante')
+    .in('pre_venda_id', ids)
+    .order('ordem')
+
+  return (preVendas ?? []).flatMap((pv) => {
+    if (!pv.id) return []
+    const cervejas = (itens ?? []).flatMap((i) =>
+      i.pre_venda_id === pv.id && i.produto_id
+        ? [{ produtoId: i.produto_id, nome: `${i.nome ?? 'Cerveja'}${i.volume_ml ? ` · ${i.volume_ml} ml` : ''}`, preco: Number(i.preco ?? 0), restante: i.restante }]
+        : [],
+    )
+    return [{ id: pv.id, titulo: pv.titulo ?? 'Pré-venda', aberta: pv.status_efetivo === 'ativa', cervejas }]
+  })
+}
+
+export type PreVendaParaCaixa = Awaited<ReturnType<typeof cervejasParaCaixa>>[number]
+
 /** Pedidos com cliente e itens (Grupo VIP, impressão, cobranças). */
 export async function pedidosComItens(filtros: {
   canal?: CanalVenda

@@ -1407,6 +1407,119 @@ await db.exec(`reset role;`)
 }
 
 // -----------------------------------------------------------------------------
+// Caixa VIP: a equipe edita os itens pelo CRM (exceções que o link recusa: caixa
+// paga, pré-venda encerrada; sem limite por cliente, mas com estoque)
+// -----------------------------------------------------------------------------
+{
+  const como = (id) => `reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false);`
+  const um = async (sql, params) => (await q(sql, params))[0]
+  await db.exec(`reset role; update perfis set ativo = true where id = '${uid}';`)
+  const nomeEquipe = (await um(`select nome from perfis where id = $1`, [uid])).nome
+  const lata = await um(`insert into produtos (nome, preco, olist_id) values ('Lata Equipe', 20, 9301) returning id`)
+  const garrafa = await um(`insert into produtos (nome, preco) values ('Garrafa Equipe', 10) returning id`)
+  await q(`insert into estoque_olist (id, nome, disponivel, lido_em) values (9301, 'Lata Equipe', 10, now())`)
+  const pvC = await um(`insert into pre_vendas (titulo, slug, canal) values ('Drop Equipe', 'drop-equipe', 'grupo_vip') returning id`)
+  const pvD = await um(`insert into pre_vendas (titulo, slug, canal) values ('Drop Fechado', 'drop-fechado', 'grupo_vip') returning id`)
+  await q(`insert into pre_venda_itens (pre_venda_id, produto_id, preco, limite_por_cliente, quantidade_disponivel) values ($1, $2, 20, 2, null), ($1, $3, 10, null, 5)`,
+    [pvC.id, lata.id, garrafa.id])
+  await q(`insert into pre_venda_itens (pre_venda_id, produto_id, preco) values ($1, $2, 12)`, [pvD.id, garrafa.id])
+  const endereco = { cep: '04567-891', logradouro: 'Rua E', numero: '5', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' }
+  const comprar = (slug, whatsapp, itensCompra) =>
+    um(`select * from registrar_pedido_pre_venda($1, $2::jsonb, $3::jsonb, true)`, [slug,
+      JSON.stringify({ whatsapp, nome: 'Edu Equipe', email: 'edu@x.com', ...endereco }), JSON.stringify(itensCompra)])
+  const editar = (pedidoId, itensMud, novos = []) =>
+    um(`select editar_itens_caixa($1, $2::jsonb, $3::jsonb) r`, [pedidoId, JSON.stringify(itensMud), JSON.stringify(novos)])
+  const itensDe = (id) => q(`select id, descricao, quantidade::int, preco_unitario::numeric::float8 preco, pre_venda_id from pedido_itens where pedido_id = $1 order by descricao, preco_unitario`, [id])
+  const pedidoDe = (id) => um(`select subtotal::float8, total::float8, status_pagamento::text pagamento, pago_fora_pix::float8 fora, frete::text, taxa_entrega::float8 taxa from pedidos where id = $1`, [id])
+  const ultimaNota = async (id) => (await um(`select descricao, autor_id from atividades where pedido_id = $1 and tipo = 'caixa_itens_alterados' order by criado_em desc, id desc limit 1`, [id]))
+  const efetivo = async (id) => Number((await um(`select estoque_olist_efetivo($1) n`, [id])).n)
+
+  await db.exec(`set role service_role;`)
+  const cx = await comprar('drop-fechado', '11966660001', [{ produto_id: garrafa.id, quantidade: 1 }])
+  await comprar('drop-equipe', '11966660001', [{ produto_id: lata.id, quantidade: 2 }])
+  await db.exec(`reset role;`)
+  await q(`update pre_vendas set status = 'encerrada' where id = $1`, [pvD.id])
+  let itens = await itensDe(cx.id)
+  const lataItem = itens.find((i) => i.descricao === 'Lata Equipe')
+  const garrafaD = itens.find((i) => i.descricao === 'Garrafa Equipe')
+
+  await db.exec(como(uid))
+  const r1 = (await editar(cx.id, [{ item_id: lataItem.id, quantidade: 3 }, { item_id: garrafaD.id, quantidade: 2 }],
+    [{ pre_venda_id: pvC.id, produto_id: garrafa.id, quantidade: 2 }])).r
+  itens = await itensDe(cx.id)
+  expectEq('equipe passa do limite por cliente, mexe em pré-venda encerrada e acrescenta cerveja',
+    { r: r1.alterado, slugs: r1.slugs, itens: itens.map((i) => `${i.quantidade}× ${i.descricao} ${i.preco}`), subtotal: (await pedidoDe(cx.id)).subtotal },
+    { r: true, slugs: ['drop-equipe'], itens: ['2× Garrafa Equipe 10', '2× Garrafa Equipe 12', '3× Lata Equipe 20'], subtotal: 3 * 20 + 2 * 12 + 2 * 10 })
+  expectEq('aumentar baixa o estoque da Olist', await efetivo(9301), 7)
+  const nota1 = await ultimaNota(cx.id)
+  expectEq('linha do tempo diz quem mudou e o quê',
+    { descricao: nota1.descricao, autor: nota1.autor_id === uid },
+    { descricao: `Caixa VIP #${cx.numero}: ${nomeEquipe} mudou os itens pelo CRM — Garrafa Equipe: 1 → 2; Lata Equipe: 2 → 3; Garrafa Equipe: entrou 2 (pré-venda "Drop Equipe")`, autor: true })
+
+  const garrafaC = itens.find((i) => i.descricao === 'Garrafa Equipe' && i.pre_venda_id === pvC.id)
+  await expectError('estoque da pré-venda vale para a equipe', `select editar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: garrafaC.id, quantidade: 6 }])])
+  await expectError('estoque da Olist vale para a equipe', `select editar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: lataItem.id, quantidade: 11 }])])
+  await expectError('cerveja nova que já está na caixa é recusada', `select editar_itens_caixa($1, '[]'::jsonb, $2::jsonb)`, [cx.id, JSON.stringify([{ pre_venda_id: pvC.id, produto_id: lata.id, quantidade: 1 }])])
+  await expectError('cerveja nova de fora da pré-venda é recusada', `select editar_itens_caixa($1, '[]'::jsonb, $2::jsonb)`, [cx.id, JSON.stringify([{ pre_venda_id: pvD.id, produto_id: lata.id, quantidade: 1 }])])
+  await expectError('caixa não fica vazia', `select editar_itens_caixa($1, $2::jsonb)`, [cx.id,
+    JSON.stringify(itens.map((i) => ({ item_id: i.id, quantidade: 0 })))])
+  expectEq('edição recusada não deixa nada pela metade', { subtotal: (await pedidoDe(cx.id)).subtotal, olist: await efetivo(9301) }, { subtotal: 104, olist: 7 })
+
+  // Caixa paga (baixa da equipe, sem PIX): diminuir mostra quanto devolver; aumentar cobra a diferença.
+  await db.exec(`reset role;`)
+  await q(`update pedidos set frete = 'vip', taxa_entrega = 15, status_pagamento = 'pago' where id = $1`, [cx.id])
+  await db.exec(como(uid))
+  const r2 = (await editar(cx.id, [{ item_id: lataItem.id, quantidade: 1 }])).r
+  expectEq('caixa paga que diminuiu continua paga e a equipe vê quanto devolver',
+    { pago: Number(r2.pago), ...(await pedidoDe(cx.id)), nota: (await ultimaNota(cx.id)).descricao.split(' — ')[2], olist: await efetivo(9301) },
+    { pago: 119, subtotal: 64, total: 79, pagamento: 'pago', fora: 0, frete: 'vip', taxa: 15, nota: 'já pago R$ 119,00: devolver R$ 40,00 ao cliente', olist: 9 })
+  await editar(cx.id, [{ item_id: garrafaC.id, quantidade: 4 }])
+  expectEq('caixa paga que ficou mais cara volta a pendente e cobra só a diferença',
+    { ...(await pedidoDe(cx.id)), nota: (await ultimaNota(cx.id)).descricao.split(' — ')[2] },
+    { subtotal: 84, total: 99, pagamento: 'pendente', fora: 79, frete: 'vip', taxa: 15, nota: 'já pago R$ 79,00: falta cobrar R$ 20,00' })
+  await editar(cx.id, [{ item_id: garrafaC.id, quantidade: 2 }])
+  expectEq('pagamento parcial que passou a cobrir a caixa vira pago', (await pedidoDe(cx.id)).pagamento, 'pago')
+
+  // Frete pelo peso: refeito enquanto a caixa vai ser cobrada; caixa paga fica com aviso.
+  await db.exec(`set role service_role;`)
+  const cx2 = await comprar('drop-equipe', '11966660002', [{ produto_id: lata.id, quantidade: 1 }])
+  await db.exec(`reset role;`)
+  await q(`update pedidos set frete = 'cotado', taxa_entrega = 30, frete_cotacao = '{"origem":"shopify","situacao":"ok","unidades":1}' where id = $1`, [cx2.id])
+  const unico = (await itensDe(cx2.id))[0]
+  await db.exec(como(uid))
+  const r3 = (await editar(cx2.id, [{ item_id: unico.id, quantidade: 2 }])).r
+  expectEq('frete pelo peso volta para "a cotar" ao mudar as unidades',
+    { refazer: r3.frete_refazer, ...(await um(`select frete::text, taxa_entrega::int taxa, frete_cotacao ->> 'situacao' situacao from pedidos where id = $1`, [cx2.id])) },
+    { refazer: true, frete: 'a_cotar', taxa: 0, situacao: 'desatualizada' })
+  await db.exec(`reset role;`)
+  await q(`update pedidos set frete = 'cotado', taxa_entrega = 30, frete_cotacao = '{"origem":"shopify","situacao":"ok","unidades":2}', status_pagamento = 'pago' where id = $1`, [cx2.id])
+  await db.exec(como(uid))
+  const r4 = (await editar(cx2.id, [{ item_id: unico.id, quantidade: 1 }])).r
+  expectEq('caixa paga: frete fica e a equipe é avisada para conferir',
+    { refazer: r4.frete_refazer, conferir: r4.frete_conferir, ...(await um(`select frete::text, taxa_entrega::int taxa from pedidos where id = $1`, [cx2.id])),
+      aviso: (await ultimaNota(cx2.id)).descricao.endsWith('frete cotado antes da mudança: confira') },
+    { refazer: false, conferir: true, frete: 'cotado', taxa: 30, aviso: true })
+
+  await db.exec(`reset role;`)
+  await q(`update pedidos set status = 'entregue' where id = $1`, [cx2.id])
+  await db.exec(como(uid))
+  await expectError('pedido entregue não muda', `select editar_itens_caixa($1, $2::jsonb)`, [cx2.id, JSON.stringify([{ item_id: unico.id, quantidade: 2 }])])
+  await db.exec(`reset role;`)
+  await q(`update pedidos set status = 'cancelado' where id = $1`, [cx2.id])
+  await db.exec(como(uid))
+  await expectError('pedido cancelado não muda', `select editar_itens_caixa($1, $2::jsonb)`, [cx2.id, JSON.stringify([{ item_id: unico.id, quantidade: 2 }])])
+
+  const forasteiro = (await (async () => { await db.exec(`reset role;`); return um(`insert into auth.users (email) values ('forasteiro@prometheus.beer') returning id`) })()).id
+  await db.exec(como(forasteiro))
+  await expectError('quem não é da equipe não edita a caixa', `select editar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: lataItem.id, quantidade: 2 }])])
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);`)
+  await expectError('visitante não edita a caixa', `select editar_itens_caixa($1, $2::jsonb)`, [cx.id, JSON.stringify([{ item_id: lataItem.id, quantidade: 2 }])])
+  await db.exec(`reset role;`)
+  // Não deixa frete "calculado pela Shopify" para trás (o teste da Shopify conta esses pedidos).
+  await q(`update pedidos set frete_cotacao = null where id = $1`, [cx2.id])
+}
+
+// -----------------------------------------------------------------------------
 // Lotes e validades: cadastro pelo SKU (só leitura da Olist), lotes e RLS
 // -----------------------------------------------------------------------------
 {

@@ -127,6 +127,67 @@ export async function definirCaixa(id: string, caixa: SituacaoCaixa): Promise<Es
   return sucesso('Caixa fechada. Agora é só cobrar o cliente.')
 }
 
+const esquemaEdicaoCaixa = z
+  .object({
+    pedidoId: z.uuid(),
+    itens: z.array(z.object({ itemId: z.uuid(), quantidade: z.number().int().min(0).max(999) })).max(100),
+    novos: z
+      .array(z.object({ preVendaId: z.uuid(), produtoId: z.uuid(), quantidade: z.number().int().min(1).max(999) }))
+      .max(50),
+  })
+  .refine((d) => d.itens.length + d.novos.length > 0)
+
+export type EdicaoDaCaixa = z.input<typeof esquemaEdicaoCaixa>
+
+type ResultadoEdicao = { alterado?: boolean; frete_refazer?: boolean; frete_conferir?: boolean; pago?: number; slugs?: string[] }
+
+/**
+ * Caixa VIP: a equipe muda as quantidades (0 = tirar) e acrescenta cervejas de qualquer
+ * pré-venda — o caminho para o que o link recusa (caixa paga, pré-venda encerrada, separada).
+ * O banco confere o estoque, ajusta o pagamento e devolve à Olist o que saiu; aqui o frete
+ * pelo peso é recalculado na hora, para a mensagem já dizer o que falta cobrar ou devolver.
+ */
+export async function editarItensDaCaixa(entrada: EdicaoDaCaixa): Promise<EstadoAcao> {
+  const { supabase } = await exigirEquipe()
+  const dados = esquemaEdicaoCaixa.safeParse(entrada)
+  if (!dados.success) return falha('Confira as quantidades e tente de novo.')
+  const { pedidoId, itens, novos } = dados.data
+
+  const { data, error } = await supabase.rpc('editar_itens_caixa', {
+    p_pedido_id: pedidoId,
+    p_itens: itens.map((i) => ({ item_id: i.itemId, quantidade: i.quantidade })),
+    p_novos: novos.map((n) => ({ pre_venda_id: n.preVendaId, produto_id: n.produtoId, quantidade: n.quantidade })),
+  })
+  if (error) return falha(traduzirErro(error))
+  const r = (data ?? {}) as ResultadoEdicao
+  if (!r.alterado) return sucesso('Nada mudou na caixa.')
+
+  await agendarEnvioEstoqueOlist() // o que saiu volta à Olist; o que entrou baixa
+  agendarProcessamentoDeEventos()
+  // Chave secreta só para o cálculo do frete: as credenciais da Shopify ficam no Vault.
+  const frete = r.frete_refazer ? await garantirFreteDoPedido(createAdminClient(), pedidoId) : null
+  for (const slug of r.slugs ?? []) revalidatePath(`/p/${slug}`)
+  atualizarTelas(pedidoId)
+
+  const partes = ['Itens salvos.']
+  if (frete?.situacao === 'calculado') partes.push(`Frete recalculado: ${formatarMoeda(frete.valor)}.`)
+  else if (r.frete_refazer) partes.push('O frete ficou a cotar: calcule ou informe o valor.')
+  if (r.frete_conferir) partes.push('Confira o frete: ele foi cotado para a caixa antiga.')
+
+  const { data: p } = await supabase.from('pedidos').select('subtotal, desconto, total, frete').eq('id', pedidoId).maybeSingle()
+  if (p) {
+    const aCotar = p.frete === 'a_cotar'
+    const base = aCotar ? Math.max(Number(p.subtotal) - Number(p.desconto), 0) : Number(p.total)
+    const pago = Number(r.pago ?? 0)
+    const diferenca = Math.round((base - pago) * 100) / 100
+    if (pago <= 0) partes.push(`Novo total: ${formatarMoeda(base)}${aCotar ? ' + frete' : ''}.`)
+    else if (diferenca > 0) partes.push(`Já pago ${formatarMoeda(pago)}: falta cobrar ${formatarMoeda(diferenca)}${aCotar ? ' + frete' : ''}.`)
+    else if (diferenca < 0) partes.push(`O cliente já pagou ${formatarMoeda(pago)}: devolva ${formatarMoeda(-diferenca)} a ele.`)
+    else partes.push('O que o cliente já pagou cobre a caixa.')
+  }
+  return sucesso(partes.join(' '))
+}
+
 /** Valor do frete de um pedido do link com CEP fora da lista VIP (ou correção de frete). */
 export async function cotarFrete(id: string, valor: string): Promise<EstadoAcao> {
   const { supabase } = await exigirEquipe()
