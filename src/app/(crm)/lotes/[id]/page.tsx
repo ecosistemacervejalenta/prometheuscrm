@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Beer, ClipboardCheck, RefreshCw, ScanBarcode, Trash2 } from 'lucide-react'
+import { Beer, ClipboardCheck, RefreshCw, Route, ScanBarcode, Trash2 } from 'lucide-react'
 
 import { ActionButton } from '@/components/ui/action-button'
 import { Alert } from '@/components/ui/alert'
@@ -9,6 +9,7 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
 import { adicionarLotes, atualizarCervejaDaOlist, removerCervejaDosLotes } from '@/features/lotes/actions'
 import { HistoricoLotes } from '@/features/lotes/components/historico-lotes'
+import { JanelaRastreio } from '@/features/lotes/components/janela-rastreio'
 import { FormularioNovosLotes, LinhaLote, LotesVendidos } from '@/features/lotes/components/lotes-da-cerveja'
 import { FREQUENCIA_LEITURA, quandoLeu } from '@/features/lotes/leitura'
 import {
@@ -20,6 +21,7 @@ import {
   obterCervejaDosLotes,
   quandoOsLotesZeraram,
 } from '@/features/lotes/queries'
+import { rastrearEstoque } from '@/features/lotes/rastreio'
 import { situacaoValidade } from '@/features/lotes/validade'
 import { formatarDataHora, formatarNumero } from '@/lib/format'
 import { cn, param } from '@/lib/utils'
@@ -34,17 +36,20 @@ export default async function PaginaLotesDaCerveja({ params, searchParams }: Pag
   // Vindo da aba Vendidos: o lote vendido em destaque (e, em "reaproveitar", com o formulário aberto).
   const reaproveitar = param(busca.reaproveitar)
   const loteEmDestaque = param(busca.lote)
+  // "Rastrear estoque": a janela abre por cima da tela (fechar volta para cá, sem o parâmetro).
+  const rastrear = param(busca.rastrear) === '1'
   const cerveja = await obterCervejaDosLotes(id)
   if (!cerveja) notFound()
   const { lotes, nosLotes, semLote } = cerveja
   // Lote que vendeu tudo (0 un.) sai da lista e fica no grupo "Lotes vendidos", para reaproveitar.
   const emEstoque = lotes.filter((l) => !loteVendido(l))
   const vendidos = lotes.filter(loteVendido)
-  const [historico, avisos, balancos, zeraram] = await Promise.all([
+  const [historico, avisos, balancos, zeraram, rastreio] = await Promise.all([
     listarHistoricoDoProduto(cerveja.olist_id, completo),
     avisosDosLotes(emEstoque.map((l) => l.id)),
     balancosDoProduto(cerveja.olist_id, Number.isSafeInteger(balancoFeito) && balancoFeito > 0 ? balancoFeito : undefined),
     quandoOsLotesZeraram(vendidos.map((l) => l.id)),
+    rastrear ? rastrearEstoque(cerveja) : null,
   ])
   // O balanço que acabou de ser feito (a tela do balanço traz para cá) e o último sem confirmação.
   const concluido = balancos.pedido?.situacao === 'concluido' ? balancos.pedido : null
@@ -75,6 +80,14 @@ export default async function PaginaLotesDaCerveja({ params, searchParams }: Pag
             <ButtonLink href={`/lotes/${id}/balanco`} variante="escuro" tamanho="md">
               <ClipboardCheck /> Balanço de estoque
             </ButtonLink>
+            <ButtonLink
+              href={`/lotes/${id}?${completo ? 'historico=completo&' : ''}rastrear=1`}
+              scroll={false}
+              tamanho="md"
+              title="O estoque não bate? Veja o caminho desta cerveja desde o último balanço"
+            >
+              <Route /> Rastrear estoque
+            </ButtonLink>
             <ActionButton acao={atualizarCervejaDaOlist.bind(null, id)} tamanho="md">
               <RefreshCw /> Atualizar da Olist
             </ActionButton>
@@ -93,6 +106,14 @@ export default async function PaginaLotesDaCerveja({ params, searchParams }: Pag
           </>
         }
       />
+
+      {rastreio && (
+        <JanelaRastreio
+          cerveja={{ id, nome: cerveja.nome, sku: cerveja.sku, foto_url: cerveja.foto_url, nosLotes, temLotes: lotes.length > 0 }}
+          resultado={rastreio}
+          fecharHref={completo ? `/lotes/${id}?historico=completo` : `/lotes/${id}`}
+        />
+      )}
 
       {concluido && (
         <Alert tom="sucesso" titulo="Balanço concluído: o estoque da Olist foi atualizado" className="mb-4 lg:mb-6">

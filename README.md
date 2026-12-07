@@ -695,6 +695,21 @@ Na Olist, **"Estornar estoque automaticamente ao cancelar o pedido" fica DESLIGA
 - **Trava de escrita.** `conferirEscritaOlist` deixa passar, além do lançamento de estoque, só `POST /pedidos/{id}/estornar-estoque` **sem corpo**. Nada mais do pedido é alterado. O aplicativo do CRM na Olist precisa de **Leitura e Escrita em Pedidos** para isso (sem ela, a Olist responde 403 e a tela diz o que liberar).
 - Código: `src/features/lotes/cancelamentos.ts` (rotina e devolução), `cancelamentos-texto.ts` (mensagens e rótulos), `actions-cancelamentos.ts`, `queries-cancelamentos.ts`, `components/formulario-cancelamento.tsx`, `src/app/(crm)/lotes/cancelamentos/`; migration `20261204140000_cancelamentos_dos_lotes.sql`; teste: `node scripts/testar-cancelamentos.mjs` (PGlite, sem Docker).
 
+#### 11.5.6 Rastrear estoque (o caminho desde o último balanço)
+
+Quando o estoque de uma cerveja não bate, o botão **Rastrear estoque** (na tela de `/lotes`, com busca por nome ou SKU, e na tela da cerveja) abre uma janela com o caminho dela desde o último balanço. Só consulta: nada muda na Olist nem no CRM.
+
+- **A conta.** `No balanço − vendido − pedidos cancelados + entradas = era para ter`. O ponto de partida é o último balanço (`lote_movimentos` tipo `balanco`); sem balanço, o estoque da Olist quando a cerveja entrou no controle. O vendido vem das baixas já cruzadas com os pedidos da Olist (11.5.3), separado por canal numa barra colorida (cores do painel de vendas), mais as vendas que não baixaram na Olist (abaixo). Depois compara com o **estoque da Olist agora** (última leitura) e diz se bate.
+- **O que não bate**, cada um com o efeito na Olist (+N = a Olist ficou com unidades a mais do que era para ter):
+  - **Olist:** saída sem pedido (ajuste manual lá, avaria, pedido apagado); pedido que não baixou o estoque (ou **vendeu sem estoque**, quando a Olist já estava zerada); a mesma venda do canal em dois pedidos (baixou duas vezes); mudança que o CRM não viu entre duas leituras; Olist diferente da contagem logo depois do balanço.
+  - **Mercado Livre** (`ml_vendas`, o número da venda é o `numero_ecommerce` do pedido na Olist): venda que não virou pedido na Olist; pedido da Olist sem a cerveja que o anúncio vendeu; venda cancelada no ML com o pedido ativo na Olist. Vendas do **Full** ficam fora da conta (saem do galpão do ML). Venda recente, ou de dia com pedidos do ML ainda sem os itens lidos, espera ("ainda não conferida").
+  - **Caixa VIP:** baixa ou devolução que ainda não chegou à Olist (`movimentos_estoque_olist`).
+  - Para saber (sem mudar a conta): pedidos cancelados e a situação do caso em Cancelamentos, entradas lançadas direto na Olist, leitura da Olist atrasada.
+- **Conferir com a prateleira.** A equipe digita quanto contou (sem as garrafas separadas para Caixa VIP, como no balanço) e vê a diferença para o "era para ter", com as causas mais prováveis e o atalho para o balanço.
+- **O caminho completo** (recolhido): cada passo com o "era para ter" e o estoque da Olist depois dele — o ponto em que os dois se separam é onde está o problema.
+- A janela abre pela URL (`/lotes?rastrear={cerveja}` ou `/lotes/{cerveja}?rastrear=1`), montada no servidor; fechar volta à tela de antes.
+- Código: `src/features/lotes/rastreio-conta.ts` (a conta, sem banco), `rastreio.ts` (consultas, só leitura), `components/janela-rastreio.tsx`, `components/escolher-cerveja-rastreio.tsx`. Sem migration. Teste: `npm run test:rastreio` (casos fictícios).
+
 ### 11.6 Banco de Leads (importação de listas)
 
 - **Onde:** menu **Banco de Leads** → pastas (ex.: "Central da Cerveja") → listas (ex.: "Grupo VIP").

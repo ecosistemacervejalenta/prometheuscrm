@@ -14,6 +14,8 @@ import { Pagination } from '@/components/ui/pagination'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { testarAvisoNoGrupo } from '@/features/lotes/actions-avisos'
 import { BuscaPorCodigo } from '@/features/lotes/components/busca-por-codigo'
+import { EscolherCervejaRastreio } from '@/features/lotes/components/escolher-cerveja-rastreio'
+import { JanelaRastreio } from '@/features/lotes/components/janela-rastreio'
 import { PainelValidades } from '@/features/lotes/components/painel-validades'
 import { contarCancelamentosAbertos } from '@/features/lotes/queries-cancelamentos'
 import { FREQUENCIA_LEITURA, quandoLeu, resumoLeituras } from '@/features/lotes/leitura'
@@ -32,6 +34,7 @@ import {
   type ComoZerou,
   type FiltroLotes,
 } from '@/features/lotes/queries'
+import { rastrearEstoque } from '@/features/lotes/rastreio'
 import { SITUACOES_VALIDADE } from '@/features/lotes/validade'
 import { FotoProduto } from '@/features/produtos/components/foto-produto'
 import { formatarData, formatarHaQuanto, formatarNumero } from '@/lib/format'
@@ -78,6 +81,12 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
 
   const [cervejas, cancelamentos] = await Promise.all([listarCervejasDosLotes(), contarCancelamentosAbertos()])
   const resumo = resumoDosLotes(cervejas)
+  // "Rastrear estoque" (?rastrear={cerveja}): a janela abre por cima da lista; fechar volta à lista como estava.
+  const rastreada = cervejas.find((c) => c.id === param(busca.rastrear))
+  const rastreio = rastreada ? await rastrearEstoque(rastreada) : null
+  const parametrosDaLista = new URLSearchParams(
+    Object.entries({ q, situacao: filtro, pagina: pagina > 1 ? String(pagina) : undefined }).filter((p): p is [string, string] => Boolean(p[1])),
+  ).toString()
   const leituras = resumoLeituras(cervejas)
 
   // A lista mostra lotes (um por linha); "sem lote" mostra as cervejas que ainda não têm nenhum;
@@ -129,6 +138,12 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
                 <span className="tipo-dado rounded-md bg-volt px-1.5 text-[11px] text-ink">{cancelamentos.decidir + cancelamentos.emTransito}</span>
               )}
             </ButtonLink>
+            {resumo.cervejas > 0 && (
+              <EscolherCervejaRastreio
+                cervejas={cervejas.map(({ id, nome, sku, foto_url, estoque_olist }) => ({ id, nome, sku, foto_url, estoque_olist }))}
+                parametros={parametrosDaLista}
+              />
+            )}
             <ButtonLink href="/lotes/avisos" tamanho="md">
               <BellRing /> Avisos no grupo
             </ButtonLink>
@@ -161,6 +176,21 @@ export default async function PaginaLotes({ searchParams }: PageProps<'/lotes'>)
           )
         }
       />
+
+      {rastreada && rastreio && (
+        <JanelaRastreio
+          cerveja={{
+            id: rastreada.id,
+            nome: rastreada.nome,
+            sku: rastreada.sku,
+            foto_url: rastreada.foto_url,
+            nosLotes: rastreada.nosLotes,
+            temLotes: rastreada.lotes.length > 0,
+          }}
+          resultado={rastreio}
+          fecharHref={parametrosDaLista ? `/lotes?${parametrosDaLista}` : '/lotes'}
+        />
+      )}
 
       {cancelamentos.decidir > 0 && (
         <Alert tom="alerta" titulo={`${plural(cancelamentos.decidir, 'pedido cancelado espera', 'pedidos cancelados esperam')} decisão sobre o estoque`} className="mb-4 lg:mb-6">
