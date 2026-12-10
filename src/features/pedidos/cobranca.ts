@@ -13,6 +13,8 @@ export function linkDeCobranca(
     itens: Array<{ descricao: string; quantidade: number; total: number }>
   },
   linkPix?: string | null,
+  /** O link de pagamento também aceita cartão de crédito. */
+  comCartao = false,
 ): string | null {
   if (!pedido.cliente?.whatsapp) return null
   const texto = mensagemCobranca(config, {
@@ -23,6 +25,7 @@ export function linkDeCobranca(
     pre_venda_titulo: pedido.pre_venda_titulo,
     itens: pedido.itens,
     link_pix: linkPix,
+    com_cartao: comCartao,
   })
   return linkWhatsapp(pedido.cliente.whatsapp, texto)
 }
@@ -38,6 +41,7 @@ export function linkDeFrete(
     pre_venda_titulo?: string | null
   },
   linkPix?: string | null,
+  comCartao = false,
 ): string | null {
   if (!pedido.cliente?.whatsapp) return null
   const texto = mensagemFrete(config, {
@@ -47,6 +51,7 @@ export function linkDeFrete(
     cliente_nome: pedido.cliente.nome,
     pre_venda_titulo: pedido.pre_venda_titulo,
     link_pix: linkPix,
+    com_cartao: comCartao,
   })
   return linkWhatsapp(pedido.cliente.whatsapp, texto)
 }

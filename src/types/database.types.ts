@@ -2321,53 +2321,68 @@ export type Database = {
       cobrancas_pix: {
         Row: {
           atualizado_em: string
+          bandeira: string | null
           consultado_em: string | null
           copia_e_cola: string | null
           criado_em: string
           detalhe: string | null
           expira_em: string | null
+          final_cartao: string | null
           id: string
           link_mp: string | null
+          meio: string
           mp_pagamento_id: string | null
           pago_em: string | null
+          parcelas: number | null
           pedido_id: string
           qr_code_base64: string | null
           status: string
           valor: number
+          valor_cobrado: number | null
           valor_pago: number | null
         }
         Insert: {
           atualizado_em?: string
+          bandeira?: string | null
           consultado_em?: string | null
           copia_e_cola?: string | null
           criado_em?: string
           detalhe?: string | null
           expira_em?: string | null
+          final_cartao?: string | null
           id?: string
           link_mp?: string | null
+          meio?: string
           mp_pagamento_id?: string | null
           pago_em?: string | null
+          parcelas?: number | null
           pedido_id: string
           qr_code_base64?: string | null
           status?: string
           valor: number
+          valor_cobrado?: number | null
           valor_pago?: number | null
         }
         Update: {
           atualizado_em?: string
+          bandeira?: string | null
           consultado_em?: string | null
           copia_e_cola?: string | null
           criado_em?: string
           detalhe?: string | null
           expira_em?: string | null
+          final_cartao?: string | null
           id?: string
           link_mp?: string | null
+          meio?: string
           mp_pagamento_id?: string | null
           pago_em?: string | null
+          parcelas?: number | null
           pedido_id?: string
           qr_code_base64?: string | null
           status?: string
           valor?: number
+          valor_cobrado?: number | null
           valor_pago?: number | null
         }
         Relationships: [
@@ -2871,6 +2886,9 @@ export type Database = {
       integracao_mercado_pago: {
         Row: {
           atualizado_em: string
+          cartao_acrescimo: number
+          cartao_ativo: boolean
+          cartao_parcelas_max: number
           conectado_em: string | null
           conectado_por: string | null
           conta_email: string | null
@@ -2878,11 +2896,15 @@ export type Database = {
           conta_nome: string | null
           id: number
           notificacao_recebida_em: string | null
+          public_key: string | null
           ultimo_erro: string | null
           verificado_em: string | null
         }
         Insert: {
           atualizado_em?: string
+          cartao_acrescimo?: number
+          cartao_ativo?: boolean
+          cartao_parcelas_max?: number
           conectado_em?: string | null
           conectado_por?: string | null
           conta_email?: string | null
@@ -2890,11 +2912,15 @@ export type Database = {
           conta_nome?: string | null
           id?: number
           notificacao_recebida_em?: string | null
+          public_key?: string | null
           ultimo_erro?: string | null
           verificado_em?: string | null
         }
         Update: {
           atualizado_em?: string
+          cartao_acrescimo?: number
+          cartao_ativo?: boolean
+          cartao_parcelas_max?: number
           conectado_em?: string | null
           conectado_por?: string | null
           conta_email?: string | null
@@ -2902,6 +2928,7 @@ export type Database = {
           conta_nome?: string | null
           id?: number
           notificacao_recebida_em?: string | null
+          public_key?: string | null
           ultimo_erro?: string | null
           verificado_em?: string | null
         }
@@ -7264,6 +7291,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      concluir_cobranca_cartao: {
+        Args: { p_cobranca_id: string; p_dados: Json }
+        Returns: undefined
+      }
       concluir_cobranca_pix: {
         Args: { p_cobranca_id: string; p_dados: Json }
         Returns: undefined
@@ -7372,6 +7403,10 @@ export type Database = {
         }[]
       }
       desconectar_mercado_pago: { Args: never; Returns: undefined }
+      preparar_cobranca_cartao: {
+        Args: { p_pedido_id: string; p_valor_esperado?: number }
+        Returns: Json
+      }
       preparar_cobranca_pix: {
         Args: { p_pedido_id: string; p_validade_minutos?: number }
         Returns: Json
@@ -7387,6 +7422,10 @@ export type Database = {
           p_valor_pago?: number | null
         }
         Returns: Json
+      }
+      salvar_cartao_mercado_pago: {
+        Args: { p_acrescimo: number; p_ativo: boolean; p_parcelas_max: number; p_public_key: string }
+        Returns: undefined
       }
       salvar_conexao_mercado_pago: {
         Args: { p_conta: Json; p_segredo_webhook: string; p_token: string }

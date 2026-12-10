@@ -12,7 +12,7 @@ import { ListaMobile } from '@/components/ui/lista-mobile'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { CobrancasPix } from '@/features/mercado-pago/components/cobrancas-pix'
-import { basePagamentoPix, cobrancasPixDoPedido } from '@/features/mercado-pago/queries'
+import { basePagamentoPix, cartaoNoLink, cobrancasPixDoPedido } from '@/features/mercado-pago/queries'
 import { definirCaixa, excluirPedido } from '@/features/pedidos/actions'
 import { linkDeCobranca, linkDeFrete } from '@/features/pedidos/cobranca'
 import { BotaoCobrar, ControlePagamento, SeletorStatus } from '@/features/pedidos/components/controles'
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: PageProps<'/pedidos/[id]'>): 
 
 export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'>) {
   const { id } = await params
-  const [{ perfil }, pedido, atividades, config, basePix, cobrancasPix, shopify] = await Promise.all([
+  const [{ perfil }, pedido, atividades, config, basePix, cobrancasPix, shopify, comCartao] = await Promise.all([
     exigirEquipe(),
     obterPedido(id),
     atividadesDoPedido(id),
@@ -42,6 +42,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
     basePagamentoPix(),
     cobrancasPixDoPedido(id),
     statusShopify(),
+    cartaoNoLink(),
   ])
   if (!pedido) notFound()
 
@@ -64,7 +65,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
     cliente,
     pre_venda_titulo: tituloCobranca,
     itens: pedido.pedido_itens,
-  }, linkPix)
+  }, linkPix, comCartao)
   const emAberto = pedido.status !== 'cancelado' && ['pendente', 'cobrado'].includes(pedido.status_pagamento)
   // Frete calculado sozinho (Olist Envios pela Shopify) — nulo quando é fixo ou foi informado à mão.
   const cotacaoFrete = lerCotacaoDoPedido(pedido.frete_cotacao)
@@ -124,7 +125,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
           taxa_entrega: pedido.taxa_entrega,
           cliente,
           pre_venda_titulo: tituloCobranca,
-        }, linkPix)
+        }, linkPix, comCartao)
       : null
 
   return (
@@ -278,7 +279,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
             />
             <CardContent>
               <ControlePagamento pedidoId={pedido.id} status={pedido.status_pagamento} />
-              <CobrancasPix cobrancas={cobrancasPix} linkPagamento={emAberto ? linkPix : null} />
+              <CobrancasPix cobrancas={cobrancasPix} linkPagamento={emAberto ? linkPix : null} comCartao={comCartao} />
             </CardContent>
           </Card>
         </div>

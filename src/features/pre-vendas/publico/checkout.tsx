@@ -865,7 +865,7 @@ function Fluxo({
             numero={4}
             htmlFor="email"
             titulo="Qual é o seu e-mail?"
-            descricao="O Mercado Pago pede o e-mail para gerar o seu PIX e manda o recibo por lá."
+            descricao="O Mercado Pago pede o e-mail para gerar o seu pagamento e manda o recibo por lá."
             erro={erro}
             aoEnviar={aposEmail}
           >

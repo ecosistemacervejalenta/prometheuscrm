@@ -149,8 +149,9 @@ export default async function PaginaPrivacidade() {
                 situação do pagamento.
               </li>
               <li>
-                <strong>Pagamento:</strong> o PIX é gerado pelo Mercado Pago. Não recebemos nem guardamos dados bancários ou de cartão; recebemos
-                só a confirmação, o valor e a data do pagamento.
+                <strong>Pagamento:</strong> o PIX e o cartão de crédito são processados pelo Mercado Pago. Os dados do cartão são digitados em
+                campos do próprio Mercado Pago: não recebemos nem guardamos o número, a validade ou o código de segurança. Recebemos só a
+                confirmação, o valor, a data e, no cartão, a bandeira, as parcelas e os 4 últimos dígitos.
               </li>
               <li>
                 <strong>Conversas:</strong> mensagens, fotos, áudios e arquivos trocados com o WhatsApp da loja ficam no nosso sistema de
@@ -217,7 +218,10 @@ export default async function PaginaPrivacidade() {
             <ul>
               <li><strong>Hospedagem e banco de dados</strong> do nosso sistema (Supabase e Vercel).</li>
               <li><strong>WhatsApp</strong> (Meta) e o serviço que conecta o WhatsApp da loja ao nosso atendimento.</li>
-              <li><strong>Pagamento:</strong> Mercado Pago, que recebe o seu e-mail e o valor para gerar o PIX.</li>
+              <li>
+                <strong>Pagamento:</strong> Mercado Pago, que recebe o seu e-mail e o valor para gerar o PIX ou cobrar o cartão — e, no cartão, os
+                dados que você digita no formulário dele (cartão e CPF do titular).
+              </li>
               <li><strong>Gestão, estoque e nota fiscal:</strong> o nosso sistema de gestão (ERP).</li>
               <li><strong>Automação</strong> de avisos e rotinas internas.</li>
               <li><strong>Entrega:</strong> transportadora ou entregador, que recebe nome, telefone e endereço.</li>

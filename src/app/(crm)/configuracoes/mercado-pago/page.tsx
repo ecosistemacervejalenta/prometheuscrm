@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Pilha, Recolhivel, SomenteAdmin } from '@/features/configuracoes/components/blocos'
 import { CabecalhoSecao } from '@/features/configuracoes/components/cabecalho'
 import {
+  CartaoCreditoMercadoPago,
   ConexaoMercadoPago,
   CredenciaisMercadoPago,
   DesconectarMercadoPago,
@@ -32,11 +33,12 @@ export default async function PaginaMercadoPago() {
             No fim do link da pré-venda o cliente recebe um PIX (copia e cola + QR Code) no valor exato do pedido, gerado na conta do
             Mercado Pago da loja. Quando ele paga, a tela confirma na hora, o pedido fica <b>Pago</b> e chega um aviso no sino — sem
             conferir comprovante. Frete a cotar: o 1º PIX cobra só as cervejas; a mensagem do frete cotado leva um link para pagar o
-            restante.
+            restante. Com o <b>cartão de crédito</b> ligado, o cliente escolhe entre PIX e cartão na mesma tela.
           </CardContent>
         </Card>
 
         <ConexaoMercadoPago status={status} />
+        <CartaoCreditoMercadoPago status={status} ehAdmin={ehAdmin} />
 
         {status.conectado ? (
           <>

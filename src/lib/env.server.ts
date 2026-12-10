@@ -19,6 +19,17 @@ export const envServidor = {
   /** WhatsApp da loja (uazapi): Server URL e token da instância (não o admin token). */
   uazapiUrl: process.env.UAZAPI_URL?.trim().replace(/\/+$/, '') || undefined,
   uazapiToken: process.env.UAZAPI_TOKEN?.trim() || undefined,
+  /**
+   * Mercado Pago em MODO DE TESTE (nunca em produção): credenciais de teste da aplicação, para
+   * testar PIX e cartão sem cobrança real. Com as duas variáveis no .env.local, valem no lugar
+   * do Access Token do Vault e da Public Key salva.
+   */
+  get mercadoPagoTeste() {
+    if (process.env.VERCEL_ENV === 'production') return undefined
+    const accessToken = process.env.MERCADO_PAGO_TESTE_ACCESS_TOKEN?.trim()
+    const publicKey = process.env.MERCADO_PAGO_TESTE_PUBLIC_KEY?.trim()
+    return accessToken && publicKey ? { accessToken, publicKey } : undefined
+  },
   /** Remetente do e-mail marketing (Resend), ex.: "Cerveja Lenta <novidades@news.cervejalentamarket.com.br>". */
   emailRemetente: process.env.EMAIL_REMETENTE?.trim() || undefined,
 }

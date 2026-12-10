@@ -6,11 +6,11 @@ import { AvisoPrivacidade } from './aviso-privacidade'
 import { CaixaIlustracao, ConteudoDaCaixa } from './caixa'
 import { caixaQuitada, gruposDaCaixa } from './caixa-dados'
 import { PixChaveLoja } from './pagamento'
-import { PixMercadoPago } from './pix-mercado-pago'
+import { PagamentoMercadoPago } from './pagamento-mercado-pago'
 import type { PedidoParaPagar } from './queries'
 
 /**
- * Página /pagar/{pedido}: o cliente fecha e paga a Caixa VIP (ou o que falta de um pedido:
+ * Página /pagar/{pedido}: o cliente fecha e paga (PIX ou cartão) a Caixa VIP (ou o que falta de um pedido:
  * frete cotado, cobrança da equipe). Mesmo visual do link da pré-venda, pensado para o celular.
  */
 export function PaginaPagarPedido({ dados }: { dados: PedidoParaPagar }) {
@@ -39,7 +39,7 @@ export function PaginaPagarPedido({ dados }: { dados: PedidoParaPagar }) {
         mensagemComprovante={`Olá! Segue o comprovante do PIX ${ehCaixa ? 'da Caixa VIP' : 'do pedido'} ${numeroPedido(caixa.numero)} — ${formatarMoeda(caixa.devido)}.`}
       />
     )
-    conteudo = loja.mercadoPago ? <PixMercadoPago pedidoId={caixa.pedidoId} reserva={reserva} /> : reserva
+    conteudo = loja.mercadoPago ? <PagamentoMercadoPago pedidoId={caixa.pedidoId} cartao={loja.cartao} reserva={reserva} /> : reserva
   }
 
   return (
@@ -67,8 +67,8 @@ export function PaginaPagarPedido({ dados }: { dados: PedidoParaPagar }) {
           {quitada
             ? `Sua ${ehCaixa ? 'caixa' : 'encomenda'} vai ser preparada com todo o carinho e sai para entrega assim que as cervejas chegarem${caixa.previsaoEnvio ? ` (previsão ${formatarData(caixa.previsaoEnvio)})` : ''}.`
             : ehCaixa
-              ? 'Um PIX só para a caixa inteira, com um frete só. Pagou, a caixa é fechada e enviada com todo o carinho até você.'
-              : 'Pague com PIX abaixo. A confirmação é automática.'}
+              ? `${loja.cartao ? 'Um pagamento só' : 'Um PIX só'} para a caixa inteira, com um frete só. Pagou, a caixa é fechada e enviada com todo o carinho até você.`
+              : `Pague ${loja.cartao ? 'com PIX ou cartão de crédito' : 'com PIX'} abaixo. A confirmação é automática.`}
         </p>
       </header>
 

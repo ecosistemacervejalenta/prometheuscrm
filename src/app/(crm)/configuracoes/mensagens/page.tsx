@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { CabecalhoSecao } from '@/features/configuracoes/components/cabecalho'
 import { FormularioMensagens, type ExemplosMensagens } from '@/features/configuracoes/components/formularios'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
-import { basePagamentoPix } from '@/features/mercado-pago/queries'
+import { basePagamentoPix, cartaoNoLink } from '@/features/mercado-pago/queries'
 import { formatarMoeda, numeroPedido } from '@/lib/format'
 import { urlDoSite } from '@/lib/url'
 import { textoPagamento } from '@/lib/whatsapp'
@@ -11,7 +11,7 @@ import { textoPagamento } from '@/lib/whatsapp'
 export const metadata: Metadata = { title: 'Mensagens' }
 
 export default async function PaginaMensagens() {
-  const [config, site, basePix] = await Promise.all([obterConfiguracoes(), urlDoSite(), basePagamentoPix()])
+  const [config, site, basePix, comCartao] = await Promise.all([obterConfiguracoes(), urlDoSite(), basePagamentoPix(), cartaoNoLink()])
 
   // Dados de exemplo da prévia. O bloco {pagamento} sai como a loja está hoje (Mercado Pago ou chave PIX).
   const exemplos: ExemplosMensagens = {
@@ -28,7 +28,7 @@ export default async function PaginaMensagens() {
       pre_venda: ' (Drop de Novembro)',
       itens: [`• 2× IPA da casa — ${formatarMoeda(58)}`, `• 1× Stout de café — ${formatarMoeda(34)}`, `• Entrega — ${formatarMoeda(15)}`].join('\n'),
       total: formatarMoeda(107),
-      pagamento: textoPagamento(config, basePix ? `${basePix}1042` : null),
+      pagamento: textoPagamento(config, basePix ? `${basePix}1042` : null, comCartao),
       pix: config.chave_pix ?? '',
     },
   }

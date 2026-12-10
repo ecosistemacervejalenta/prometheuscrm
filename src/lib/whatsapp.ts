@@ -83,9 +83,15 @@ export function mensagemPreVenda(
 
 /**
  * Bloco {pagamento} das mensagens. Com o Mercado Pago conectado vai o link /pagar/{pedido}
- * (QR Code + copia e cola do valor exato, baixa automática); sem ele, a chave PIX da loja.
+ * (QR Code + copia e cola do valor exato, baixa automática — e cartão de crédito, se a loja
+ * ligou); sem ele, a chave PIX da loja.
  */
-export function textoPagamento(config: Pick<ConfigMensagens, 'chave_pix' | 'nome_recebedor_pix'>, linkPix?: string | null): string {
+export function textoPagamento(
+  config: Pick<ConfigMensagens, 'chave_pix' | 'nome_recebedor_pix'>,
+  linkPix?: string | null,
+  comCartao = false,
+): string {
+  if (linkPix && comCartao) return `💸 *Pague por este link* com PIX ou cartão de crédito (a confirmação é automática):\n${linkPix}`
   if (linkPix) return `💸 *Pague com PIX por este link* (copia e cola ou QR Code — a confirmação é automática):\n${linkPix}`
   if (!config.chave_pix) return ''
   const recebedor = config.nome_recebedor_pix ? `\nFavorecido: ${config.nome_recebedor_pix}` : ''
@@ -102,6 +108,8 @@ export function mensagemCobranca(
     pre_venda_titulo?: string | null
     itens: Array<{ descricao: string; quantidade: number; total: number }>
     link_pix?: string | null
+    /** O link também aceita cartão de crédito. */
+    com_cartao?: boolean
   },
 ): string {
   const itens = pedido.itens.map((i) => `• ${i.quantidade}× ${i.descricao} — ${formatarMoeda(i.total)}`)
@@ -113,7 +121,7 @@ export function mensagemCobranca(
     pre_venda: pedido.pre_venda_titulo ? ` (${pedido.pre_venda_titulo})` : '',
     itens: itens.join('\n'),
     total: formatarMoeda(pedido.total),
-    pagamento: textoPagamento(config, pedido.link_pix),
+    pagamento: textoPagamento(config, pedido.link_pix, pedido.com_cartao),
     pix: config.chave_pix ?? '',
   })
 }
@@ -128,6 +136,7 @@ export function mensagemFrete(
     cliente_nome: string
     pre_venda_titulo?: string | null
     link_pix?: string | null
+    com_cartao?: boolean
   },
 ): string {
   const titulo = pedido.pre_venda_titulo ? ` (${pedido.pre_venda_titulo})` : ''
@@ -144,6 +153,6 @@ export function mensagemFrete(
         ? 'Se você já pagou as cervejas, o link mostra só o que falta (o frete). Obrigado! 🙌'
         : 'Se você já pagou as cervejas, é só pagar o frete e mandar o comprovante por aqui. Obrigado! 🙌',
     ].join('\n'),
-    { pagamento: textoPagamento(config, pedido.link_pix) },
+    { pagamento: textoPagamento(config, pedido.link_pix, pedido.com_cartao) },
   )
 }

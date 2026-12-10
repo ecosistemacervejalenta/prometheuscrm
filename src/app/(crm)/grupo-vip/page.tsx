@@ -17,7 +17,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { resumoCepsVip } from '@/features/frete/queries'
 import { resumirPorCerveja, totaisDosPedidos } from '@/features/grupo-vip/resumo'
-import { basePagamentoPix } from '@/features/mercado-pago/queries'
+import { basePagamentoPix, cartaoNoLink } from '@/features/mercado-pago/queries'
 import { TabelaCobrancas } from '@/features/pedidos/components/tabela-cobrancas'
 import { pedidosComItens, type FiltroPagamento } from '@/features/pedidos/queries'
 import { opcoesPreVendas } from '@/features/pre-vendas/queries'
@@ -54,7 +54,7 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
   const caixaAberta = param(busca.caixa) === 'aberta'
 
   const { supabase, perfil } = await exigirEquipe()
-  const [config, preVendas, membros, pedidos, ceps, basePix] = await Promise.all([
+  const [config, preVendas, membros, pedidos, ceps, basePix, comCartao] = await Promise.all([
     obterConfiguracoes(),
     opcoesPreVendas('grupo_vip'),
     supabase.from('clientes').select('id', { count: 'exact', head: true }).eq('vip', true),
@@ -69,6 +69,7 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
     }),
     resumoCepsVip(),
     basePagamentoPix(),
+    cartaoNoLink(),
   ])
 
   // Com pré-venda escolhida, contam só as cervejas dela (uma Caixa VIP junta várias pré-vendas).
@@ -309,7 +310,7 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
               titulo="Vendas e cobranças"
               descricao="Cobre pelo WhatsApp com a mensagem pronta. Na impressão, vira a lista de separação por cliente."
             />
-            <TabelaCobrancas pedidos={pedidos} config={config} podeExcluir={perfil.papel === 'admin'} basePix={basePix} />
+            <TabelaCobrancas pedidos={pedidos} config={config} podeExcluir={perfil.papel === 'admin'} basePix={basePix} cartao={comCartao} />
           </Card>
         </div>
       )}

@@ -1,16 +1,16 @@
-import { ExternalLink, RefreshCw, Save, Unplug } from 'lucide-react'
+import { CreditCard, ExternalLink, RefreshCw, Save, Unplug } from 'lucide-react'
 
 import { ActionForm, SubmitButton } from '@/components/form/action-form'
-import { Field, Input } from '@/components/form/fields'
+import { Checkbox, Field, Input, Select } from '@/components/form/fields'
 import { ActionButton } from '@/components/ui/action-button'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { ButtonExternal } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Dado, Dados, Passos, UrlCopiavel, ZonaDeRisco } from '@/features/configuracoes/components/blocos'
+import { Dado, Dados, Passos, SomenteAdmin, UrlCopiavel, ZonaDeRisco } from '@/features/configuracoes/components/blocos'
 import { formatarDataHora } from '@/lib/format'
 
-import { desconectarMercadoPago, salvarConexaoMercadoPago, testarConexaoMercadoPago } from '../actions'
+import { desconectarMercadoPago, salvarCartaoMercadoPago, salvarConexaoMercadoPago, testarConexaoMercadoPago } from '../actions'
 import type { StatusMercadoPago } from '../queries'
 
 /** Situação do Mercado Pago em uma etiqueta (cabeçalho da seção e visão geral). */
@@ -52,6 +52,85 @@ export function ConexaoMercadoPago({ status }: { status: StatusMercadoPago }) {
           <Alert tom="erro" titulo="O Mercado Pago recusou a última conferência">
             {status.ultimo_erro} Enquanto isso, o link mostra a chave PIX da loja e o envio do comprovante.
           </Alert>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+const TAXAS_MERCADO_PAGO = 'https://www.mercadopago.com.br/costs-section'
+
+/**
+ * Cartão de crédito no link (além do PIX): liga/desliga, máximo de parcelas e acréscimo.
+ * Só aparece com a conta conectada. O formulário é o do próprio Mercado Pago, dentro do link.
+ */
+export function CartaoCreditoMercadoPago({ status, ehAdmin }: { status: StatusMercadoPago; ehAdmin: boolean }) {
+  if (!status.conectado) return null
+  const ligado = status.cartao_ativo && Boolean(status.public_key)
+  const acrescimo = String(status.cartao_acrescimo).replace('.', ',')
+
+  return (
+    <Card>
+      <CardHeader
+        titulo="Cartão de crédito"
+        descricao="O cliente escolhe PIX ou cartão no fim do link e em /pagar. Aprovou, o pedido recebe baixa sozinho, igual ao PIX."
+        acoes={<Badge tom={ligado ? 'sucesso' : 'neutro'} ponto>{ligado ? 'Ligado' : 'Desligado'}</Badge>}
+      />
+      <CardContent className="space-y-4">
+        {ligado && (
+          <Dados colunas={3}>
+            <Dado rotulo="Parcelas">{status.cartao_parcelas_max > 1 ? `até ${status.cartao_parcelas_max}x` : 'só à vista'}</Dado>
+            <Dado rotulo="Acréscimo no cartão">{status.cartao_acrescimo > 0 ? `${acrescimo}%` : 'sem acréscimo'}</Dado>
+            <Dado rotulo="Cartões aprovados">
+              <span className="tipo-dado">{status.cartoes_recebidos}</span>
+            </Dado>
+          </Dados>
+        )}
+
+        {ehAdmin ? (
+          <ActionForm action={salvarCartaoMercadoPago} className="space-y-4">
+            <Field
+              label="Public Key de produção"
+              name="public_key"
+              dica="Em Suas integrações › Prometheus CRM › Credenciais de produção. É a chave pública (não é o Access Token)."
+            >
+              <Input name="public_key" autoComplete="off" spellCheck={false} defaultValue={status.public_key ?? ''} placeholder="APP_USR-…" />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Parcelar em até" name="cartao_parcelas_max" dica="Os juros do parcelamento são pagos pelo cliente ao Mercado Pago.">
+                <Select name="cartao_parcelas_max" defaultValue={String(status.cartao_parcelas_max)}>
+                  {Array.from({ length: 18 }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>
+                      {n === 1 ? 'Só à vista (1x)' : `${n}x`}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Acréscimo no cartão (%)" name="cartao_acrescimo" dica="0 = mesmo preço do PIX. Ex.: 4 repassa ao cliente parte da taxa do cartão.">
+                <Input name="cartao_acrescimo" inputMode="decimal" defaultValue={acrescimo} placeholder="0" />
+              </Field>
+            </div>
+            <Checkbox
+              name="cartao_ativo"
+              defaultChecked={status.cartao_ativo}
+              label="Aceitar cartão de crédito no link"
+              descricao="Desligado, o link mostra só o PIX (como sempre foi)."
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton variante="escuro">
+                <CreditCard /> Salvar cartão
+              </SubmitButton>
+              <p className="min-w-0 flex-1 basis-56 text-[13px] text-suave">
+                No cartão o Mercado Pago cobra uma taxa por venda maior que a do PIX.{' '}
+                <a href={TAXAS_MERCADO_PAGO} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline">
+                  Ver as taxas da conta
+                </a>
+                .
+              </p>
+            </div>
+          </ActionForm>
+        ) : (
+          <SomenteAdmin>Um administrador liga o cartão e define parcelas e acréscimo.</SomenteAdmin>
         )}
       </CardContent>
     </Card>
@@ -146,8 +225,8 @@ export function GuiaMercadoPago({ urlWebhook }: { urlWebhook: string }) {
             conteudo: (
               <>
                 Abra o link de uma pré-venda, faça um pedido e pague o PIX com outro banco. Em poucos segundos a tela do cliente mostra
-                “Pagamento confirmado”, o pedido fica <b>Pago</b> no CRM e chega o aviso no sino. Para devolver, use o estorno no próprio
-                Mercado Pago — o pedido vira “Estornado” sozinho.
+                “Pagamento confirmado”, o pedido fica <b>Pago</b> no CRM e chega o aviso no sino. Para devolver (PIX ou cartão), use o
+                estorno no próprio Mercado Pago — o pedido vira “Estornado” sozinho.
               </>
             ),
           },

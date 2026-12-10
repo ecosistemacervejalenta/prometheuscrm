@@ -29,7 +29,7 @@ function ItemDaLista({ item, origem }: { item: PedidoComItens['pedido_itens'][nu
 }
 
 /** Frete "a cotar": campo para lançar o valor. Frete cotado: atalho para enviar ao cliente. */
-function AcoesFrete({ pedido, config, basePix }: { pedido: PedidoComItens; config: Configuracoes; basePix: string | null }) {
+function AcoesFrete({ pedido, config, basePix, cartao }: { pedido: PedidoComItens; config: Configuracoes; basePix: string | null; cartao: boolean }) {
   if (pedido.frete === 'a_cotar') {
     return (
       <div className="rounded-xl bg-alerta-50 p-2.5 print:hidden">
@@ -45,7 +45,7 @@ function AcoesFrete({ pedido, config, basePix }: { pedido: PedidoComItens; confi
       taxa_entrega: pedido.taxa_entrega,
       cliente: pedido.clientes,
       pre_venda_titulo: tituloDaCobranca(pedido),
-    }, basePix && basePix + pedido.id)
+    }, basePix && basePix + pedido.id, cartao)
     return (
       <div className="flex flex-wrap items-center gap-1.5 print:hidden">
         <span className="tipo-dado text-[12px] text-suave">Frete {formatarMoeda(pedido.taxa_entrega)}</span>
@@ -80,12 +80,15 @@ export function TabelaCobrancas({
   config,
   podeExcluir = false,
   basePix = null,
+  cartao = false,
 }: {
   pedidos: PedidoComItens[]
   config: Configuracoes
   podeExcluir?: boolean
   /** Início do link /pagar/ (Mercado Pago conectado): a cobrança leva o link do PIX em vez da chave. */
   basePix?: string | null
+  /** O link /pagar/ também aceita cartão de crédito: a mensagem avisa o cliente. */
+  cartao?: boolean
 }) {
   const linkPara = (p: PedidoComItens) =>
     linkDeCobranca(config, {
@@ -95,7 +98,7 @@ export function TabelaCobrancas({
       cliente: p.clientes,
       pre_venda_titulo: tituloDaCobranca(p),
       itens: p.pedido_itens,
-    }, basePix && basePix + p.id)
+    }, basePix && basePix + p.id, cartao)
 
   return (
     <>
@@ -141,7 +144,7 @@ export function TabelaCobrancas({
             )}
             {p.frete && p.frete !== 'vip' && (
               <div className="mt-3">
-                <AcoesFrete pedido={p} config={config} basePix={basePix} />
+                <AcoesFrete pedido={p} config={config} basePix={basePix} cartao={cartao} />
               </div>
             )}
             {emAberto && (
@@ -229,7 +232,7 @@ export function TabelaCobrancas({
                       <BotaoPago pedidoId={p.id} />
                     </div>
                   )}
-                  {p.frete && p.frete !== 'vip' && <AcoesFrete pedido={p} config={config} basePix={basePix} />}
+                  {p.frete && p.frete !== 'vip' && <AcoesFrete pedido={p} config={config} basePix={basePix} cartao={cartao} />}
                   {podeExcluir && <BotaoExcluirVenda pedido={p} />}
                 </div>
               </TD>

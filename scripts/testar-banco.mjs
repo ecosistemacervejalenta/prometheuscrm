@@ -1115,6 +1115,120 @@ await db.exec(`reset role;`)
   await db.exec(`reset role;`)
 
   // ---------------------------------------------------------------------------
+  // Cartão de crédito: configuração, tentativa, acréscimo, recusa, baixa e estorno
+  // ---------------------------------------------------------------------------
+  {
+    const brl = (v) => v.toFixed(2).replace('.', ',')
+    await db.exec(como(uid2))
+    await expectError('equipe não liga o cartão', `select salvar_cartao_mercado_pago('APP_USR-pk', true, 6, 0)`)
+    await expectError('equipe não cobra cartão direto', `select preparar_cobranca_cartao(gen_random_uuid())`)
+    await db.exec(como(uid))
+    await expectError('cartão não liga sem Public Key', `select salvar_cartao_mercado_pago('', true, 6, 0)`)
+    await expectError('acréscimo acima de 20% é recusado', `select salvar_cartao_mercado_pago('APP_USR-pk', true, 6, 25)`)
+    await q(`select salvar_cartao_mercado_pago(' APP_USR-pk ', true, 6, 5)`)
+    const stc = (await um(`select status_mercado_pago() s`)).s
+    expectEq('admin liga o cartão (até 6x, 5% de acréscimo)', { k: stc.public_key, a: stc.cartao_ativo, p: stc.cartao_parcelas_max, x: Number(stc.cartao_acrescimo) },
+      { k: 'APP_USR-pk', a: true, p: 6, x: 5 })
+    await db.exec(`reset role;`)
+
+    const ped3 = await novoPedido('(11) 95555-7003')
+    const sub3 = Number(ped3.subtotal)
+    const cobrado3 = Math.round(sub3 * 105) / 100
+    const cobrancasDe = async (id) => (await um(`select count(*)::int n from cobrancas_pix where pedido_id = $1`, [id])).n
+
+    await db.exec(`set role service_role;`)
+    const k0 = (await um(`select preparar_cobranca_cartao($1) r`, [ped3.id])).r
+    expectEq('cartão: a consulta mostra o valor com acréscimo e não cria cobrança',
+      { s: k0.situacao, d: Number(k0.devido), v: Number(k0.valor_cobrado), max: k0.parcelas_max, n: await cobrancasDe(ped3.id) },
+      { s: 'disponivel', d: sub3, v: cobrado3, max: 6, n: 0 })
+    expectEq('cartão: valor diferente do que a tela mostrou não cobra',
+      { s: (await um(`select preparar_cobranca_cartao($1, $2) r`, [ped3.id, cobrado3 + 1])).r.situacao, n: await cobrancasDe(ped3.id) }, { s: 'valor_mudou', n: 0 })
+    const k1 = (await um(`select preparar_cobranca_cartao($1, $2) r`, [ped3.id, cobrado3])).r
+    expectEq('cartão: tentativa criada com o valor do pedido e o valor cobrado',
+      { s: k1.situacao, v: Number(k1.cobranca.valor), c: Number(k1.cobranca.valor_cobrado) }, { s: 'criar', v: sub3, c: cobrado3 })
+    expectEq('cartão: dois toques não passam o cartão duas vezes', (await um(`select preparar_cobranca_cartao($1, $2) r`, [ped3.id, cobrado3])).r.situacao, 'em_andamento')
+    const px = (await um(`select preparar_cobranca_pix($1) r`, [ped3.id])).r
+    expectEq('PIX não reaproveita a cobrança do cartão', { s: px.situacao, outra: px.cobranca.id !== k1.cobranca.id }, { s: 'criar', outra: true })
+
+    await q(`select concluir_cobranca_cartao($1, $2::jsonb)`, [k1.cobranca.id, JSON.stringify({ mp_pagamento_id: 'ORDCARTAO1', parcelas: 3, bandeira: 'master', final_cartao: '5031 4332 1540 6351' })])
+    const rr = (await um(`select registrar_status_pix($1, 'ORDCARTAO1', 'rejected', null, null, 'failed/failed/insufficient_amount') r`, [k1.cobranca.id])).r
+    expectEq('cartão recusado não dá baixa', { s: rr.status, q: rr.quitou, p: (await um(`select status_pagamento::text s from pedidos where id = $1`, [ped3.id])).s },
+      { s: 'recusado', q: false, p: 'pendente' })
+    expectEq('do cartão ficam só bandeira, parcelas e os 4 últimos dígitos', await um(`select final_cartao, parcelas, bandeira, meio from cobrancas_pix where id = $1`, [k1.cobranca.id]),
+      { final_cartao: '6351', parcelas: 3, bandeira: 'master', meio: 'cartao' })
+
+    const k2 = (await um(`select preparar_cobranca_cartao($1, $2) r`, [ped3.id, cobrado3])).r
+    expectEq('depois da recusa o cliente pode tentar de novo', { s: k2.situacao, nova: k2.cobranca.id !== k1.cobranca.id }, { s: 'criar', nova: true })
+    await q(`select concluir_cobranca_cartao($1, $2::jsonb)`, [k2.cobranca.id, JSON.stringify({ mp_pagamento_id: 'ORDCARTAO2', parcelas: 3, bandeira: 'visa', final_cartao: '5682' })])
+    // O Mercado Pago informa o total com os juros do parcelamento (valor maior): não entra na conta do pedido.
+    const ra = (await um(`select registrar_status_pix($1, 'ORDCARTAO2', 'approved', $2, now(), 'processed/accredited') r`, [k2.cobranca.id, cobrado3 + 9])).r
+    expectEq('cartão aprovado das cervejas espera o frete', { s: ra.status, q: ra.quitou }, { s: 'pago', q: false })
+    expectEq('cartão abate do pedido o valor sem acréscimo nem juros', await um(`select valor_pago::float8 p, valor_cobrado::float8 c from cobrancas_pix where id = $1`, [k2.cobranca.id]),
+      { p: sub3, c: cobrado3 })
+    await q(`select registrar_status_pix(null, 'ORDCARTAO2', 'approved', null, now(), null)`)
+    expectEq('aviso repetido do cartão não duplica a linha do tempo', (await um(`select count(*)::int n from atividades where pedido_id = $1 and tipo = 'cartao_aprovado'`, [ped3.id])).n, 1)
+    expectEq('admin recebe "Cartão aprovado" no sino, com as parcelas',
+      await um(`select titulo, texto from notificacoes where pedido_id = $1 and tipo = 'pix_recebido' order by criado_em desc limit 1`, [ped3.id]),
+      { titulo: `Cartão aprovado · #PRM-${ped3.numero}`, texto: `R$ ${brl(cobrado3)} em 3x de Cliente Pix · falta cotar o frete` })
+    expectEq('cartão: nada a cobrar até cotar o frete', (await um(`select preparar_cobranca_cartao($1) r`, [ped3.id])).r.situacao, 'aguardando_frete')
+    await db.exec(`reset role;`)
+
+    await q(`select cotar_frete_pedido($1, 20)`, [ped3.id])
+    await db.exec(`set role service_role;`)
+    const kf = (await um(`select preparar_cobranca_cartao($1) r`, [ped3.id])).r
+    expectEq('cartão: depois da cotação cobra só o frete (com acréscimo)', { s: kf.situacao, d: Number(kf.devido), v: Number(kf.valor_cobrado) }, { s: 'disponivel', d: 20, v: 21 })
+    const pf = (await um(`select preparar_cobranca_pix($1) r`, [ped3.id])).r
+    await q(`select concluir_cobranca_pix($1, '{"mp_pagamento_id":"ORDPIXFRETE","copia_e_cola":"x"}'::jsonb)`, [pf.cobranca.id])
+    await q(`select registrar_status_pix(null, 'ORDPIXFRETE', 'approved', 20, now(), null)`)
+    await db.exec(`reset role;`)
+    expectEq('cervejas no cartão + frete no PIX quitam o pedido', await um(`select status_pagamento::text s, forma_pagamento f from pedidos where id = $1`, [ped3.id]),
+      { s: 'pago', f: 'PIX + cartão · Mercado Pago' })
+
+    await db.exec(`set role service_role;`)
+    await q(`select registrar_status_pix(null, 'ORDCARTAO2', 'refunded', null, null, null)`)
+    await db.exec(`reset role;`)
+    expectEq('estorno do cartão marca o pedido como estornado',
+      { s: (await um(`select status_pagamento::text s from pedidos where id = $1`, [ped3.id])).s, n: (await um(`select count(*)::int n from atividades where pedido_id = $1 and tipo = 'cartao_estornado'`, [ped3.id])).n },
+      { s: 'estornado', n: 1 })
+
+    // Só cartão: a forma de pagamento do pedido diz "Cartão de crédito".
+    const ped4 = await novoPedido('(11) 95555-7004')
+    await db.exec(`set role service_role;`)
+    const v4 = Number((await um(`select preparar_cobranca_cartao($1) r`, [ped4.id])).r.valor_cobrado)
+    const k4 = (await um(`select preparar_cobranca_cartao($1, $2) r`, [ped4.id, v4])).r
+    // Sem resposta do Mercado Pago na hora: o aviso chega depois só com a referência (= id da cobrança).
+    await q(`select registrar_status_pix($1, 'ORDCARTAO4', 'approved', null, now(), null)`, [k4.cobranca.id])
+    await db.exec(`reset role;`)
+    await q(`select cotar_frete_pedido($1, 0)`, [ped4.id])
+    expectEq('pedido pago só no cartão', await um(`select status_pagamento::text s, forma_pagamento f from pedidos where id = $1`, [ped4.id]),
+      { s: 'pago', f: 'Cartão de crédito · Mercado Pago' })
+
+    // Trava contra teste de cartão roubado: 5 recusas em 1 hora no mesmo pedido.
+    const ped5 = await novoPedido('(11) 95555-7005')
+    await db.exec(`set role service_role;`)
+    const v5 = Number((await um(`select preparar_cobranca_cartao($1) r`, [ped5.id])).r.valor_cobrado)
+    for (let i = 0; i < 5; i++) {
+      const k = (await um(`select preparar_cobranca_cartao($1, $2) r`, [ped5.id, v5])).r
+      if (i === 0) await q(`select concluir_cobranca_cartao($1, '{"erro":"token inválido"}'::jsonb)`, [k.cobranca.id])
+      else await q(`select registrar_status_pix($1, $2, 'rejected', null, null, 'failed')`, [k.cobranca.id, `ORDRECUSA${i}`])
+    }
+    expectEq('5 tentativas recusadas travam o cartão do pedido',
+      [(await um(`select preparar_cobranca_cartao($1, $2) r`, [ped5.id, v5])).r.situacao, (await um(`select preparar_cobranca_cartao($1) r`, [ped5.id])).r.situacao],
+      ['muitas_tentativas', 'muitas_tentativas'])
+    expectEq('com o cartão travado o PIX continua valendo', (await um(`select preparar_cobranca_pix($1) r`, [ped5.id])).r.situacao, 'criar')
+    await db.exec(`reset role;`)
+
+    // Desconectar o Mercado Pago desliga o cartão; reconectar não religa sozinho.
+    await db.exec(como(uid))
+    await q(`select desconectar_mercado_pago()`)
+    await q(`select salvar_conexao_mercado_pago('APP_USR-123', '{"id":"987","nome":"CERVEJALENTA","email":"loja@x.com"}'::jsonb, '')`)
+    const std = (await um(`select status_mercado_pago() s`)).s
+    expectEq('desconectar desliga o cartão e guarda a Public Key', { c: std.conectado, a: std.cartao_ativo, k: std.public_key, pix: std.pix_recebidos > 0, cartoes: std.cartoes_recebidos },
+      { c: true, a: false, k: 'APP_USR-pk', pix: true, cartoes: 1 })
+    await db.exec(`reset role;`)
+  }
+
+  // ---------------------------------------------------------------------------
   // Caixa VIP: compras de várias pré-vendas entram no mesmo pedido, com um frete só
   // ---------------------------------------------------------------------------
   const produtos = await q(`select id from produtos order by criado_em limit 2`)

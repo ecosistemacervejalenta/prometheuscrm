@@ -13,7 +13,7 @@ import { caixaQuitada, gruposDaCaixa, type CaixaPublica } from './caixa-dados'
 import { EditorDaCaixa } from './editar-caixa'
 import { classeBotaoGrande, copiarTexto } from './estilos'
 import { PixChaveLoja } from './pagamento'
-import { PixMercadoPago } from './pix-mercado-pago'
+import { PagamentoMercadoPago } from './pagamento-mercado-pago'
 import type { PreVendaPublica } from './queries'
 
 type Escolha = NonNullable<PedidoFeito['escolha']>
@@ -190,13 +190,15 @@ export function TelaCaixa({
           </h1>
           <p className={cn('mt-2 text-[16px] leading-6', modo === 'pagar' ? 'text-white/75' : 'text-ink/75')}>
             {modo === 'pagar'
-              ? 'Pague o PIX abaixo e sua caixa segue para envio assim que as cervejas chegarem.'
+              ? `Pague ${loja.cartao ? 'com PIX ou cartão' : 'o PIX'} abaixo e sua caixa segue para envio assim que as cervejas chegarem.`
               : `${numeroPedido(caixa.numero)} · ${caixa.unidades} ${caixa.unidades === 1 ? 'cerveja' : 'cervejas'} na caixa`}
           </p>
         </section>
       )}
 
-      {modo === 'escolher' && <CartoesDeEscolha caixa={caixa} ocupado={fechando} calculandoFrete={calculandoFrete} aoEscolher={escolher} />}
+      {modo === 'escolher' && (
+        <CartoesDeEscolha caixa={caixa} cartao={loja.cartao} ocupado={fechando} calculandoFrete={calculandoFrete} aoEscolher={escolher} />
+      )}
 
       {modo === 'aberta' && (
         <section className="rounded-[24px] border-2 border-vip/50 bg-vip-50 p-5">
@@ -223,21 +225,25 @@ export function TelaCaixa({
 
       {modo === 'pagar' &&
         (calculandoFrete ? (
-          // O PIX só aparece depois do frete: assim ele já sai com o valor da caixa inteira.
+          // O pagamento só aparece depois do frete: assim ele já sai com o valor da caixa inteira.
           <section className="rounded-[24px] border border-linha bg-superficie p-5" aria-busy="true">
-            <h2 className="tipo-h2">Pague com PIX</h2>
+            <h2 className="tipo-h2">{loja.cartao ? 'Pagamento' : 'Pague com PIX'}</h2>
             <div className="mt-4 grid place-items-center gap-3 rounded-2xl bg-papel px-4 py-12 text-center">
               <LoaderCircle className="size-8 animate-spin text-suave" aria-hidden />
               <p className="text-[15px] text-suave">Calculando o frete da sua caixa…</p>
             </div>
           </section>
         ) : loja.mercadoPago ? (
-          <PixMercadoPago
-            // Caixa alterada: outro valor, outro PIX.
+          <PagamentoMercadoPago
+            // Caixa alterada: outro valor, outro PIX (e outro valor no cartão).
             key={`${caixa.pedidoId}-${caixa.devido}`}
             pedidoId={caixa.pedidoId}
+            cartao={loja.cartao}
             aoMudar={(s) => {
               if (s === 'pago') setPagoAgora(true)
+              minhaCaixa(caixa.pedidoId).then((c) => c && setCaixa(c)).catch(() => {})
+            }}
+            aoAlterar={() => {
               minhaCaixa(caixa.pedidoId).then((c) => c && setCaixa(c)).catch(() => {})
             }}
             reserva={<ReservaChave caixa={caixa} loja={loja} />}
@@ -300,15 +306,19 @@ export function TelaCaixa({
 
 function CartoesDeEscolha({
   caixa,
+  cartao,
   ocupado,
   calculandoFrete,
   aoEscolher,
 }: {
   caixa: CaixaPublica
+  /** A loja aceita cartão de crédito além do PIX. */
+  cartao: boolean
   ocupado: boolean
   calculandoFrete: boolean
   aoEscolher: (e: Escolha) => void
 }) {
+  const como = cartao ? 'com PIX ou cartão' : 'com PIX'
   return (
     <section aria-labelledby="titulo-escolha" className="space-y-3">
       <h2 id="titulo-escolha" className="tipo-h3 px-1">
@@ -335,8 +345,8 @@ function CartoesDeEscolha({
           {calculandoFrete
             ? 'Já escolheu tudo? Estamos calculando o frete para o seu CEP: o valor aparece aqui em instantes.'
             : caixa.frete === 'a_cotar'
-              ? `Já escolheu tudo? Pague ${formatarMoeda(caixa.devido)} das cervejas com PIX agora. O frete a gente cota e te manda no WhatsApp.`
-              : `Já escolheu tudo? Pague ${formatarMoeda(caixa.devido)} com PIX, já com o frete, e sua caixa segue para envio assim que as cervejas chegarem.`}
+              ? `Já escolheu tudo? Pague ${formatarMoeda(caixa.devido)} das cervejas ${como} agora. O frete a gente cota e te manda no WhatsApp.`
+              : `Já escolheu tudo? Pague ${formatarMoeda(caixa.devido)} ${como}, já com o frete, e sua caixa segue para envio assim que as cervejas chegarem.`}
         </p>
         <button type="button" onClick={() => aoEscolher('pagar')} disabled={ocupado} className={classeBotaoGrande('claro', 'mt-4 w-full')}>
           {ocupado ? <LoaderCircle className="animate-spin" aria-hidden /> : <PackageCheck aria-hidden />}{' '}

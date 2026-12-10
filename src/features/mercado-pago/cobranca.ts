@@ -2,13 +2,23 @@ import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import { envServidor } from '@/lib/env.server'
 import type { Database } from '@/types/database.types'
 
-import { consultarConta, consultarOrder, criarOrderPix, ErroMercadoPago, type PixMercadoPago } from './api'
+import {
+  cancelarOrder,
+  consultarConta,
+  consultarOrder,
+  criarOrderCartao,
+  criarOrderPix,
+  ErroMercadoPago,
+  mensagemDaRecusa,
+  type OrderMercadoPago,
+} from './api'
 
 /**
- * PIX dos pedidos pelo Mercado Pago. Roda SÓ com a chave secreta do Supabase
- * (link público, webhook e rotina): o Access Token sai do Vault só aqui.
+ * PIX e cartão de crédito dos pedidos pelo Mercado Pago. Roda SÓ com a chave secreta do
+ * Supabase (link público, webhook e rotina): o Access Token sai do Vault só aqui.
  */
 
 type Banco = SupabaseClient<Database>
@@ -48,12 +58,17 @@ type Preparo = {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /** Validade do PIX: o padrão do Mercado Pago para orders PIX (24 h). */
 const VALIDADE_MINUTOS = 24 * 60
 /** Intervalo mínimo entre duas conferências diretas no Mercado Pago para a mesma cobrança. */
 const CONSULTA_MINIMA_MS = 8_000
 
 export async function credenciais(db: Banco): Promise<{ token: string; segredoWebhook: string | null } | null> {
+  // Modo de teste (só fora de produção): credenciais de TESTE da aplicação, nada é cobrado de verdade.
+  const teste = envServidor.mercadoPagoTeste
+  if (teste) return { token: teste.accessToken, segredoWebhook: null }
   const { data } = await db.rpc('credenciais_mercado_pago')
   const linha = data?.[0]
   return linha?.access_token ? { token: linha.access_token, segredoWebhook: linha.segredo_webhook || null } : null
@@ -64,12 +79,19 @@ export async function mercadoPagoConectado(db: Banco): Promise<boolean> {
   return Boolean(data?.conta_id)
 }
 
-function emailDoPagador(preparo: Preparo, site: string): string {
-  const email = preparo.cliente_email?.trim()
-  if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return email
-  // O link não pede e-mail; o Mercado Pago exige um. Endereço próprio por pedido, no domínio do CRM.
+const emailValido = (email: string | null | undefined) => {
+  const limpo = email?.trim()
+  return limpo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpo) ? limpo : null
+}
+
+/** Endereço próprio por pedido, no domínio do CRM (o Mercado Pago exige um e-mail do pagador). */
+function emailDoPedido(numero: number, site: string): string {
   const dominio = new URL(site).hostname.replace(/^www\./, '')
-  return `pedido${preparo.numero}@${dominio.includes('.') ? dominio : 'prometheuscrm.com.br'}`
+  return `pedido${numero}@${dominio.includes('.') ? dominio : 'prometheuscrm.com.br'}`
+}
+
+function emailDoPagador(preparo: Pick<Preparo, 'cliente_email' | 'numero'>, site: string): string {
+  return emailValido(preparo.cliente_email) ?? emailDoPedido(preparo.numero, site)
 }
 
 function respostaDoPreparo(p: Preparo): SituacaoPix {
@@ -144,10 +166,214 @@ export async function obterPixDoPedido(db: Banco, pedidoId: string, site: string
   }
 }
 
+// -----------------------------------------------------------------------------
+// Cartão de crédito
+// -----------------------------------------------------------------------------
+
+/** Regras do cartão no link. `teste` = credenciais de teste (.env.local): nada é cobrado de verdade. */
+export type ConfigCartao = { publicKey: string; parcelasMax: number; acrescimo: number; teste: boolean }
+
+/** O link oferece cartão? Só com o Mercado Pago conectado, a Public Key salva e o cartão ligado. */
+export async function configCartao(db: Banco): Promise<ConfigCartao | null> {
+  const { data, error } = await db
+    .from('integracao_mercado_pago')
+    .select('conta_id, public_key, cartao_ativo, cartao_parcelas_max, cartao_acrescimo')
+    .eq('id', 1)
+    .maybeSingle()
+  // Banco ainda sem as colunas do cartão (migration não aplicada): o link segue só com PIX.
+  if (error || !data?.conta_id) return null
+  const regras = { parcelasMax: data.cartao_parcelas_max, acrescimo: Number(data.cartao_acrescimo) }
+  const teste = envServidor.mercadoPagoTeste
+  if (teste) return { ...regras, publicKey: teste.publicKey, teste: true }
+  return data.cartao_ativo && data.public_key ? { ...regras, publicKey: data.public_key, teste: false } : null
+}
+
+/** O que a tela precisa para montar o formulário do cartão (sem dados pessoais do cliente). */
+export type SituacaoCartao =
+  | { situacao: 'indisponivel' | 'pago' | 'cancelado' | 'aguardando_frete' | 'em_analise' | 'muitas_tentativas' }
+  | {
+      situacao: 'disponivel'
+      numero: number
+      pago: number
+      /** Quanto falta do pedido. */
+      devido: number
+      /** Quanto passa no cartão (devido + acréscimo). */
+      valor: number
+      /** Acréscimo do cartão, em %. */
+      acrescimo: number
+      parcelasMax: number
+      publicKey: string
+      /**
+       * E-mail para o formulário não perguntar de novo quando o cliente já tem um no cadastro.
+       * É um endereço do próprio pedido: o e-mail verdadeiro não sai do servidor.
+       */
+      emailFormulario: string | null
+      teste: boolean
+    }
+
+type PreparoCartao = {
+  situacao: 'pago' | 'cancelado' | 'aguardando_frete' | 'em_andamento' | 'muitas_tentativas' | 'disponivel' | 'valor_mudou' | 'criar'
+  numero: number
+  total: number
+  pago: number
+  devido: number
+  valor_cobrado: number
+  acrescimo: number
+  parcelas_max: number
+  frete: string | null
+  cliente_nome: string | null
+  cliente_email: string | null
+  cobranca?: { id: string; valor: number; valor_cobrado: number }
+}
+
+export async function obterCartaoDoPedido(db: Banco, pedidoId: string, site: string): Promise<SituacaoCartao> {
+  const config = await configCartao(db)
+  if (!config) return { situacao: 'indisponivel' }
+  const { data, error } = await db.rpc('preparar_cobranca_cartao', { p_pedido_id: pedidoId })
+  if (error || !data) {
+    console.error('[mercado-pago] consultar cartão', error?.message)
+    return { situacao: 'indisponivel' }
+  }
+  const p = data as unknown as PreparoCartao
+  if (p.situacao === 'em_andamento') return { situacao: 'em_analise' }
+  if (p.situacao !== 'disponivel') {
+    return { situacao: p.situacao === 'pago' || p.situacao === 'cancelado' || p.situacao === 'aguardando_frete' || p.situacao === 'muitas_tentativas' ? p.situacao : 'indisponivel' }
+  }
+  return {
+    situacao: 'disponivel',
+    numero: Number(p.numero),
+    pago: Number(p.pago),
+    devido: Number(p.devido),
+    valor: Number(p.valor_cobrado),
+    acrescimo: Number(p.acrescimo),
+    parcelasMax: config.parcelasMax,
+    publicKey: config.publicKey,
+    emailFormulario: emailValido(p.cliente_email) ? emailDoPedido(Number(p.numero), site) : null,
+    teste: config.teste,
+  }
+}
+
+/** O que o formulário do Mercado Pago devolveu no navegador (nunca o número do cartão: só o token). */
+export type PagamentoCartao = {
+  /** Valor que a tela mostrou: se a caixa mudou nesse meio-tempo, nada é cobrado. */
+  valor: number
+  token: string
+  bandeira: string
+  tipo: 'credit_card' | 'prepaid_card'
+  parcelas: number
+  email: string | null
+  documento: { tipo: 'CPF' | 'CNPJ'; numero: string } | null
+  finalCartao: string | null
+  aparelho: string | null
+}
+
+export type ResultadoCartao =
+  | { situacao: 'pago' | 'aguardando_frete' | 'em_analise' | 'valor_mudou' | 'cancelado' | 'muitas_tentativas' }
+  | { situacao: 'recusado' | 'erro'; mensagem: string }
+
+const ERRO_CARTAO = 'Não foi possível processar o cartão agora. Tente de novo em instantes ou pague com PIX.'
+
+/** Cartão aprovado: os PIX ainda em aberto deste pedido deixam de valer (o cliente não paga duas vezes). */
+async function cancelarPixPendentes(db: Banco, token: string, pedidoId: string) {
+  const { data: pendentes } = await db
+    .from('cobrancas_pix')
+    .select('id, mp_pagamento_id')
+    .eq('pedido_id', pedidoId)
+    .eq('meio', 'pix')
+    .eq('status', 'pendente')
+    .not('mp_pagamento_id', 'is', null)
+  for (const c of pendentes ?? []) {
+    try {
+      await registrar(db, await cancelarOrder(token, c.mp_pagamento_id!), c.id)
+    } catch (e) {
+      console.warn('[mercado-pago] cancelar PIX pendente', c.mp_pagamento_id, e instanceof Error ? e.message : e)
+    }
+  }
+}
+
+/**
+ * Passa o que falta do pedido no cartão. O valor sai sempre do banco (nunca do navegador);
+ * cada tentativa é uma linha em cobrancas_pix e uma order no Mercado Pago com a mesma chave
+ * de idempotência — repetir a chamada não cobra duas vezes.
+ */
+export async function pagarPedidoNoCartao(db: Banco, pedidoId: string, dados: PagamentoCartao, site: string): Promise<ResultadoCartao> {
+  const [config, acesso] = await Promise.all([configCartao(db), credenciais(db)])
+  if (!config || !acesso) return { situacao: 'erro', mensagem: 'O pagamento com cartão não está disponível agora. Pague com PIX.' }
+  if (dados.parcelas > config.parcelasMax) return { situacao: 'erro', mensagem: `Parcelamos em até ${config.parcelasMax}x. Escolha outra quantidade de parcelas.` }
+
+  const { data, error } = await db.rpc('preparar_cobranca_cartao', { p_pedido_id: pedidoId, p_valor_esperado: dados.valor })
+  if (error || !data) {
+    console.error('[mercado-pago] preparar cartão', error?.message)
+    return { situacao: 'erro', mensagem: ERRO_CARTAO }
+  }
+  const preparo = data as unknown as PreparoCartao
+  if (preparo.situacao === 'em_andamento') return { situacao: 'em_analise' }
+  if (preparo.situacao !== 'criar' || !preparo.cobranca) {
+    return preparo.situacao === 'disponivel' || preparo.situacao === 'criar' ? { situacao: 'erro', mensagem: ERRO_CARTAO } : { situacao: preparo.situacao }
+  }
+
+  const cobranca = preparo.cobranca
+  const pedir = () =>
+    criarOrderCartao(acesso.token, {
+      cobrancaId: cobranca.id,
+      valor: Number(cobranca.valor_cobrado),
+      email: emailValido(preparo.cliente_email) ?? emailValido(dados.email) ?? emailDoPedido(Number(preparo.numero), site),
+      nome: preparo.cliente_nome,
+      documento: dados.documento,
+      token: dados.token,
+      bandeira: dados.bandeira,
+      tipo: dados.tipo,
+      parcelas: dados.parcelas,
+      aparelho: dados.aparelho,
+    })
+  /** Sem resposta clara (rede, 5xx): a order pode ter sido criada — não dá para chamar de erro. */
+  const incerto = (e: unknown) => !(e instanceof ErroMercadoPago) || e.status >= 500
+
+  let order: OrderMercadoPago
+  try {
+    // Uma 2ª chamada com a mesma chave de idempotência só devolve o resultado da 1ª.
+    order = await pedir().catch((e) => (incerto(e) ? pedir() : Promise.reject(e)))
+  } catch (e) {
+    const mensagem = e instanceof Error ? e.message : 'erro'
+    console.error('[mercado-pago] cartão', mensagem)
+    // Fica "criando": o aviso do Mercado Pago (ou a próxima conferência) diz o que aconteceu.
+    if (incerto(e)) return { situacao: 'em_analise' }
+    await db.rpc('concluir_cobranca_cartao', { p_cobranca_id: cobranca.id, p_dados: { erro: mensagem } })
+    if (e instanceof ErroMercadoPago && e.status === 401) {
+      await db.from('integracao_mercado_pago').update({ ultimo_erro: mensagem }).eq('id', 1)
+    }
+    return { situacao: 'erro', mensagem: ERRO_CARTAO }
+  }
+
+  try {
+    const resultado = await registrar(db, order, cobranca.id, dados.finalCartao)
+    if (resultado?.status === 'pago') {
+      await cancelarPixPendentes(db, acesso.token, pedidoId)
+      return { situacao: !resultado.quitou && preparo.frete === 'a_cotar' ? 'aguardando_frete' : 'pago' }
+    }
+    if (resultado?.status === 'pendente') return { situacao: 'em_analise' }
+    if (resultado?.status === 'recusado') return { situacao: 'recusado', mensagem: mensagemDaRecusa(order.motivo) }
+  } catch (e) {
+    // O Mercado Pago já respondeu; se a gravação falhou, o aviso e a rotina refazem a baixa.
+    console.error('[mercado-pago] registrar cartão', e instanceof Error ? e.message : e)
+    if (order.status === 'approved' || order.status === 'pending') return { situacao: 'em_analise' }
+  }
+  return order.status === 'rejected' ? { situacao: 'recusado', mensagem: mensagemDaRecusa(order.motivo) } : { situacao: 'erro', mensagem: ERRO_CARTAO }
+}
+
 /** Grava no CRM a situação de uma order conferida na API (fonte da verdade). */
-async function registrar(db: Banco, pagamento: PixMercadoPago, cobrancaId: string | null) {
+async function registrar(db: Banco, pagamento: OrderMercadoPago, cobrancaId: string | null, finalCartao?: string | null) {
+  const id = cobrancaId ?? (pagamento.referencia && UUID.test(pagamento.referencia) ? pagamento.referencia : null)
+  // Cartão: guarda parcelas e bandeira antes da baixa (o aviso da equipe sai com "em 3x").
+  if (pagamento.meio === 'cartao' && id) {
+    const { error } = await db.rpc('concluir_cobranca_cartao', {
+      p_cobranca_id: id,
+      p_dados: { mp_pagamento_id: pagamento.id, parcelas: pagamento.parcelas, bandeira: pagamento.bandeira, final_cartao: finalCartao ?? null },
+    })
+    if (error) console.error('[mercado-pago] dados do cartão', error.message)
+  }
   const { data, error } = await db.rpc('registrar_status_pix', {
-    p_cobranca_id: cobrancaId ?? pagamento.referencia,
+    p_cobranca_id: id,
     p_mp_pagamento_id: pagamento.id,
     p_status_mp: pagamento.status,
     p_valor_pago: pagamento.valor,
@@ -163,30 +389,40 @@ export async function sincronizarOrder(db: Banco, orderId: string) {
   const acesso = await credenciais(db)
   if (!acesso) return null
   const pagamento = await consultarOrder(acesso.token, orderId)
-  if (pagamento.referencia && !/^[0-9a-f-]{36}$/i.test(pagamento.referencia)) return null // venda de outra origem
+  if (pagamento.referencia && !UUID.test(pagamento.referencia)) return null // venda de outra origem
   return registrar(db, pagamento, null)
 }
 
+export type SituacaoConferida = 'pago' | 'pendente' | 'aguardando_frete' | 'expirado'
+
 /**
- * O link pergunta "já pagou?" a cada poucos segundos. Lê o banco; se o PIX ainda está
- * pendente, confere direto no Mercado Pago (no máximo a cada CONSULTA_MINIMA_MS).
+ * O link pergunta "já pagou?" a cada poucos segundos. Lê o banco; se a cobrança (PIX ou
+ * cartão em análise) ainda está pendente, confere direto no Mercado Pago (no máximo a cada
+ * CONSULTA_MINIMA_MS). 'expirado' = não há mais o que esperar dessa cobrança (PIX vencido,
+ * cartão não aprovado): a tela oferece gerar outro PIX ou tentar o cartão de novo.
  */
-export async function conferirPixDoPedido(db: Banco, pedidoId: string): Promise<'pago' | 'pendente' | 'aguardando_frete' | 'expirado'> {
-  const [{ data: pedido }, { data: cobranca }] = await Promise.all([
+export async function conferirPagamentoDoPedido(db: Banco, pedidoId: string, meio: 'pix' | 'cartao' = 'pix'): Promise<SituacaoConferida> {
+  const ultima = (filtrarMeio: boolean) => {
+    const consulta = db.from('cobrancas_pix').select('id, status, mp_pagamento_id, consultado_em, expira_em, criado_em').eq('pedido_id', pedidoId)
+    return (filtrarMeio ? consulta.eq('meio', meio) : consulta).order('criado_em', { ascending: false }).limit(1).maybeSingle()
+  }
+  const [{ data: pedido }, comMeio] = await Promise.all([
     db.from('pedidos').select('status_pagamento, frete').eq('id', pedidoId).maybeSingle(),
-    db
-      .from('cobrancas_pix')
-      .select('id, status, mp_pagamento_id, consultado_em, expira_em')
-      .eq('pedido_id', pedidoId)
-      .order('criado_em', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    ultima(true),
   ])
+  // Banco ainda sem a coluna "meio" (migration do cartão não aplicada): só existe PIX.
+  const cobranca = comMeio.error && meio === 'pix' ? (await ultima(false)).data : comMeio.data
   if (!pedido) return 'expirado'
   if (pedido.status_pagamento === 'pago') return 'pago'
-  if (!cobranca) return 'pendente'
-  if (cobranca.status === 'pago') return pedido.frete === 'a_cotar' ? 'aguardando_frete' : 'pendente'
-  if (cobranca.status !== 'pendente' || !cobranca.mp_pagamento_id) return cobranca.status === 'criando' ? 'pendente' : 'expirado'
+  const aCotar = pedido.frete === 'a_cotar'
+  if (!cobranca) return meio === 'pix' ? 'pendente' : 'expirado'
+  if (cobranca.status === 'pago') return aCotar ? 'aguardando_frete' : meio === 'pix' ? 'pendente' : 'pago'
+  if (cobranca.status === 'criando') {
+    // Cartão sem resposta do Mercado Pago: espera o aviso por 2 min; depois libera nova tentativa.
+    const recemCriada = Date.now() - new Date(cobranca.criado_em).getTime() < 2 * 60_000
+    return meio === 'pix' || recemCriada ? 'pendente' : 'expirado'
+  }
+  if (cobranca.status !== 'pendente' || !cobranca.mp_pagamento_id) return 'expirado'
 
   const recente = cobranca.consultado_em && Date.now() - new Date(cobranca.consultado_em).getTime() < CONSULTA_MINIMA_MS
   if (recente) return 'pendente'
@@ -196,10 +432,10 @@ export async function conferirPixDoPedido(db: Banco, pedidoId: string): Promise<
   await db.from('cobrancas_pix').update({ consultado_em: new Date().toISOString() }).eq('id', cobranca.id)
   try {
     const resultado = await registrar(db, await consultarOrder(acesso.token, cobranca.mp_pagamento_id), cobranca.id)
-    if (resultado?.status === 'pago') return resultado.quitou ? 'pago' : pedido.frete === 'a_cotar' ? 'aguardando_frete' : 'pendente'
-    if (resultado?.status === 'expirado' || resultado?.status === 'cancelado') return 'expirado'
+    if (resultado?.status === 'pago') return resultado.quitou ? 'pago' : aCotar ? 'aguardando_frete' : meio === 'pix' ? 'pendente' : 'pago'
+    if (resultado && resultado.status !== 'pendente') return 'expirado'
   } catch (e) {
-    console.error('[mercado-pago] conferir PIX', e instanceof Error ? e.message : e)
+    console.error('[mercado-pago] conferir pagamento', e instanceof Error ? e.message : e)
   }
   return 'pendente'
 }
