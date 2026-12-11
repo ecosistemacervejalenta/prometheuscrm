@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { ExternalLink, FileText, Lock, LockOpen, Pencil, Plus, Send, ShoppingBag, Trash2 } from 'lucide-react'
+import { CopyPlus, ExternalLink, FileText, Lock, LockOpen, Pencil, Plus, Send, ShoppingBag, Trash2 } from 'lucide-react'
 
 import { ActionButton } from '@/components/ui/action-button'
 import { ButtonExternal, ButtonLink } from '@/components/ui/button'
@@ -71,20 +71,27 @@ export default async function PaginaPreVenda({ params }: PageProps<'/pre-vendas/
       <PageHeader
         titulo={pv.titulo}
         contexto={pv.encerra_em ? `encerra ${formatarDataHora(pv.encerra_em)}` : 'sem data de encerramento'}
-        voltar={{ href: '/pre-vendas', rotulo: 'Pré-vendas' }}
+        voltar={pv.status_efetivo === 'encerrada' ? { href: '/pre-vendas?aba=encerradas', rotulo: 'Encerradas' } : { href: '/pre-vendas', rotulo: 'Pré-vendas' }}
         acoes={
           <>
             <ButtonLink href={`/pre-vendas/${id}/editar`}>
               <Pencil /> Editar
             </ButtonLink>
             {ativa ? (
-              <ActionButton acao={alterarStatusPreVenda.bind(null, id, 'encerrada')} tamanho="md" confirmar="Encerrar a pré-venda? O link deixa de aceitar pedidos.">
+              <ActionButton acao={alterarStatusPreVenda.bind(null, id, 'encerrada')} tamanho="md" confirmar="Encerrar a pré-venda? O link deixa de aceitar pedidos e ela vai para a aba Encerradas (dá para reativar depois).">
                 <Lock /> Encerrar
               </ActionButton>
             ) : (
-              <ActionButton acao={alterarStatusPreVenda.bind(null, id, 'ativa')} tamanho="md">
-                <LockOpen /> Reabrir
-              </ActionButton>
+              <>
+                <ActionButton acao={alterarStatusPreVenda.bind(null, id, 'ativa')} tamanho="md">
+                  <LockOpen /> {pv.status_efetivo === 'rascunho' ? 'Ativar' : 'Reativar'}
+                </ActionButton>
+                {pv.status_efetivo === 'encerrada' && (
+                  <ButtonLink href={`/pre-vendas/nova?a_partir_de=${id}`} title="Nova pré-venda com as mesmas cervejas e preços">
+                    <CopyPlus /> Reaproveitar
+                  </ButtonLink>
+                )}
+              </>
             )}
             <ButtonExternal href={linkWhatsapp(null, mensagem)} variante="primario">
               <Send /> Disparar no WhatsApp

@@ -36,6 +36,7 @@ export function FormularioPreVenda({
   acao,
   produtos,
   preVenda,
+  copiaDe,
   itensIniciais = [],
   encerraEmLocal,
   nomeLoja = 'Prometheus',
@@ -46,6 +47,8 @@ export function FormularioPreVenda({
   acao: AcaoFormulario
   produtos: Produto[]
   preVenda?: PreVenda | null
+  /** Reaproveitar: nova pré-venda que começa com o título, a descrição e o canal de uma encerrada. */
+  copiaDe?: Pick<PreVenda, 'titulo' | 'descricao' | 'canal'> | null
   itensIniciais?: ItemInicial[]
   encerraEmLocal?: string
   nomeLoja?: string
@@ -192,13 +195,13 @@ export function FormularioPreVenda({
 
           <FormSection titulo="Campanha" descricao="Aparece no topo da página que o cliente abre.">
             <Field label="Título" name="titulo" obrigatorio className="sm:col-span-6">
-              <Input name="titulo" defaultValue={preVenda?.titulo} placeholder="Ex.: Drop de Outubro" autoFocus={!preVenda} />
+              <Input name="titulo" defaultValue={preVenda?.titulo ?? copiaDe?.titulo} placeholder="Ex.: Drop de Outubro" autoFocus={!preVenda} />
             </Field>
             <Field label="Descrição" name="descricao" className="sm:col-span-6">
-              <Textarea name="descricao" defaultValue={preVenda?.descricao ?? ''} placeholder="Conte o que tem de especial, prazo de entrega, regras..." />
+              <Textarea name="descricao" defaultValue={preVenda?.descricao ?? copiaDe?.descricao ?? ''} placeholder="Conte o que tem de especial, prazo de entrega, regras..." />
             </Field>
             <Field label="Canal" name="canal" className="sm:col-span-2" dica="Grupo VIP marca o comprador como VIP.">
-              <Select name="canal" defaultValue={preVenda?.canal ?? 'grupo_vip'}>
+              <Select name="canal" defaultValue={preVenda?.canal ?? copiaDe?.canal ?? 'grupo_vip'}>
                 {(Object.keys(CANAIS) as CanalVenda[]).map((c) => (
                   <option key={c} value={c}>
                     {CANAIS[c].rotulo}

@@ -45,7 +45,13 @@ export async function alterarStatusPreVenda(id: string, status: StatusPreVenda):
   if (error) return falha(traduzirErro(error))
   agendarProcessamentoDeEventos()
   atualizarTelas()
-  return sucesso(status === 'encerrada' ? 'Pré-venda encerrada: o link não aceita mais pedidos.' : 'Pré-venda reaberta.')
+  return sucesso(
+    status === 'encerrada'
+      ? 'Pré-venda encerrada: o link não aceita mais pedidos e ela foi para a aba Encerradas.'
+      : status === 'ativa'
+        ? 'Pré-venda ativa: o link aceita pedidos.'
+        : 'Pré-venda virou rascunho.',
+  )
 }
 
 /**

@@ -9,6 +9,36 @@ export async function listarPreVendas() {
   return data
 }
 
+export type CervejaDoCartao = { nome: string; imagem_url: string | null }
+
+/**
+ * Lista da tela Pré-vendas: cada pré-venda com as cervejas dela (nome e foto, na ordem do
+ * link) para a vitrine do cartão. Lê os itens direto da tabela, sem o estoque da Olist.
+ */
+export async function listarPreVendasComCervejas() {
+  const preVendas = await listarPreVendas()
+  const ids = preVendas.flatMap((pv) => (pv.id ? [pv.id] : []))
+  const porPreVenda = new Map<string, CervejaDoCartao[]>()
+  if (ids.length) {
+    const { supabase } = await exigirEquipe()
+    const { data, error } = await supabase
+      .from('pre_venda_itens')
+      .select('pre_venda_id, produtos(nome, imagem_url)')
+      .in('pre_venda_id', ids)
+      .order('ordem')
+    if (error) console.error('[pre-vendas] cervejas da lista', error.message)
+    for (const item of data ?? []) {
+      if (!item.produtos) continue
+      const lista = porPreVenda.get(item.pre_venda_id) ?? []
+      lista.push({ nome: item.produtos.nome, imagem_url: item.produtos.imagem_url })
+      porPreVenda.set(item.pre_venda_id, lista)
+    }
+  }
+  return preVendas.map((pv) => ({ ...pv, cervejas: (pv.id && porPreVenda.get(pv.id)) || [] }))
+}
+
+export type PreVendaDaLista = Awaited<ReturnType<typeof listarPreVendasComCervejas>>[number]
+
 export async function listarPreVendasAtivas() {
   const { supabase } = await exigirEquipe()
   const { data } = await supabase

@@ -12,7 +12,7 @@ export function TabsLinks({
 }) {
   return (
     <nav
-      className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-ink/[0.06] p-1 lg:mb-6 lg:rounded-none lg:border-b lg:border-linha lg:bg-transparent lg:p-0 print:hidden"
+      className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-ink/[0.06] p-1 lg:mb-6 lg:overflow-visible lg:rounded-none lg:border-b lg:border-linha lg:bg-transparent lg:p-0 print:hidden"
       aria-label="Seções"
     >
       {abas.map((aba) => {
