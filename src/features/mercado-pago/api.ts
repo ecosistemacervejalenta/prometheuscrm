@@ -261,6 +261,68 @@ export async function cancelarOrder(token: string, id: string): Promise<OrderMer
   )
 }
 
+/** Uma linha das parcelas que o Mercado Pago oferece para o cartão e o valor. */
+export type ParcelaMercadoPago = {
+  parcelas: number
+  /** Juros ao mês pagos pelo cliente (%); 0 = sem juros para o cliente. */
+  taxaCliente: number
+  valorParcela: number
+  /** Total que o cliente paga, já com os juros do Mercado Pago. */
+  total: number
+  /** true = "sem juros" ligado na conta: quem paga a taxa do parcelamento é a loja. */
+  lojaPagaJuros: boolean
+}
+
+export type ParcelasMercadoPago = {
+  bandeira: string
+  tipo: 'credit_card' | 'prepaid_card' | 'debit_card' | string
+  parcelas: ParcelaMercadoPago[]
+}
+
+type CorpoParcelas = Array<{
+  payment_method_id?: string
+  payment_type_id?: string
+  payer_costs?: Array<{
+    installments?: number
+    installment_rate?: number
+    installment_amount?: number
+    total_amount?: number
+    labels?: string[]
+  }>
+}>
+
+/**
+ * Parcelas que o Mercado Pago oferece para este cartão (pelos primeiros dígitos, o "bin") e
+ * este valor — as mesmas que o formulário mostraria. O rótulo "interest_deduction_by_collector"
+ * marca as parcelas "sem juros" pagas pela loja (parcelado vendedor). null = cartão desconhecido.
+ */
+export async function consultarParcelas(token: string, valor: number, bin: string): Promise<ParcelasMercadoPago | null> {
+  const consulta = new URLSearchParams({ amount: valorMercadoPago(valor), bin })
+  const lista = await chamar<CorpoParcelas>(token, `/v1/payment_methods/installments?${consulta}`)
+  const linhas = Array.isArray(lista) ? lista : []
+  // Crédito primeiro; débito só para a tela avisar que não serve.
+  const escolhida =
+    linhas.find((l) => l.payment_type_id === 'credit_card') ?? linhas.find((l) => l.payment_type_id === 'prepaid_card') ?? linhas[0]
+  if (!escolhida?.payment_method_id) return null
+  return {
+    bandeira: escolhida.payment_method_id,
+    tipo: escolhida.payment_type_id ?? 'credit_card',
+    parcelas: (escolhida.payer_costs ?? [])
+      .filter((p) => Number.isInteger(p.installments) && (p.installments ?? 0) >= 1)
+      .map((p) => {
+        const parcelas = p.installments!
+        const taxaCliente = Number(p.installment_rate ?? 0)
+        return {
+          parcelas,
+          taxaCliente,
+          valorParcela: Number(p.installment_amount ?? 0),
+          total: Math.round(Number(p.total_amount ?? 0) * 100) / 100,
+          lojaPagaJuros: parcelas > 1 && ((p.labels ?? []).includes('interest_deduction_by_collector') || taxaCliente === 0),
+        }
+      }),
+  }
+}
+
 /**
  * Confere a Public Key no Mercado Pago (a mesma consulta que o formulário do cartão faz).
  * true = aceita; false = o Mercado Pago disse que é inválida; null = não deu para conferir agora.

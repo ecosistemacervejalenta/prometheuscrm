@@ -408,6 +408,8 @@ function Fluxo({
         return setErro(r.mensagem)
       }
       codigoPara.current = null
+      // Código aceito: o contador "Reenviar em Xs" para (ele redesenhava a tela a cada segundo).
+      setEsperaCodigo(0)
       aplicarIdentificacao(cliente.whatsapp, r.cadastro, r.caixa, { substituir: true })
     } catch {
       conferindoAgora.current = false

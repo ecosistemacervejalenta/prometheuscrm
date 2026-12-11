@@ -1203,6 +1203,24 @@ await db.exec(`reset role;`)
     expectEq('pedido pago só no cartão', await um(`select status_pagamento::text s, forma_pagamento f from pedidos where id = $1`, [ped4.id]),
       { s: 'pago', f: 'Cartão de crédito · Mercado Pago' })
 
+    // Parcela "sem juros" da conta do Mercado Pago (a loja pagaria a taxa): o total cobre a taxa da loja.
+    const ped6 = await novoPedido('(11) 95555-7006')
+    const sub6 = Number(ped6.subtotal)
+    const umaVez6 = Math.round(sub6 * 105) / 100
+    const semJuros6 = Math.max(umaVez6, Math.ceil((Math.round(sub6 * 100) * 10_000) / (10_000 - 751) - 1e-9) / 100)
+    await db.exec(`set role service_role;`)
+    await expectError('taxa do parcelamento fora do normal é recusada', `select preparar_cobranca_cartao('${ped6.id}', ${semJuros6}, 60)`)
+    expectEq('parcela "sem juros": o valor do 1x não serve (não cobre a taxa)',
+      (await um(`select preparar_cobranca_cartao($1, $2, 7.51) r`, [ped6.id, umaVez6])).r.situacao, 'valor_mudou')
+    const k6 = (await um(`select preparar_cobranca_cartao($1, $2, 7.51) r`, [ped6.id, semJuros6])).r
+    expectEq('parcela "sem juros": cobra o total que cobre a taxa e abate só o valor do pedido',
+      { s: k6.situacao, v: Number(k6.cobranca.valor), c: Number(k6.cobranca.valor_cobrado) }, { s: 'criar', v: sub6, c: semJuros6 })
+    const ped7 = await novoPedido('(11) 95555-7007')
+    const umaVez7 = Math.round(Number(ped7.subtotal) * 105) / 100
+    expectEq('parcela "sem juros" nunca sai mais barata que o 1x',
+      (await um(`select preparar_cobranca_cartao($1, $2, 1) r`, [ped7.id, umaVez7])).r.situacao, 'criar')
+    await db.exec(`reset role;`)
+
     // Trava contra teste de cartão roubado: 5 recusas em 1 hora no mesmo pedido.
     const ped5 = await novoPedido('(11) 95555-7005')
     await db.exec(`set role service_role;`)

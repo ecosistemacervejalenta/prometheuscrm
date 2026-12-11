@@ -28,7 +28,12 @@ export const envServidor = {
     if (process.env.VERCEL_ENV === 'production') return undefined
     const accessToken = process.env.MERCADO_PAGO_TESTE_ACCESS_TOKEN?.trim()
     const publicKey = process.env.MERCADO_PAGO_TESTE_PUBLIC_KEY?.trim()
-    return accessToken && publicKey ? { accessToken, publicKey } : undefined
+    // Ex.: "2,3" — a conta de teste não tem "sem juros"; simula essas parcelas como as da conta real.
+    const semJuros = (process.env.MERCADO_PAGO_TESTE_SEM_JUROS ?? '')
+      .split(',')
+      .map((n) => Number(n.trim()))
+      .filter((n) => Number.isInteger(n) && n > 1)
+    return accessToken && publicKey ? { accessToken, publicKey, semJuros } : undefined
   },
   /** Remetente do e-mail marketing (Resend), ex.: "Cerveja Lenta <novidades@news.cervejalentamarket.com.br>". */
   emailRemetente: process.env.EMAIL_REMETENTE?.trim() || undefined,

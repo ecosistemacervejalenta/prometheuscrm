@@ -83,6 +83,23 @@ export function TelaCaixa({
     [aoEscolher, pedidoId],
   )
 
+  // Funções estáveis para o pagamento: a tela se redesenha (contador do código, frete...) e o
+  // formulário do cartão não pode ser recriado por isso.
+  const idCaixa = caixa?.pedidoId ?? null
+  const atualizarCaixa = useCallback(() => {
+    if (!idCaixa) return
+    minhaCaixa(idCaixa)
+      .then((c) => c && setCaixa(c))
+      .catch(() => {})
+  }, [idCaixa])
+  const aoMudarPagamento = useCallback(
+    (situacao: 'pago' | 'aguardando_frete') => {
+      if (situacao === 'pago') setPagoAgora(true)
+      atualizarCaixa()
+    },
+    [atualizarCaixa],
+  )
+
   // Pedido lembrado de antes da Caixa VIP (sem id): mostra só a chave PIX, como antes.
   if (!pedidoId) {
     const valor = pedido.frete === 'a_cotar' ? pedido.subtotal : pedido.total
@@ -239,13 +256,8 @@ export function TelaCaixa({
             key={`${caixa.pedidoId}-${caixa.devido}`}
             pedidoId={caixa.pedidoId}
             cartao={loja.cartao}
-            aoMudar={(s) => {
-              if (s === 'pago') setPagoAgora(true)
-              minhaCaixa(caixa.pedidoId).then((c) => c && setCaixa(c)).catch(() => {})
-            }}
-            aoAlterar={() => {
-              minhaCaixa(caixa.pedidoId).then((c) => c && setCaixa(c)).catch(() => {})
-            }}
+            aoMudar={aoMudarPagamento}
+            aoAlterar={atualizarCaixa}
             reserva={<ReservaChave caixa={caixa} loja={loja} />}
           />
         ) : (

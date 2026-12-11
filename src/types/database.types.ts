@@ -7404,7 +7404,7 @@ export type Database = {
       }
       desconectar_mercado_pago: { Args: never; Returns: undefined }
       preparar_cobranca_cartao: {
-        Args: { p_pedido_id: string; p_valor_esperado?: number }
+        Args: { p_pedido_id: string; p_taxa_loja?: number; p_valor_esperado?: number }
         Returns: Json
       }
       preparar_cobranca_pix: {

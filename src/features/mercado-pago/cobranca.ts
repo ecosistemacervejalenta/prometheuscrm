@@ -9,12 +9,14 @@ import {
   cancelarOrder,
   consultarConta,
   consultarOrder,
+  consultarParcelas,
   criarOrderCartao,
   criarOrderPix,
   ErroMercadoPago,
   mensagemDaRecusa,
   type OrderMercadoPago,
 } from './api'
+import { taxaDaLojaSemJuros, totalCobrindoTaxa } from './taxas'
 
 /**
  * PIX e cartão de crédito dos pedidos pelo Mercado Pago. Roda SÓ com a chave secreta do
@@ -253,13 +255,95 @@ export async function obterCartaoDoPedido(db: Banco, pedidoId: string, site: str
   }
 }
 
-/** O que o formulário do Mercado Pago devolveu no navegador (nunca o número do cartão: só o token). */
+/** Uma opção de parcelamento do link: o que o cliente vê e o que vai para o Mercado Pago. */
+export type OpcaoParcela = {
+  parcelas: number
+  valorParcela: number
+  /** Total que o cliente paga no cartão (com os juros, quando houver). */
+  total: number
+  /** Valor da order no Mercado Pago (os juros do parcelamento comum o Mercado Pago soma por conta dele). */
+  cobrado: number
+}
+
+export type OpcoesDoCartao =
+  | { situacao: 'ok'; opcoes: OpcaoParcela[] }
+  | { situacao: 'indisponivel' | 'debito' | 'desconhecido' | 'erro'; mensagem: string }
+
+type CalculoParcelas =
+  | {
+      situacao: 'ok'
+      bandeira: string
+      tipo: 'credit_card' | 'prepaid_card'
+      /** taxaLoja: % que o Mercado Pago desconta da loja numa parcela "sem juros" (null nas demais). */
+      opcoes: Array<OpcaoParcela & { taxaLoja: number | null }>
+    }
+  | Exclude<OpcoesDoCartao, { situacao: 'ok' }>
+
+/**
+ * Parcelas do cartão no link. Regra da loja (2026-12-10): o cliente paga os juros e a loja
+ * recebe o valor integral. 1x = valor com o acréscimo do cartão; parcelas com juros do
+ * Mercado Pago = juros pagos pelo cliente, como o Mercado Pago calcula; parcelas "sem juros"
+ * da conta (a loja pagaria a taxa) = total que cobre a taxa da loja (tabela em taxas.ts).
+ */
+async function calcularParcelas(db: Banco, pedidoId: string, bin: string): Promise<CalculoParcelas> {
+  const [config, acesso] = await Promise.all([configCartao(db), credenciais(db)])
+  if (!config || !acesso) return { situacao: 'indisponivel', mensagem: 'O pagamento com cartão não está disponível agora. Pague com PIX.' }
+  const { data, error } = await db.rpc('preparar_cobranca_cartao', { p_pedido_id: pedidoId })
+  if (error || !data) {
+    console.error('[mercado-pago] parcelas do cartão', error?.message)
+    return { situacao: 'erro', mensagem: ERRO_CARTAO }
+  }
+  const preparo = data as unknown as PreparoCartao
+  if (preparo.situacao !== 'disponivel') return { situacao: 'indisponivel', mensagem: 'O pagamento deste pedido mudou. Recarregue a página.' }
+  const valor = Number(preparo.valor_cobrado)
+  const devido = Number(preparo.devido)
+
+  let mp: Awaited<ReturnType<typeof consultarParcelas>>
+  try {
+    mp = await consultarParcelas(acesso.token, valor, bin)
+  } catch (e) {
+    console.error('[mercado-pago] consultar parcelas', e instanceof Error ? e.message : e)
+    return { situacao: 'erro', mensagem: 'Não conseguimos consultar as parcelas agora. Tente de novo em instantes ou pague com PIX.' }
+  }
+  if (!mp) return { situacao: 'desconhecido', mensagem: 'Não reconhecemos este cartão. Confira o número.' }
+  if (mp.tipo === 'debit_card') return { situacao: 'debito', mensagem: 'Este é um cartão de débito. Use um cartão de crédito ou pague com PIX.' }
+  if (mp.tipo !== 'credit_card' && mp.tipo !== 'prepaid_card') {
+    return { situacao: 'desconhecido', mensagem: 'Este cartão não serve para esta compra. Use um cartão de crédito ou pague com PIX.' }
+  }
+
+  // Só no modo de teste local: a conta de teste não tem "sem juros"; a variável simula as parcelas.
+  const semJurosDeTeste = config.teste ? (envServidor.mercadoPagoTeste?.semJuros ?? []) : []
+  type Opcao = OpcaoParcela & { taxaLoja: number | null }
+  const opcoes = mp.parcelas
+    .filter((p) => p.parcelas <= config.parcelasMax)
+    .flatMap((p): Opcao[] => {
+      if (p.parcelas === 1) return [{ parcelas: 1, valorParcela: valor, total: valor, cobrado: valor, taxaLoja: null }]
+      if (!p.lojaPagaJuros && !semJurosDeTeste.includes(p.parcelas)) {
+        return [{ parcelas: p.parcelas, valorParcela: p.valorParcela, total: p.total, cobrado: valor, taxaLoja: null }]
+      }
+      const taxa = taxaDaLojaSemJuros(p.parcelas)
+      if (taxa === null) return [] // "sem juros" numa parcela que a tabela não conhece: melhor não oferecer
+      const total = totalCobrindoTaxa(devido, taxa, valor)
+      return [{ parcelas: p.parcelas, valorParcela: Math.round((total / p.parcelas) * 100) / 100, total, cobrado: total, taxaLoja: taxa }]
+    })
+  if (!opcoes.some((o) => o.parcelas === 1)) opcoes.unshift({ parcelas: 1, valorParcela: valor, total: valor, cobrado: valor, taxaLoja: null })
+  return { situacao: 'ok', bandeira: mp.bandeira, tipo: mp.tipo, opcoes }
+}
+
+/** O que a tela mostra no seletor de parcelas, para o cartão digitado (pelos primeiros dígitos). */
+export async function obterParcelasDoCartao(db: Banco, pedidoId: string, bin: string): Promise<OpcoesDoCartao> {
+  const calculo = await calcularParcelas(db, pedidoId, bin)
+  if (calculo.situacao !== 'ok') return calculo
+  return { situacao: 'ok', opcoes: calculo.opcoes.map(({ parcelas, valorParcela, total, cobrado }) => ({ parcelas, valorParcela, total, cobrado })) }
+}
+
+/** O que o formulário do cartão devolveu no navegador (nunca o número do cartão: só o token). */
 export type PagamentoCartao = {
-  /** Valor que a tela mostrou: se a caixa mudou nesse meio-tempo, nada é cobrado. */
+  /** Valor da opção que a tela mostrou (`cobrado`): se a caixa mudou nesse meio-tempo, nada é cobrado. */
   valor: number
   token: string
-  bandeira: string
-  tipo: 'credit_card' | 'prepaid_card'
+  /** Primeiros dígitos do cartão: o servidor refaz as parcelas com o Mercado Pago (bandeira e regra da loja). */
+  bin: string
   parcelas: number
   email: string | null
   documento: { tipo: 'CPF' | 'CNPJ'; numero: string } | null
@@ -301,7 +385,17 @@ export async function pagarPedidoNoCartao(db: Banco, pedidoId: string, dados: Pa
   if (!config || !acesso) return { situacao: 'erro', mensagem: 'O pagamento com cartão não está disponível agora. Pague com PIX.' }
   if (dados.parcelas > config.parcelasMax) return { situacao: 'erro', mensagem: `Parcelamos em até ${config.parcelasMax}x. Escolha outra quantidade de parcelas.` }
 
-  const { data, error } = await db.rpc('preparar_cobranca_cartao', { p_pedido_id: pedidoId, p_valor_esperado: dados.valor })
+  // As parcelas saem de novo do Mercado Pago aqui (nunca do navegador): bandeira, juros e a regra da loja.
+  const calculo = await calcularParcelas(db, pedidoId, dados.bin)
+  if (calculo.situacao !== 'ok') return { situacao: 'erro', mensagem: calculo.mensagem }
+  const opcao = calculo.opcoes.find((o) => o.parcelas === dados.parcelas)
+  if (!opcao) return { situacao: 'erro', mensagem: 'Escolha de novo o número de parcelas — nada foi cobrado.' }
+
+  const { data, error } = await db.rpc('preparar_cobranca_cartao', {
+    p_pedido_id: pedidoId,
+    p_valor_esperado: dados.valor,
+    ...(opcao.taxaLoja !== null ? { p_taxa_loja: opcao.taxaLoja } : {}),
+  })
   if (error || !data) {
     console.error('[mercado-pago] preparar cartão', error?.message)
     return { situacao: 'erro', mensagem: ERRO_CARTAO }
@@ -321,8 +415,8 @@ export async function pagarPedidoNoCartao(db: Banco, pedidoId: string, dados: Pa
       nome: preparo.cliente_nome,
       documento: dados.documento,
       token: dados.token,
-      bandeira: dados.bandeira,
-      tipo: dados.tipo,
+      bandeira: calculo.bandeira,
+      tipo: calculo.tipo,
       parcelas: dados.parcelas,
       aparelho: dados.aparelho,
     })

@@ -8,8 +8,10 @@ import { urlDaRequisicao } from '@/lib/url'
 import {
   conferirPagamentoDoPedido,
   obterCartaoDoPedido,
+  obterParcelasDoCartao,
   obterPixDoPedido,
   pagarPedidoNoCartao,
+  type OpcoesDoCartao,
   type ResultadoCartao,
   type SituacaoCartao,
   type SituacaoConferida,
@@ -42,12 +44,22 @@ export async function cartaoDoPedido(pedidoId: string): Promise<SituacaoCartao> 
   return obterCartaoDoPedido(createAdminClient(), id.data, await urlDaRequisicao())
 }
 
+/** Primeiros dígitos do cartão (identificam bandeira e banco; não são o número do cartão). */
+const bin = z.string().regex(/^\d{6,8}$/)
+
+/** Parcelas para o cartão digitado: com a regra da loja (cliente paga os juros, loja recebe o valor integral). */
+export async function parcelasDoCartao(pedidoId: string, primeirosDigitos: string): Promise<OpcoesDoCartao> {
+  const id = idPedido.safeParse(pedidoId)
+  const digitos = bin.safeParse(primeirosDigitos)
+  if (!id.success || !digitos.success) return { situacao: 'desconhecido', mensagem: 'Confira o número do cartão.' }
+  return obterParcelasDoCartao(createAdminClient(), id.data, digitos.data)
+}
+
 /** O que o formulário do cartão manda: o token de uso único, nunca o número do cartão. */
 const esquemaCartao = z.object({
   valor: z.number().positive().max(100_000),
   token: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
-  bandeira: z.string().regex(/^[a-z0-9_]{2,30}$/),
-  tipo: z.enum(['credit_card', 'prepaid_card']),
+  bin,
   parcelas: z.number().int().min(1).max(18),
   email: z.email().max(120).nullable().catch(null),
   documento: z
