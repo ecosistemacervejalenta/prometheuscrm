@@ -1,9 +1,12 @@
+import { SeletorAcompanhamento } from '@/features/acompanhamento/components/seletor-acompanhamento'
 import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
 
 import { ActionButton } from '@/components/ui/action-button'
+import { Badge } from '@/components/ui/badge'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { formatarCep, formatarDataCurta, formatarMoeda, formatarRelativo, formatarWhatsapp, numeroPedido, type Endereco } from '@/lib/format'
+import { ConsultaMercadoPago } from '@/features/mercado-pago/components/consulta-mercado-pago'
 import type { Configuracoes } from '@/types'
 
 import { excluirPedido } from '../actions'
@@ -28,6 +31,29 @@ function ItemDaLista({ item, origem }: { item: PedidoComItens['pedido_itens'][nu
   )
 }
 
+function PagamentoDaVenda({ pedido }: { pedido: PedidoComItens }) {
+  return (
+    <>
+      <PagamentoBadge status={pedido.status_pagamento} />
+      {pedido.status_pagamento === 'pago' && pedido.comprovantes.length > 0 && (
+        <details className="max-w-full text-[12px] print:hidden">
+          <summary className="cursor-pointer font-semibold text-volt-700">{pedido.comprovantes.length === 1 ? 'Ver pagamento' : `Ver ${pedido.comprovantes.length} pagamentos`}</summary>
+          <div className="mt-2 space-y-3">{pedido.comprovantes.map((c) => (
+            <ConsultaMercadoPago key={c.id} pagamento={c} varios={pedido.comprovantes.length > 1} />
+          ))}</div>
+        </details>
+      )}
+    </>
+  )
+}
+
+function FreteDaVenda({ pedido }: { pedido: PedidoComItens }) {
+  if (pedido.frete === 'vip') return <Badge tom="vip">Fixo {formatarMoeda(pedido.taxa_entrega)}</Badge>
+  if (pedido.frete === 'cotado') return <Badge tom="neutro">Cotado {formatarMoeda(pedido.taxa_entrega)}</Badge>
+  if (!pedido.frete && pedido.taxa_entrega > 0) return <Badge tom="neutro">Frete {formatarMoeda(pedido.taxa_entrega)}</Badge>
+  return <FreteBadge frete={pedido.frete} />
+}
+
 /** Frete "a cotar": campo para lançar o valor. Frete cotado: atalho para enviar ao cliente. */
 function AcoesFrete({ pedido, config, basePix, cartao }: { pedido: PedidoComItens; config: Configuracoes; basePix: string | null; cartao: boolean }) {
   if (pedido.frete === 'a_cotar') {
@@ -38,7 +64,7 @@ function AcoesFrete({ pedido, config, basePix, cartao }: { pedido: PedidoComIten
       </div>
     )
   }
-  if (pedido.frete === 'cotado') {
+  if (pedido.frete === 'cotado' && pedido.status_pagamento === 'pendente' && pedido.cobrancas_enviadas === 0) {
     const href = linkDeFrete(config, {
       numero: pedido.numero,
       total: pedido.total,
@@ -48,8 +74,7 @@ function AcoesFrete({ pedido, config, basePix, cartao }: { pedido: PedidoComIten
     }, basePix && basePix + pedido.id, cartao)
     return (
       <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-        <span className="tipo-dado text-[12px] text-suave">Frete {formatarMoeda(pedido.taxa_entrega)}</span>
-        <BotaoEnviarFrete href={href} />
+        <BotaoEnviarFrete pedidoId={pedido.id} href={href} />
       </div>
     )
   }
@@ -112,25 +137,23 @@ export function TabelaCobrancas({
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-semibold">{p.clientes?.nome}</p>
                 <p className="tipo-dado text-[12px] text-suave">
-                  {numeroPedido(p.numero)} · {formatarWhatsapp(p.clientes?.whatsapp)}
+                  {numeroPedido(p.numero)} <span className="whitespace-nowrap">· {formatarWhatsapp(p.clientes?.whatsapp)}</span>
                 </p>
               </div>
-              <div className="shrink-0 text-right">
-                <p className="tipo-dado text-[15px] font-semibold">{formatarMoeda(p.total)}</p>
-                <div className="mt-1 flex flex-wrap justify-end gap-1">
-                  <CaixaBadge caixa={p.caixa} />
-                  <FreteBadge frete={p.frete} />
-                  <PagamentoBadge status={p.status_pagamento} />
-                </div>
-              </div>
+              <p className="tipo-dado shrink-0 text-[15px] font-semibold">{formatarMoeda(p.total)}</p>
             </Link>
-            <ul className="mt-2.5 space-y-0.5 rounded-xl bg-papel px-3 py-2 text-[13px]">
+            <div className="mt-2 flex flex-wrap gap-1">
+              <PagamentoDaVenda pedido={p} />
+              <FreteDaVenda pedido={p} />
+              <CaixaBadge caixa={p.caixa} />
+            </div>
+            <details className="mt-3 rounded-xl bg-papel px-3 py-2 text-[13px]"><summary className="cursor-pointer font-semibold">Ver itens ({p.pedido_itens.length})</summary><ul className="mt-2 space-y-1">
               {p.pedido_itens.map((i, indice) => (
                 <li key={indice} className="truncate">
                   <ItemDaLista item={i} origem={variasPreVendas(p)} />
                 </li>
               ))}
-            </ul>
+            </ul></details>
             {p.cobrancas_enviadas > 0 && (
               <p className="tipo-dado mt-2 text-[11px] text-suave">
                 {p.cobrancas_enviadas} cobrança(s) · última {formatarRelativo(p.ultima_cobranca_em)}
@@ -153,6 +176,7 @@ export function TabelaCobrancas({
                 <BotaoPago pedidoId={p.id} className="h-11 w-full" />
               </div>
             )}
+            {p.caixa && <div className="mt-3"><SeletorAcompanhamento id={p.id} status={p.status_acompanhamento} /></div>}
             {podeExcluir && (
               <div className="mt-2 flex justify-end">
                 <BotaoExcluirVenda pedido={p} />
@@ -163,12 +187,12 @@ export function TabelaCobrancas({
       })}
     </ul>
 
-    <Table somenteDesktop>
+    <Table somenteDesktop className="lg:max-xl:[&_td]:px-1.5 lg:max-xl:[&_th]:px-1.5 lg:max-xl:[&_th]:tracking-normal">
       <THead>
         <TR>
           <TH>Pedido / cliente</TH>
           <TH>Itens</TH>
-          <TH className="text-right">Total</TH>
+          <TH className="text-right">Total / frete</TH>
           <TH>Pagamento</TH>
           <TH className="text-right print:hidden">Cobrança</TH>
           <TH className="hidden w-16 text-center print:table-cell">Separado</TH>
@@ -187,26 +211,22 @@ export function TabelaCobrancas({
                 <p className="font-semibold">{p.clientes?.nome}</p>
                 <p className="tipo-dado text-[12px] text-suave">{formatarWhatsapp(p.clientes?.whatsapp)}</p>
               </TD>
-              <TD className="text-[13px]">
-                <ul>
+              <TD className="text-[13px] wrap-anywhere">
+                <details className="print:hidden"><summary className="cursor-pointer font-semibold text-ink">{p.pedido_itens.reduce((total, item) => total + item.quantidade, 0)} unidades <span className="text-suave">· Ver itens</span></summary><ul className="mt-2 space-y-1">
                   {p.pedido_itens.map((i, indice) => (
                     <li key={indice}>
                       <ItemDaLista item={i} origem={variasPreVendas(p)} />
                     </li>
                   ))}
-                </ul>
+                </ul></details><ul className="hidden print:block">{p.pedido_itens.map((i, indice) => <li key={indice}><ItemDaLista item={i} origem={variasPreVendas(p)} /></li>)}</ul>
               </TD>
               <TD className="text-right whitespace-nowrap">
                 <p className="tipo-dado">{formatarMoeda(p.total)}</p>
-                {p.frete && (
-                  <div className="mt-1">
-                    <FreteBadge frete={p.frete} />
-                  </div>
-                )}
+                <div className="mt-1"><FreteDaVenda pedido={p} /></div>
               </TD>
               <TD>
-                <div className="flex flex-wrap gap-1">
-                  <PagamentoBadge status={p.status_pagamento} />
+                <div className="flex flex-col items-start gap-2">
+                  <PagamentoDaVenda pedido={p} />
                   <CaixaBadge caixa={p.caixa} />
                 </div>
                 {p.cobrancas_enviadas > 0 && (
@@ -220,12 +240,12 @@ export function TabelaCobrancas({
                     )}
                   </p>
                 )}
-                {p.status_pagamento === 'pago' && (
-                  <p className="tipo-dado mt-1 text-[11px] text-suave">{formatarDataCurta(p.criado_em)}</p>
+                {p.status_pagamento === 'pago' && p.pago_em && !p.comprovantes.some((c) => c.pagoEm) && (
+                  <p className="tipo-dado mt-1 text-[11px] text-suave">Pago em {formatarDataCurta(p.pago_em)}</p>
                 )}
               </TD>
               <TD className="print:hidden">
-                <div className="flex flex-col items-end gap-2">
+                <div className="ml-auto flex max-w-60 flex-col items-end gap-2">
                   {emAberto && (
                     <div className="flex justify-end gap-1.5">
                       <BotaoCobrar pedidoId={p.id} href={href} />
@@ -233,6 +253,7 @@ export function TabelaCobrancas({
                     </div>
                   )}
                   {p.frete && p.frete !== 'vip' && <AcoesFrete pedido={p} config={config} basePix={basePix} cartao={cartao} />}
+                  {p.caixa && <SeletorAcompanhamento id={p.id} status={p.status_acompanhamento} />}
                   {podeExcluir && <BotaoExcluirVenda pedido={p} />}
                 </div>
               </TD>

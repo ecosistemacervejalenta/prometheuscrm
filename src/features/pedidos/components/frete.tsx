@@ -1,14 +1,15 @@
 'use client'
 
-import { Check, Send } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useState, useTransition, type FormEvent } from 'react'
 
-import { Button, classesBotao } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { useAvisos } from '@/components/ui/toaster'
 import { valorParaInput } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { cotarFrete } from '../actions'
+import { BotaoCobrar } from './controles'
 
 /** Campo para lançar o frete de um pedido "a cotar" (ou corrigir o valor). */
 export function CotarFrete({ pedidoId, valor, className }: { pedidoId: string; valor: number; className?: string }) {
@@ -45,11 +46,7 @@ export function CotarFrete({ pedidoId, valor, className }: { pedidoId: string; v
 }
 
 /** Abre o WhatsApp do cliente com o frete cotado e o PIX. */
-export function BotaoEnviarFrete({ href, className }: { href: string | null; className?: string }) {
+export function BotaoEnviarFrete({ pedidoId, href, className }: { pedidoId: string; href: string | null; className?: string }) {
   if (!href) return null
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={classesBotao({ variante: 'whatsapp', tamanho: 'sm', className })}>
-      <Send /> Enviar frete
-    </a>
-  )
+  return <BotaoCobrar pedidoId={pedidoId} href={href} rotulo="Enviar frete" className={className} />
 }

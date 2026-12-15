@@ -21,6 +21,8 @@ import {
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 
+import Link from 'next/link'
+
 import { buscarCep, mascararCep } from '@/lib/cep'
 import { formatarData, formatarMoeda } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -133,7 +135,7 @@ function dadosDoCadastro(cadastro: CadastroDoCliente, atual: DadosCliente, mesma
 export function CheckoutPreVenda({ dados, whatsappInicial }: { dados: PreVendaPublica; whatsappInicial?: string }) {
   const { noNavegador, cliente, pedido } = useArmazenado(dados.preVenda.slug)
 
-  if (!dados.preVenda.ativa && !pedido) return <PreVendaEncerrada dados={dados} />
+  if (!dados.preVenda.ativa && !pedido) return <><PreVendaEncerrada dados={dados} /><div className="mx-auto max-w-xl px-5 pb-8"><Link className="block rounded-xl border border-linha bg-superficie p-4 text-center font-semibold" href={`/p/${dados.preVenda.slug}/pedidos`}>Acompanhar minhas caixas</Link></div></>
 
   // Ao hidratar, remonta o fluxo já com o que está guardado no aparelho.
   return (
@@ -678,14 +680,14 @@ function Fluxo({
       <div key={etapa} className="animar-passo">
         {/* Boas-vindas ------------------------------------------------------ */}
         {etapa === 'inicio' && (
-          <AberturaPreVenda
+          <><Link className="mb-4 block rounded-xl border border-linha bg-superficie p-4 text-center font-semibold" href={`/p/${preVenda.slug}/pedidos`}>Acompanhar minhas caixas</Link><AberturaPreVenda
             preVenda={preVenda}
             itens={itens}
             nomeLoja={loja.nome}
             freteVip={loja.freteVip}
             freteAutomatico={loja.freteAutomatico}
             aoComecar={() => ir('cervejas')}
-          />
+          /></>
         )}
 
         {/* Cervejas ---------------------------------------------------------- */}

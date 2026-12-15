@@ -10,6 +10,8 @@ import { ButtonExternal } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ListaMobile } from '@/components/ui/lista-mobile'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
+import { statusDaAtividade, TIPO_ACOMPANHAMENTO } from '@/features/acompanhamento/status'
+import { SeletorAcompanhamento } from '@/features/acompanhamento/components/seletor-acompanhamento'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { CobrancasPix } from '@/features/mercado-pago/components/cobrancas-pix'
 import { basePagamentoPix, cartaoNoLink, cobrancasPixDoPedido } from '@/features/mercado-pago/queries'
@@ -75,8 +77,8 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
   const descricaoFrete =
     pedido.frete !== 'a_cotar'
       ? freteCalculado
-        ? 'Calculado sozinho pelo Olist Envios (a opção mais barata). Envie (ou reenvie) o valor ao cliente pelo WhatsApp.'
-        : 'Frete cotado. Envie (ou reenvie) o valor ao cliente pelo WhatsApp.'
+        ? 'Calculado pelo Olist Envios com a opção mais barata.'
+        : 'Frete cotado para este pedido.'
       : cotacaoFrete?.situacao === 'falhou'
         ? `CEP ${cepEntrega} fora da lista VIP. O cálculo automático não deu certo: ${fraseDaFalha(cotacaoFrete.detalhe)} Informe o valor e envie ao cliente pelo WhatsApp.`
         : cotacaoFrete?.situacao === 'desatualizada'
@@ -118,7 +120,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
       }
     : null
   const linkFrete =
-    pedido.frete === 'cotado'
+    pedido.frete === 'cotado' && pedido.status !== 'cancelado' && pedido.status_pagamento === 'pendente' && pedido.cobrancas_enviadas === 0
       ? linkDeFrete(config, {
           numero: pedido.numero,
           total: pedido.total,
@@ -149,6 +151,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 *:grow lg:w-auto lg:*:grow-0 print:hidden">
           <SeletorStatus pedidoId={pedido.id} status={pedido.status} />
+          <SeletorAcompanhamento id={pedido.id} status={statusDaAtividade(atividades.find((a) => a.tipo === TIPO_ACOMPANHAMENTO)?.dados)} />
           <PrintButton><Printer /> Imprimir</PrintButton>
           {emAberto && <BotaoCobrar pedidoId={pedido.id} href={linkCobranca} tamanho="md" rotulo="Cobrar no WhatsApp" />}
         </div>
@@ -219,7 +222,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
               <CardHeader
                 titulo="Frete"
                 descricao={descricaoFrete}
-                acoes={<BotaoEnviarFrete href={linkFrete} />}
+                acoes={<BotaoEnviarFrete pedidoId={pedido.id} href={linkFrete} />}
               />
               <CardContent className="space-y-4">
                 <FreteCalculadoDoPedido cotacao={freteCalculado} />

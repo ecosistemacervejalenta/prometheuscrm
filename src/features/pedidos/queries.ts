@@ -1,11 +1,14 @@
+import { TIPO_ACOMPANHAMENTO, statusDaAtividade } from '@/features/acompanhamento/status'
 import 'server-only'
 
+import { comprovantesMercadoPago } from '@/features/mercado-pago/comprovantes'
 import { exigirEquipe } from '@/lib/auth'
 import { termoBusca } from '@/lib/utils'
 import type { CanalVenda, SituacaoFrete, StatusPagamento, StatusPedido } from '@/types'
 
 export const PEDIDOS_POR_PAGINA = 30
 
+export type FiltroFrete = SituacaoFrete | 'fixo_15' | 'outros'
 export type FiltroPagamento = 'em_aberto' | StatusPagamento
 
 function statusDoFiltro(filtro?: FiltroPagamento): StatusPagamento[] | null {
@@ -112,7 +115,7 @@ export async function pedidosComItens(filtros: {
   inicio?: string
   fim?: string
   pagamento?: FiltroPagamento
-  frete?: SituacaoFrete
+  frete?: FiltroFrete
   /** Só as Caixas VIP abertas (clientes ainda montando). */
   caixaAberta?: boolean
 }) {
@@ -121,9 +124,12 @@ export async function pedidosComItens(filtros: {
   let consulta = supabase
     .from('pedidos')
     .select(
-      'id, numero, criado_em, status, status_pagamento, total, subtotal, taxa_entrega, desconto, frete, caixa, cobrancas_enviadas, ultima_cobranca_em, endereco_entrega, observacoes, clientes(id, nome, whatsapp), pre_vendas(titulo), pedido_itens(produto_id, pre_venda_id, descricao, quantidade, total, pre_vendas(titulo)), da_pre_venda:pedido_itens!inner(pre_venda_id)',
+      'id, numero, criado_em, pago_em, status, status_pagamento, total, subtotal, taxa_entrega, desconto, frete, caixa, cobrancas_enviadas, ultima_cobranca_em, endereco_entrega, observacoes, clientes(id, nome, whatsapp), pre_vendas(titulo), pedido_itens(produto_id, pre_venda_id, descricao, quantidade, total, pre_vendas(titulo)), da_pre_venda:pedido_itens!inner(pre_venda_id), cobrancas_pix(mp_pagamento_id, link_mp, valor_pago, valor, pago_em)',
     )
     .neq('status', 'cancelado')
+    // Filtra só as cobranças relacionadas, mantendo pedidos sem pagamento pelo Mercado Pago.
+    .eq('cobrancas_pix.status', 'pago')
+    .order('pago_em', { referencedTable: 'cobrancas_pix', ascending: false })
     .order('criado_em', { ascending: true })
 
   if (filtros.canal) consulta = consulta.eq('canal', filtros.canal)
@@ -132,13 +138,34 @@ export async function pedidosComItens(filtros: {
   if (filtros.caixaAberta) consulta = consulta.eq('caixa', 'aberta')
   if (filtros.inicio) consulta = consulta.gte('criado_em', filtros.inicio)
   if (filtros.fim) consulta = consulta.lt('criado_em', filtros.fim)
-  if (filtros.frete) consulta = consulta.eq('frete', filtros.frete)
+  // Uma cotação também pode custar R$ 15. O valor e a modalidade são os do pedido.
+  if (filtros.frete === 'fixo_15') {
+    consulta = consulta.eq('frete', 'vip').eq('taxa_entrega', 15)
+  } else if (filtros.frete === 'outros') {
+    // Pedidos manuais podem não ter modalidade de frete.
+    consulta = consulta.or('frete.is.null,frete.neq.vip,taxa_entrega.neq.15')
+  } else if (filtros.frete) {
+    consulta = consulta.eq('frete', filtros.frete)
+  }
   const statusPagamento = statusDoFiltro(filtros.pagamento)
   if (statusPagamento) consulta = consulta.in('status_pagamento', statusPagamento)
 
   const { data, error } = await consulta
   if (error) throw error
-  return data
+  const ids = data.map((pedido) => pedido.id)
+  const { data: atividades, error: erroAtividades } = ids.length
+    ? await supabase.from('atividades').select('pedido_id, dados').in('pedido_id', ids).eq('tipo', TIPO_ACOMPANHAMENTO).order('criado_em', { ascending: false }).order('id', { ascending: false })
+    : { data: [], error: null }
+  if (erroAtividades) throw erroAtividades
+  const statusPorPedido = new Map<string, ReturnType<typeof statusDaAtividade>>()
+  for (const atividade of atividades ?? []) {
+    if (atividade.pedido_id && !statusPorPedido.has(atividade.pedido_id)) statusPorPedido.set(atividade.pedido_id, statusDaAtividade(atividade.dados))
+  }
+  return data.map(({ cobrancas_pix, ...pedido }) => ({
+    ...pedido,
+    status_acompanhamento: statusPorPedido.get(pedido.id) ?? null,
+    comprovantes: comprovantesMercadoPago(cobrancas_pix),
+  }))
 }
 
 export type PedidoComItens = Awaited<ReturnType<typeof pedidosComItens>>[number]

@@ -51,7 +51,10 @@ export function totaisDosPedidos(pedidos: PedidoComItens[], preVendaId?: string)
       t.pedidos++
       t.unidades += itens.reduce((s, i) => s + i.quantidade, 0)
       t.faturado += valor
-      if (p.status_pagamento === 'pago') t.recebido += valor
+      if (p.status_pagamento === 'pago') {
+        t.recebido += valor
+        t.pagos++
+      }
       if (p.status_pagamento === 'pendente' || p.status_pagamento === 'cobrado') {
         t.aReceber += valor
         t.emAberto++
@@ -59,6 +62,6 @@ export function totaisDosPedidos(pedidos: PedidoComItens[], preVendaId?: string)
       if (p.caixa === 'aberta') t.caixasAbertas++
       return t
     },
-    { pedidos: 0, unidades: 0, faturado: 0, recebido: 0, aReceber: 0, emAberto: 0, caixasAbertas: 0 },
+    { pedidos: 0, unidades: 0, faturado: 0, recebido: 0, pagos: 0, aReceber: 0, emAberto: 0, caixasAbertas: 0 },
   )
 }

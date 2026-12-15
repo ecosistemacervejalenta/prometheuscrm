@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Crown, Link2, PackageOpen, Plus, Printer, Send, Truck, Users } from 'lucide-react'
+import { ChevronDown, Crown, Link2, PackageOpen, Plus, Printer, Send, Truck, Users } from 'lucide-react'
 
 import { Logo } from '@/components/marca/marca'
 import { Alert } from '@/components/ui/alert'
@@ -8,50 +8,33 @@ import { ButtonExternal, ButtonLink } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { CopyButton } from '@/components/ui/copy-button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { FilterBar, FilterDate, FilterSelect } from '@/components/ui/filter-bar'
-import { Kpi } from '@/components/ui/kpi'
-import { ListaMobile } from '@/components/ui/lista-mobile'
 import { PageHeader } from '@/components/ui/page-header'
 import { PrintButton } from '@/components/ui/print-button'
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { resumoCepsVip } from '@/features/frete/queries'
+import { FiltrosVendas } from '@/features/grupo-vip/components/filtros-vendas'
+import { IndicadoresVendas } from '@/features/grupo-vip/components/indicadores-vendas'
+import { QuantidadePorCerveja } from '@/features/grupo-vip/components/quantidade-por-cerveja'
+import { VisoesVendas } from '@/features/grupo-vip/components/visoes-vendas'
+import { filtrosVip, FRETES, linkVip, PAGAMENTOS } from '@/features/grupo-vip/filtros'
 import { resumirPorCerveja, totaisDosPedidos } from '@/features/grupo-vip/resumo'
 import { basePagamentoPix, cartaoNoLink } from '@/features/mercado-pago/queries'
 import { TabelaCobrancas } from '@/features/pedidos/components/tabela-cobrancas'
-import { pedidosComItens, type FiltroPagamento } from '@/features/pedidos/queries'
+import { pedidosComItens } from '@/features/pedidos/queries'
 import { opcoesPreVendas } from '@/features/pre-vendas/queries'
 import { exigirEquipe } from '@/lib/auth'
 import { inicioDoDia, somarDias } from '@/lib/datas'
-import { formatarData, formatarDataHora, formatarMoeda, formatarNumero } from '@/lib/format'
+import { formatarData, formatarDataHora, formatarNumero } from '@/lib/format'
 import { linkPreVenda } from '@/lib/url'
-import { param } from '@/lib/utils'
 import { linkWhatsapp, mensagemPreVenda } from '@/lib/whatsapp'
-import type { SituacaoFrete } from '@/types'
 
 export const metadata: Metadata = { title: 'Grupo VIP' }
 
-const FILTROS_PAGAMENTO: Record<string, { rotulo: string; valor: FiltroPagamento }> = {
-  em_aberto: { rotulo: 'A receber (pendente + cobrado)', valor: 'em_aberto' },
-  pendente: { rotulo: 'Ainda não cobrados', valor: 'pendente' },
-  cobrado: { rotulo: 'Cobrados, aguardando', valor: 'cobrado' },
-  pago: { rotulo: 'Pagos', valor: 'pago' },
-}
-
-const FILTROS_FRETE: Record<SituacaoFrete, string> = {
-  a_cotar: 'Frete a cotar',
-  cotado: 'Frete cotado',
-  vip: 'Frete VIP (CEP na lista)',
-}
-
 export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo-vip'>) {
-  const busca = await searchParams
-  const preVendaId = param(busca.pre_venda)
-  const de = param(busca.de)
-  const ate = param(busca.ate)
-  const pagamento = FILTROS_PAGAMENTO[param(busca.pagamento) ?? '']?.valor
-  const frete = (Object.keys(FILTROS_FRETE) as SituacaoFrete[]).find((f) => f === param(busca.frete))
-  const caixaAberta = param(busca.caixa) === 'aberta'
+  const filtros = filtrosVip(await searchParams)
+  const { pre_venda: preVendaId, de, ate, pagamento, frete } = filtros
+  const caixaAberta = !!filtros.caixa
+  const filtrado = Object.values(filtros).some(Boolean)
 
   const { supabase, perfil } = await exigirEquipe()
   const [config, preVendas, membros, pedidos, ceps, basePix, comCartao] = await Promise.all([
@@ -98,8 +81,8 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
   const descricaoFiltro = [
     preVendaSelecionada ? `Pré-venda: ${preVendaSelecionada.titulo}` : 'Todas as pré-vendas do grupo',
     de || ate ? `Período: ${de ? formatarData(de) : 'início'} a ${ate ? formatarData(ate) : 'hoje'}` : null,
-    pagamento ? `Pagamento: ${FILTROS_PAGAMENTO[pagamento].rotulo}` : null,
-    frete ? FILTROS_FRETE[frete] : null,
+    pagamento ? `Pagamento: ${PAGAMENTOS[pagamento]}` : null,
+    frete ? `Frete: ${FRETES[frete]}` : null,
     caixaAberta ? 'Só Caixas VIP abertas' : null,
   ]
     .filter(Boolean)
@@ -121,7 +104,6 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
         <PageHeader
           contexto={`${formatarNumero(membros.count ?? 0)} membros`}
           titulo="Grupo VIP"
-          descricao="Vendas do grupo, quantidade por cerveja e cobranças."
           acoes={
             <>
               <ButtonLink href="/clientes/grupo-vip">
@@ -152,167 +134,83 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
           </Alert>
         )}
 
-        {ativas.map((pv) => (
-          <Card key={pv.id} className="mb-5 flex flex-wrap items-center gap-3 p-4 lg:mb-6">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-vip-50 text-vip-700">
-              <Link2 className="size-5" aria-hidden />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="tipo-rotulo text-suave">Link no ar · {pv.titulo}</p>
-              <a href={pv.link} target="_blank" rel="noopener noreferrer" className="tipo-dado block truncate text-[13px] font-semibold hover:text-volt-700">
-                {pv.link}
-              </a>
-            </div>
-            <div className="flex w-full gap-2 *:grow sm:w-auto sm:*:grow-0">
-              <CopyButton texto={pv.link} rotulo="Copiar link" tamanho="md" />
-              <ButtonExternal href={linkWhatsapp(null, pv.mensagem)} variante="whatsapp">
-                <Send /> Disparar no grupo
-              </ButtonExternal>
-            </div>
-          </Card>
-        ))}
+        {ativas.length > 0 && (
+          <details className="group mb-4 rounded-cartao border border-linha bg-superficie">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold">
+              <Link2 className="size-4 text-vip-700" aria-hidden />
+              Links de pré-venda ({ativas.length})
+              <span className="hidden truncate text-xs font-normal text-suave sm:block">Copiar ou enviar pelo WhatsApp</span>
+              <ChevronDown className="ml-auto size-4 group-open:rotate-180" aria-hidden />
+            </summary>
+            {ativas.map((pv) => (
+              <div key={pv.id} className="flex flex-wrap items-center gap-3 border-t border-linha p-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-vip-50 text-vip-700">
+                  <Link2 className="size-5" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="tipo-rotulo text-suave">{pv.titulo}</p>
+                  <a href={pv.link} target="_blank" rel="noopener noreferrer" className="tipo-dado block truncate text-[13px] font-semibold hover:text-volt-700">
+                    {pv.link}
+                  </a>
+                </div>
+                <div className="flex w-full flex-wrap gap-2 *:grow sm:w-auto sm:*:grow-0">
+                  <CopyButton texto={pv.link} rotulo="Copiar link" tamanho="md" />
+                  <ButtonExternal href={linkWhatsapp(null, pv.mensagem)} variante="whatsapp">
+                    <Send /> Disparar no grupo
+                  </ButtonExternal>
+                </div>
+              </div>
+            ))}
+          </details>
+        )}
 
-        <Card className="mb-5 p-3 lg:mb-6 lg:p-4">
-          <FilterBar caminho="/grupo-vip">
-            <FilterSelect
-              name="pre_venda"
-              valor={preVendaId}
-              rotulo="Todas as pré-vendas"
-              className="basis-full"
-              opcoes={preVendas.map((p) => ({ valor: p.id ?? '', rotulo: p.titulo ?? '' }))}
-            />
-            <FilterDate name="de" valor={de} rotulo="De" />
-            <FilterDate name="ate" valor={ate} rotulo="Até" />
-            <FilterSelect
-              name="pagamento"
-              valor={param(busca.pagamento)}
-              rotulo="Qualquer pagamento"
-              className="basis-full"
-              opcoes={Object.entries(FILTROS_PAGAMENTO).map(([valor, { rotulo }]) => ({ valor, rotulo }))}
-            />
-            <FilterSelect
-              name="frete"
-              valor={frete}
-              rotulo="Qualquer frete"
-              className="basis-full"
-              opcoes={Object.entries(FILTROS_FRETE).map(([valor, rotulo]) => ({ valor, rotulo }))}
-            />
-            <FilterSelect
-              name="caixa"
-              valor={caixaAberta ? 'aberta' : undefined}
-              rotulo="Qualquer caixa"
-              className="basis-full"
-              opcoes={[{ valor: 'aberta', rotulo: 'Caixas VIP abertas' }]}
-            />
-            {(preVendaId || de || ate || pagamento || frete || caixaAberta) && (
-              <Link href="/grupo-vip" className="w-full py-1 text-center text-sm font-semibold text-volt-700 hover:text-ink lg:w-auto lg:py-0">
-                Limpar filtros
-              </Link>
-            )}
-          </FilterBar>
-        </Card>
-      </div>
-
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
-        <Kpi rotulo="Pedidos" valor={formatarNumero(totais.pedidos)} />
-        <Kpi rotulo="Garrafas / latas" valor={formatarNumero(totais.unidades)} />
-        <Kpi rotulo="Faturado" valor={formatarMoeda(totais.faturado)} detalhe={`${formatarMoeda(totais.recebido)} recebido`} />
-        <Kpi
-          rotulo="A receber"
-          valor={formatarMoeda(totais.aReceber)}
-          tendencia={totais.emAberto > 0 ? 'negativa' : 'positiva'}
-          detalhe={totais.emAberto > 0 ? `${totais.emAberto} pedido(s) em aberto` : 'tudo recebido'}
+        <FiltrosVendas
+          filtros={filtros}
+          preVendas={preVendas.map((p) => ({ id: p.id ?? '', titulo: p.titulo ?? '' }))}
         />
       </div>
 
-      {totais.caixasAbertas > 0 && !caixaAberta && (
-        <Alert tom="info" titulo={`${totais.caixasAbertas} Caixa(s) VIP aberta(s)`} className="mb-6 print:hidden">
-          Clientes que escolheram juntar as cervejas das próximas pré-vendas e pagar no fechamento, com um frete só. A caixa fecha quando o
-          cliente paga — ou feche e cobre pelo pedido.{' '}
-          <Link href="/grupo-vip?caixa=aberta" className="inline-flex items-center gap-1 font-semibold whitespace-nowrap underline-offset-2 hover:underline">
-            <PackageOpen className="size-3.5" aria-hidden /> Ver só as caixas abertas
-          </Link>
-        </Alert>
-      )}
-
-      {aCotar > 0 && frete !== 'a_cotar' && (
-        <Alert tom="alerta" titulo={`${aCotar} pedido(s) com frete a cotar`} className="mb-6 print:hidden">
-          CEP fora da lista VIP. Informe o valor do frete em cada pedido e envie ao cliente pelo WhatsApp antes do fechamento.{' '}
-          <Link href="/grupo-vip?frete=a_cotar" className="inline-flex items-center gap-1 font-semibold whitespace-nowrap underline-offset-2 hover:underline">
-            <Truck className="size-3.5" aria-hidden /> Ver só esses
-          </Link>
-        </Alert>
-      )}
+      <IndicadoresVendas totais={totais} porPreVenda={!!preVendaId} />
 
       {pedidos.length === 0 ? (
         <Card>
           <EmptyState
             icone={Crown}
-            titulo="Nenhuma venda do Grupo VIP com esses filtros"
-            descricao="Crie uma pré-venda com canal “Grupo VIP” e dispare o link no grupo."
-            acao={<ButtonLink href="/pre-vendas/nova" variante="primario"><Plus /> Nova pré-venda</ButtonLink>}
+            titulo={filtrado ? 'Nenhum pedido com esses filtros' : 'Nenhuma venda do Grupo VIP'}
+            descricao={filtrado ? 'Altere os filtros para ver outros pedidos.' : 'Crie uma pré-venda e envie o link para o grupo.'}
+            acao={filtrado && <ButtonLink href="/grupo-vip">Ver todos os pedidos</ButtonLink>}
           />
         </Card>
       ) : (
-        <div className="space-y-6">
-          <Card className="evitar-quebra">
-            <CardHeader titulo="Quantidade por cerveja" descricao="Total vendido de cada modelo — use para pedir ao fornecedor e separar." />
-            <ListaMobile>
-              {resumo.map((linha) => (
-                <li key={linha.chave} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold">{linha.descricao}</p>
-                    <p className="tipo-dado text-[12px] text-suave">
-                      {linha.pedidos} pedido(s) · {formatarMoeda(linha.total)}
-                    </p>
-                  </div>
-                  <p className="tipo-numero shrink-0 text-[24px] leading-none">{formatarNumero(linha.quantidade)}</p>
-                </li>
-              ))}
-              <li className="flex items-center gap-3 bg-papel px-4 py-3">
-                <p className="flex-1 font-semibold">Total</p>
-                <p className="tipo-dado text-[13px] text-suave">{formatarMoeda(resumo.reduce((s, l) => s + l.total, 0))}</p>
-                <p className="tipo-numero text-[24px] leading-none">{formatarNumero(totais.unidades)}</p>
-              </li>
-            </ListaMobile>
-            <Table somenteDesktop>
-              <THead>
-                <TR>
-                  <TH>Cerveja / modelo</TH>
-                  <TH className="text-right">Quantidade</TH>
-                  <TH className="text-right">Pedidos</TH>
-                  <TH className="text-right">Total</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {resumo.map((linha) => (
-                  <TR key={linha.chave}>
-                    <TD className="font-semibold">{linha.descricao}</TD>
-                    <TD className="tipo-numero text-right text-lg">{formatarNumero(linha.quantidade)}</TD>
-                    <TD className="tipo-dado text-right text-suave">{linha.pedidos}</TD>
-                    <TD className="tipo-dado text-right">{formatarMoeda(linha.total)}</TD>
-                  </TR>
-                ))}
-                <TR className="bg-papel print:bg-transparent">
-                  <TD className="font-semibold">Total</TD>
-                  <TD className="tipo-numero text-right text-lg">{formatarNumero(totais.unidades)}</TD>
-                  <TD className="tipo-dado text-right">{totais.pedidos}</TD>
-                  <TD className="tipo-dado text-right font-semibold">
-                    {formatarMoeda(resumo.reduce((s, l) => s + l.total, 0))}
-                  </TD>
-                </TR>
-              </TBody>
-            </Table>
-          </Card>
-
-          <Card className="quebra-antes">
+        <VisoesVendas
+          atalhos={
+            <div className="flex flex-wrap gap-2 text-xs font-semibold">
+              {totais.caixasAbertas > 0 && !caixaAberta && (
+                <Link href={linkVip({ ...filtros, caixa: 'aberta' })} scroll={false}
+                  className="my-2 flex items-center gap-1.5 rounded-lg bg-vip-50 px-2.5 py-2 text-vip-700 hover:underline">
+                  <PackageOpen className="size-4" aria-hidden />
+                  {totais.caixasAbertas === 1 ? '1 caixa aberta' : `${totais.caixasAbertas} caixas abertas`}
+                </Link>
+              )}
+              {aCotar > 0 && frete !== 'a_cotar' && (
+                <Link href={linkVip({ ...filtros, frete: 'a_cotar' })} scroll={false}
+                  className="my-2 flex items-center gap-1.5 rounded-lg bg-alerta-50 px-2.5 py-2 text-ink hover:underline">
+                  <Truck className="size-4 text-alerta" aria-hidden />
+                  {aCotar === 1 ? '1 frete a cotar' : `${aCotar} fretes a cotar`}
+                </Link>
+              )}
+            </div>
+          }
+          cervejas={<QuantidadePorCerveja resumo={resumo} totais={totais} />}
+        >
+          <Card className="quebra-antes rounded-t-none">
             <CardHeader
               titulo="Vendas e cobranças"
-              descricao="Cobre pelo WhatsApp com a mensagem pronta. Na impressão, vira a lista de separação por cliente."
+              className="hidden print:block"
             />
             <TabelaCobrancas pedidos={pedidos} config={config} podeExcluir={perfil.papel === 'admin'} basePix={basePix} cartao={comCartao} />
           </Card>
-        </div>
+        </VisoesVendas>
       )}
     </>
   )
