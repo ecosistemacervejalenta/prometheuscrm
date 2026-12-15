@@ -124,7 +124,7 @@ export async function pedidosComItens(filtros: {
   let consulta = supabase
     .from('pedidos')
     .select(
-      'id, numero, criado_em, pago_em, status, status_pagamento, total, subtotal, taxa_entrega, desconto, frete, caixa, cobrancas_enviadas, ultima_cobranca_em, endereco_entrega, observacoes, clientes(id, nome, whatsapp), pre_vendas(titulo), pedido_itens(produto_id, pre_venda_id, descricao, quantidade, total, pre_vendas(titulo)), da_pre_venda:pedido_itens!inner(pre_venda_id), cobrancas_pix(mp_pagamento_id, link_mp, valor_pago, valor, pago_em)',
+      'id, numero, criado_em, pago_em, status, status_pagamento, total, subtotal, taxa_entrega, desconto, frete, caixa, cobrancas_enviadas, ultima_cobranca_em, endereco_entrega, observacoes, clientes(id, nome, whatsapp, tags), pre_vendas(titulo), pedido_itens(produto_id, pre_venda_id, descricao, quantidade, total, pre_vendas(titulo)), da_pre_venda:pedido_itens!inner(pre_venda_id), cobrancas_pix(mp_pagamento_id, link_mp, valor_pago, valor, pago_em)',
     )
     .neq('status', 'cancelado')
     // Filtra só as cobranças relacionadas, mantendo pedidos sem pagamento pelo Mercado Pago.

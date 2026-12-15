@@ -12,6 +12,7 @@ import { ListaMobile } from '@/components/ui/lista-mobile'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { statusDaAtividade, TIPO_ACOMPANHAMENTO } from '@/features/acompanhamento/status'
 import { SeletorAcompanhamento } from '@/features/acompanhamento/components/seletor-acompanhamento'
+import { EtiquetaTesteInterno, temEtiquetaTesteInterno } from '@/features/clientes/components/etiqueta-teste-interno'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { CobrancasPix } from '@/features/mercado-pago/components/cobrancas-pix'
 import { basePagamentoPix, cartaoNoLink, cobrancasPixDoPedido } from '@/features/mercado-pago/queries'
@@ -296,6 +297,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
                   {cliente.nome}
                 </Link>
               )}
+              {temEtiquetaTesteInterno(cliente?.tags) && <EtiquetaTesteInterno />}
               <p className="flex items-center gap-2.5"><Phone className="size-4 text-suave" aria-hidden /> {formatarWhatsapp(cliente?.whatsapp)}</p>
               <p className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-suave" aria-hidden />

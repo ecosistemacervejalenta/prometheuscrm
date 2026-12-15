@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { ButtonExternal, ButtonLink } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Kpi } from '@/components/ui/kpi'
+import { EtiquetaTesteInterno, TAG_TESTE_INTERNO, temEtiquetaTesteInterno } from '@/features/clientes/components/etiqueta-teste-interno'
 import { HistoricoDePedidos } from '@/features/clientes/components/historico-pedidos'
 import { atividadesDoCliente, historicoDoCliente, obterCliente } from '@/features/clientes/queries'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
@@ -106,7 +107,8 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
         {cliente.vip && <Badge tom="escuro">VIP</Badge>}
         {cliente.origem && <Badge tom={ORIGEM_CLIENTE[cliente.origem].tom}>Origem: {ORIGEM_CLIENTE[cliente.origem].rotulo}</Badge>}
         {cliente.shopify_customer_id && <Badge tom="shopify">Shopify</Badge>}
-        {cliente.tags?.map((t) => <Badge key={t}>{t}</Badge>)}
+        {temEtiquetaTesteInterno(cliente.tags) && <EtiquetaTesteInterno />}
+        {cliente.tags?.filter((t) => t !== TAG_TESTE_INTERNO).map((t) => <Badge key={t}>{t}</Badge>)}
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

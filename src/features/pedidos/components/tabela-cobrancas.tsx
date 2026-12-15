@@ -1,3 +1,4 @@
+import { EtiquetaTesteInterno, temEtiquetaTesteInterno } from '@/features/clientes/components/etiqueta-teste-interno'
 import { SeletorAcompanhamento } from '@/features/acompanhamento/components/seletor-acompanhamento'
 import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
@@ -142,6 +143,7 @@ export function TabelaCobrancas({
               </div>
               <p className="tipo-dado shrink-0 text-[15px] font-semibold">{formatarMoeda(p.total)}</p>
             </Link>
+            {temEtiquetaTesteInterno(p.clientes?.tags) && <div className="mt-2"><EtiquetaTesteInterno /></div>}
             <div className="mt-2 flex flex-wrap gap-1">
               <PagamentoDaVenda pedido={p} />
               <FreteDaVenda pedido={p} />
@@ -209,6 +211,7 @@ export function TabelaCobrancas({
                   {numeroPedido(p.numero)}
                 </Link>
                 <p className="font-semibold">{p.clientes?.nome}</p>
+                {temEtiquetaTesteInterno(p.clientes?.tags) && <div className="mt-1 print:hidden"><EtiquetaTesteInterno /></div>}
                 <p className="tipo-dado text-[12px] text-suave">{formatarWhatsapp(p.clientes?.whatsapp)}</p>
               </TD>
               <TD className="text-[13px] wrap-anywhere">

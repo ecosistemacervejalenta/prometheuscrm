@@ -16,6 +16,7 @@ import { formatarMoeda, formatarNumero, formatarRelativo, formatarWhatsapp } fro
 import { ORIGEM_CLIENTE, situacaoCliente } from '@/lib/rotulos'
 import { cn } from '@/lib/utils'
 
+import { EtiquetaTesteInterno, TAG_TESTE_INTERNO, temEtiquetaTesteInterno } from './etiqueta-teste-interno'
 import { CLIENTES_POR_PAGINA, listarClientes } from '../queries'
 
 /**
@@ -79,8 +80,9 @@ export async function ListaDeClientes({ vip, q, pagina }: { vip: boolean; q?: st
                     href={`/clientes/${c.id}`}
                     inicio={<Avatar nome={c.nome} />}
                     titulo={
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate">{c.nome}</span>
+                        {temEtiquetaTesteInterno(c.tags) && <EtiquetaTesteInterno />}
                         {c.vip && <Badge tom="vip" className="h-5 px-1.5 text-[10px]">VIP</Badge>}
                       </span>
                     }
@@ -132,7 +134,8 @@ export async function ListaDeClientes({ vip, q, pagina }: { vip: boolean; q?: st
                             <Badge tom={ORIGEM_CLIENTE[c.origem].tom}>{ORIGEM_CLIENTE[c.origem].rotulo}</Badge>
                           )}
                           {c.vip && <Badge tom="vip">VIP</Badge>}
-                          {c.tags?.slice(0, 2).map((t) => (
+                          {temEtiquetaTesteInterno(c.tags) && <EtiquetaTesteInterno />}
+                          {c.tags?.filter((t) => t !== TAG_TESTE_INTERNO).slice(0, 2).map((t) => (
                             <Badge key={t}>{t}</Badge>
                           ))}
                         </div>
