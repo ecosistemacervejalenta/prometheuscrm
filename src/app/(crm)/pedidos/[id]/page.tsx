@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ListaMobile } from '@/components/ui/lista-mobile'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { statusDaAtividade, TIPO_ACOMPANHAMENTO } from '@/features/acompanhamento/status'
+import { ControleRastreio } from '@/features/acompanhamento/components/controle-rastreio'
+import { rastreioDaAtividade, TIPO_RASTREIO } from '@/features/acompanhamento/rastreio'
 import { SeletorAcompanhamento } from '@/features/acompanhamento/components/seletor-acompanhamento'
 import { EtiquetaTesteInterno, temEtiquetaTesteInterno } from '@/features/clientes/components/etiqueta-teste-interno'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
@@ -50,6 +52,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
   if (!pedido) notFound()
 
   const cliente = pedido.clientes
+  const rastreio = rastreioDaAtividade(atividades.find((a) => a.tipo === TIPO_RASTREIO)?.dados)
   const linkPix = basePix && basePix + pedido.id
   // Caixa VIP com cervejas de várias pré-vendas: cada item mostra de onde veio.
   const preVendasDosItens = new Set(pedido.pedido_itens.map((i) => i.pre_venda_id))
@@ -160,6 +163,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
+          {pedido.status !== 'cancelado' && <Card><div id="rastreio" className="scroll-mt-6"><CardHeader titulo="Rastreio da entrega" /><CardContent><ControleRastreio key={`${pedido.id}-${rastreio ?? 'sem-rastreio'}`} pedidoId={pedido.id} rastreio={rastreio} /></CardContent></div></Card>}
           <Card>
             <ItensDaCaixa titulo="Itens" descricao={`${pedido.pedido_itens.reduce((s, i) => s + i.quantidade, 0)} unidade(s)`} edicao={edicaoDaCaixa}>
               <ListaMobile>

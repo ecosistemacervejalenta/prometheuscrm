@@ -178,7 +178,7 @@ export function TabelaCobrancas({
                 <BotaoPago pedidoId={p.id} className="h-11 w-full" />
               </div>
             )}
-            {p.caixa && <div className="mt-3"><SeletorAcompanhamento id={p.id} status={p.status_acompanhamento} /></div>}
+            {p.caixa && <div className="mt-3 space-y-2"><SeletorAcompanhamento id={p.id} status={p.status_acompanhamento} /><Link className="inline-block text-sm font-semibold text-volt-700 underline" href={`/pedidos/${p.id}#rastreio`}>Rastreio da entrega</Link></div>}
             {podeExcluir && (
               <div className="mt-2 flex justify-end">
                 <BotaoExcluirVenda pedido={p} />
@@ -256,7 +256,7 @@ export function TabelaCobrancas({
                     </div>
                   )}
                   {p.frete && p.frete !== 'vip' && <AcoesFrete pedido={p} config={config} basePix={basePix} cartao={cartao} />}
-                  {p.caixa && <SeletorAcompanhamento id={p.id} status={p.status_acompanhamento} />}
+                  {p.caixa && <><SeletorAcompanhamento id={p.id} status={p.status_acompanhamento} /><Link className="text-xs font-semibold text-volt-700 underline" href={`/pedidos/${p.id}#rastreio`}>Rastreio da entrega</Link></>}
                   {podeExcluir && <BotaoExcluirVenda pedido={p} />}
                 </div>
               </TD>
