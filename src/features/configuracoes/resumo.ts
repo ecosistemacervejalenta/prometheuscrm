@@ -74,10 +74,7 @@ const SITUACOES: Record<ChaveSecao, () => Promise<SituacaoSecao | null>> = {
     }
     return info(`${formatarMoeda(config.frete_vip_valor)} · ${formatarNumero(ceps.ceps_cobertos)} CEPs`)
   },
-  'caixa-vip': async () => {
-    const dias = (await obterConfiguracoes()).caixa_prazo_pagamento_dias
-    return info(dias > 0 ? `Cancela em ${dias} dia${dias === 1 ? '' : 's'}` : 'Nunca cancela')
-  },
+  'caixa-vip': async () => info('Cancelamento manual pelo administrador'),
   whatsapp: async () => {
     const status = await lerWhatsapp()
     const s = situacaoWhatsapp(status)

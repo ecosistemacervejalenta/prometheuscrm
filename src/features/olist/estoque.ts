@@ -423,12 +423,9 @@ export type ResultadoRotinaEstoque = {
   motivo?: string
 }
 
-/** Caixas vencidas → devolve; envia a fila; mantém atualizado o estoque das pré-vendas ativas. */
+/** Envia a fila e mantém atualizado o estoque das pré-vendas ativas. */
 export async function rotinaEstoqueOlist(): Promise<ResultadoRotinaEstoque> {
   const supabase = createAdminClient()
-  const { data: vencidas, error } = await supabase.rpc('vencer_caixas_vip')
-  if (error) console.error('[olist-estoque] vencer caixas', error.message)
-
   const fila = await processarFilaEstoqueOlist({ tempoMaximoMs: 150_000 })
   let leituras = { lidos: 0, falhas: 0 }
   if (fila.ok) {
@@ -441,7 +438,7 @@ export async function rotinaEstoqueOlist(): Promise<ResultadoRotinaEstoque> {
       }
     }
   }
-  return { ok: fila.ok, caixasVencidas: vencidas ?? 0, fila, leituras, motivo: fila.motivo }
+  return { ok: fila.ok, caixasVencidas: 0, fila, leituras, motivo: fila.motivo }
 }
 
 /** Ids de produto e SKUs em qualquer formato de aviso da Olist (API v2/v3). */

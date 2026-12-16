@@ -135,7 +135,12 @@ export async function definirPagamento(id: string, status: StatusPagamento, form
 }
 
 export async function definirStatusPedido(id: string, status: StatusPedido): Promise<EstadoAcao> {
-  const { supabase } = await exigirEquipe()
+  const { supabase, perfil } = await exigirEquipe()
+  if (status === 'cancelado' && perfil.papel !== 'admin') {
+    const { data: pedido, error: erro } = await supabase.from('pedidos').select('caixa').eq('id', id).maybeSingle()
+    if (erro || !pedido) return falha('Pedido não encontrado.')
+    if (pedido.caixa) return falha('Somente administradores podem cancelar uma Caixa VIP.')
+  }
   const { error } = await supabase.from('pedidos').update({ status }).eq('id', id)
   if (error) return falha(traduzirErro(error))
   agendarProcessamentoDeEventos()

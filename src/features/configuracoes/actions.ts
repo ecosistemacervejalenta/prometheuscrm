@@ -32,17 +32,9 @@ const esquemaMensagens = z.object({
   mensagem_cobranca: texto('A mensagem não pode ficar vazia.'),
 })
 
-const esquemaCaixaVip = z.object({
-  caixa_prazo_pagamento_dias: z.preprocess(
-    (v) => (v === '' || v === null || v === undefined ? 0 : Number(String(v).replace(/\D/g, ''))),
-    z.number().int().min(0, 'Use 0 a 60 dias.').max(60, 'Use 0 a 60 dias.'),
-  ),
-})
-
 type CamposDaLoja = z.infer<typeof esquemaDadosLoja> &
   z.infer<typeof esquemaPagamentoPix> &
-  z.infer<typeof esquemaMensagens> &
-  z.infer<typeof esquemaCaixaVip>
+  z.infer<typeof esquemaMensagens>
 
 async function salvarParteDaLoja(
   esquema: z.ZodType<Partial<CamposDaLoja>>,
@@ -69,10 +61,6 @@ export async function salvarPagamentoPix(_: EstadoAcao, formData: FormData): Pro
 
 export async function salvarMensagens(_: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
   return salvarParteDaLoja(esquemaMensagens, formData, 'Mensagens salvas.')
-}
-
-export async function salvarCaixaVip(_: EstadoAcao, formData: FormData): Promise<EstadoAcao> {
-  return salvarParteDaLoja(esquemaCaixaVip, formData, 'Prazo da Caixa VIP salvo.')
 }
 
 // Webhooks (n8n, Zapier, App...) --------------------------------------------------

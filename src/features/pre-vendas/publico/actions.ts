@@ -275,6 +275,7 @@ async function enderecoMudou(db: Db, antes: Awaited<ReturnType<typeof lerCadastr
     .not('caixa', 'is', null)
     .in('status', ['novo', 'confirmado'])
     .neq('status_pagamento', 'estornado')
+    .order('caixa', { ascending: true })
     .order('criado_em', { ascending: false })
     .limit(1)
     .maybeSingle()

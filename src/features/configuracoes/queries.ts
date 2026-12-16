@@ -25,7 +25,7 @@ const PADRAO: Configuracoes = {
   frete_vip_valor: 15,
   frete_vip_arquivo: null,
   frete_vip_importado_em: null,
-  caixa_prazo_pagamento_dias: 7,
+  caixa_prazo_pagamento_dias: 0,
   lotes_aviso_grupo: true,
   influ_comissao_padrao: 10,
   influ_desconto_padrao: 10,

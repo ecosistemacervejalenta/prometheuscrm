@@ -131,7 +131,7 @@ export function BotaoPago({ pedidoId, className }: { pedidoId: string; className
 }
 
 /** Avança o status operacional do pedido. */
-export function SeletorStatus({ pedidoId, status }: { pedidoId: string; status: StatusPedido }) {
+export function SeletorStatus({ pedidoId, status, podeCancelar = true }: { pedidoId: string; status: StatusPedido; podeCancelar?: boolean }) {
   const [pendente, iniciar] = useTransition()
   const avisar = useAvisos()
 
@@ -151,7 +151,7 @@ export function SeletorStatus({ pedidoId, status }: { pedidoId: string; status: 
       aria-label="Status do pedido"
     >
       {(Object.keys(STATUS_PEDIDO) as StatusPedido[]).map((s) => (
-        <option key={s} value={s}>
+        <option key={s} value={s} disabled={s === 'cancelado' && !podeCancelar}>
           {STATUS_PEDIDO[s].rotulo}
         </option>
       ))}

@@ -12,7 +12,6 @@ import type { Configuracoes, Perfil } from '@/types'
 import {
   cadastrarMembro,
   criarWebhook,
-  salvarCaixaVip,
   salvarDadosLoja,
   salvarMensagens,
   salvarMeuPerfil,
@@ -99,27 +98,6 @@ export function FormularioPagamentoPix({ config }: { config: Configuracoes }) {
           type="tel"
           defaultValue={config.whatsapp_comprovante ? formatarWhatsapp(config.whatsapp_comprovante) : ''}
         />
-      </Field>
-    </CartaoAjuste>
-  )
-}
-
-export function FormularioCaixaVip({ config }: { config: Configuracoes }) {
-  return (
-    <CartaoAjuste
-      acao={salvarCaixaVip}
-      titulo="Caixa sem pagamento"
-      descricao="A caixa que não recebe nenhum pagamento é cancelada sozinha e as cervejas voltam ao estoque (inclusive na Olist)."
-      nota="Você é avisado no sino quando alguma caixa vencer."
-      botao="Salvar prazo"
-    >
-      <Field
-        label="Cancelar depois de (dias)"
-        name="caixa_prazo_pagamento_dias"
-        className="sm:col-span-2"
-        dica="De 0 a 60. Use 0 para nunca cancelar."
-      >
-        <Input name="caixa_prazo_pagamento_dias" type="number" min={0} max={60} inputMode="numeric" defaultValue={config.caixa_prazo_pagamento_dias} />
       </Field>
     </CartaoAjuste>
   )

@@ -81,7 +81,7 @@ export const GRUPOS_CONFIGURACOES: GrupoSecoes[] = [
     secoes: [
       secao('pagamento', 'Pagamento por PIX', 'Chave PIX da loja e para onde vão os comprovantes.', QrCode),
       secao('frete', 'Frete VIP', 'Lista de CEPs com frete fixo e o valor cobrado.', Truck),
-      secao('caixa-vip', 'Caixa VIP', 'Prazo para cancelar a caixa que não foi paga.', PackageOpen),
+      secao('caixa-vip', 'Caixa VIP', 'Cancelamento manual por administradores.', PackageOpen),
     ],
   },
   {

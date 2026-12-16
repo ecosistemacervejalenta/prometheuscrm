@@ -151,7 +151,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
           </div>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 *:grow lg:w-auto lg:*:grow-0 print:hidden">
-          <SeletorStatus pedidoId={pedido.id} status={pedido.status} />
+          <SeletorStatus pedidoId={pedido.id} status={pedido.status} podeCancelar={!pedido.caixa || perfil.papel === 'admin'} />
           <SeletorAcompanhamento id={pedido.id} status={statusDaAtividade(atividades.find((a) => a.tipo === TIPO_ACOMPANHAMENTO)?.dados)} />
           <PrintButton><Printer /> Imprimir</PrintButton>
           {emAberto && <BotaoCobrar pedidoId={pedido.id} href={linkCobranca} tamanho="md" rotulo="Cobrar no WhatsApp" />}

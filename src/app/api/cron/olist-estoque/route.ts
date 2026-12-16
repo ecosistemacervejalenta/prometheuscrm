@@ -22,7 +22,7 @@ export const maxDuration = 300
 
 /**
  * Estoque da Olist nas pré-vendas (única rota da tela que usa os tokens da Olist).
- *   GET  → Vercel Cron a cada 5 min (vercel.ts): vence caixas sem pagamento, envia a fila de
+ *   GET  → Vercel Cron a cada 5 min (vercel.ts): envia a fila de
  *          lançamentos e atualiza o estoque das pré-vendas ativas. No fim, relê o estoque de
  *          algumas cervejas do módulo Lotes e validades (só consulta), confere em qual canal saiu
  *          cada baixa nova do histórico (pedidos da Olist, só consulta), abre os casos dos pedidos
