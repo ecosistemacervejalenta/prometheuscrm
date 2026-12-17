@@ -65,17 +65,81 @@ export function cpfValido(cpf: string | null | undefined): boolean {
 
 /** 52998224725 → 529.982.247-25 */
 export const cpfFormatado = (cpf: string) => somenteDigitos(cpf).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
-/**
- * O contato da Olist é o mesmo cliente do CRM? Na Olist um CPF pode estar em mais de um contato
- * (ex.: alguém da família comprou na loja com o CPF do cliente) e a NF-e sai no nome, endereço e
- * e-mail do CONTATO. Por isso só reaproveita contato com o MESMO nome do cadastro do CRM
- * (ignorando maiúsculas, acentos e espaços); senão o CRM cria um contato novo (decisão de 2026-12-17).
- */
+/** Minúsculas, sem acento e com um espaço só entre as palavras. */
+const normal = (texto: string | null | undefined) =>
+  (texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** Mesmo nome, ignorando maiúsculas, acentos e espaços (nome vazio nunca bate). */
 export function mesmoNome(a: string | null | undefined, b: string | null | undefined): boolean {
-  const normal = (nome: string | null | undefined) =>
-    (nome ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
   const x = normal(a)
   return x !== '' && x === normal(b)
+}
+
+/** Rua sem o tipo na frente ("R. ", "Av ") e só letras e números: "R. São João" = "Rua Sao Joao". */
+const ruaComparavel = (rua: string | null | undefined) =>
+  normal(rua)
+    .replace(/^(rua|r|avenida|av|alameda|al|travessa|tv|trav|estrada|estr|est|rodovia|rod|praca|pca|largo|lgo|via)\b\.?\s*/, '')
+    .replace(/[^a-z0-9]/g, '')
+const soLetrasENumeros = (texto: string | null | undefined) => normal(texto).replace(/[^a-z0-9]/g, '')
+
+/** Endereço do contato da Olist (a lista e o detalhe de /contatos trazem assim). */
+export type EnderecoDoContatoOlist = { endereco?: string | null; numero?: string | null; cep?: string | null } | null | undefined
+
+/** O endereço do contato é o do pedido? Compara CEP, rua (sem "Rua"/"Av.") e número. */
+export function mesmoEndereco(contato: EnderecoDoContatoOlist, pedido: EnderecoDoPedido): boolean {
+  const cep = somenteDigitos(pedido.cep)
+  return (
+    cep.length === 8 &&
+    somenteDigitos(contato?.cep) === cep &&
+    ruaComparavel(contato?.endereco) === ruaComparavel(pedido.logradouro) &&
+    soLetrasENumeros(contato?.numero) === soLetrasENumeros(pedido.numero)
+  )
+}
+
+export type ContatoParaConferir = { id?: number; nome?: string | null; endereco?: EnderecoDoContatoOlist }
+
+/**
+ * O que o contato da Olist (com o CPF do cliente) tem de diferente do CRM: vazio = pode usar.
+ * A NF-e sai no nome e endereço do CONTATO, e na Olist um CPF pode estar em contato de outra
+ * pessoa ou com endereço antigo (teste de 2026-12-17: a nota saiu no nome errado). Decisão do dono
+ * da loja (2026-12-17): o CRM NÃO altera contatos da Olist — se algo difere, para e avisa.
+ */
+export function diferencasDoContato(contato: ContatoParaConferir, cliente: { nome: string }, endereco: EnderecoDoPedido): Array<'nome' | 'endereço'> {
+  const diferencas: Array<'nome' | 'endereço'> = []
+  if (!mesmoNome(contato.nome, cliente.nome)) diferencas.push('nome')
+  if (!mesmoEndereco(contato.endereco, endereco)) diferencas.push('endereço')
+  return diferencas
+}
+
+/**
+ * Aviso do cartão quando o CPF já está na Olist em contato(s) diferente(s) do cadastro do CRM.
+ * Não mostra o CPF. Nada foi enviado: a equipe corrige o contato na Olist e tenta de novo.
+ */
+export function avisoDeContatoDiferente(contatos: ContatoParaConferir[], cliente: { nome: string }, endereco: EnderecoDoPedido): string {
+  const descricao = (c: ContatoParaConferir) => {
+    const dif = diferencasDoContato(c, cliente, endereco)
+    const detalhe = [c.id ? `nº ${c.id}` : '', dif.length ? `${dif.join(' e ')} diferente${dif.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(': ')
+    return `“${(c.nome ?? '').trim() || 'sem nome'}”${detalhe ? ` (${detalhe})` : ''}`
+  }
+  const lista = contatos.slice(0, 3).map(descricao)
+  const onde = lista.length > 1 ? `nos contatos ${lista.slice(0, -1).join(', ')} e ${lista[lista.length - 1]}` : `no contato ${lista[0] ?? '(não identificado)'}`
+  const qual = lista.length > 1 ? 'um deles' : 'esse contato'
+  return (
+    `Nada foi enviado à Olist. O CPF deste cliente já está cadastrado lá ${onde}. ` +
+    `Na Olist, deixe ${qual} com o nome “${cliente.nome.trim()}” e o endereço deste pedido (ou corrija o cadastro do cliente aqui) e clique em Tentar de novo.`
+  ).slice(0, 500)
+}
+
+/** id do contato que a Olist diz já ter o CPF (resposta 409 de POST /contatos: campo "idContatoExistente"). */
+export function idDoContatoExistente(corpoDoErro: string | null | undefined): number | null {
+  try {
+    const json = JSON.parse(corpoDoErro ?? '') as { detalhes?: Array<{ campo?: unknown; mensagem?: unknown }> }
+    const item = (json.detalhes ?? []).find((d) => d?.campo === 'idContatoExistente')
+    const id = Number(item?.mensagem)
+    return Number.isSafeInteger(id) && id > 0 ? id : null
+  } catch {
+    return null
+  }
 }
 
 /** 04567892 → 04567-892 */

@@ -8,8 +8,12 @@ import {
   corpoContatoVip,
   corpoPedidoVip,
   corpoProdutoVip,
+  avisoDeContatoDiferente,
   cpfValido,
   descricaoVip,
+  diferencasDoContato,
+  idDoContatoExistente,
+  mesmoEndereco,
   ehProdutoVip,
   mesmoNome,
   faltaNoEndereco,
@@ -96,6 +100,27 @@ igual('mesmo nome: ignora maiúsculas, acentos e espaços', mesmoNome('Nina Nota
 igual('mesmo nome: acento', mesmoNome('Joana Teste', 'Joána TESTE'), true)
 igual('outro nome com o mesmo CPF não serve', [mesmoNome('Joana Teste da Silva', 'Nina Nota Dos Testes'), mesmoNome('Nina Nota', 'Nina Nota Dos Testes')], [false, false])
 igual('nome vazio nunca bate', [mesmoNome('', ''), mesmoNome(null, null), mesmoNome('  ', ' ')], [false, false, false])
+
+// Contato que já tem o CPF na Olist: só serve com o mesmo nome e endereço; senão para e avisa.
+const naOlist = { endereco: 'R. das Flores', numero: ' 12 ', cep: '04567-892' }
+igual('mesmo endereço: "R." = "Rua", CEP com traço, espaços', mesmoEndereco(naOlist, endereco), true)
+igual('endereço antigo: outro CEP, outro número, outra rua', [
+  mesmoEndereco({ ...naOlist, cep: '04567-000' }, endereco),
+  mesmoEndereco({ ...naOlist, numero: '120' }, endereco),
+  mesmoEndereco({ ...naOlist, endereco: 'Rua das Palmeiras' }, endereco),
+], [false, false, false])
+igual('contato sem endereço não serve', [mesmoEndereco(null, endereco), mesmoEndereco({}, endereco)], [false, false])
+const cli = { nome: 'Nina Nota' }
+igual('contato igual: nada difere', diferencasDoContato({ id: 7, nome: 'NINA NOTA', endereco: naOlist }, cli, endereco), [])
+igual('contato de outra pessoa', diferencasDoContato({ id: 7, nome: 'Joana Teste', endereco: naOlist }, cli, endereco), ['nome'])
+igual('contato com nome e endereço antigos', diferencasDoContato({ id: 7, nome: 'Nina N.', endereco: { ...naOlist, numero: '99' } }, cli, endereco), ['nome', 'endereço'])
+const aviso1 = avisoDeContatoDiferente([{ id: 7, nome: 'Joana Teste', endereco: naOlist }], cli, endereco)
+igual('aviso de 1 contato: diz qual e o que difere', [aviso1.includes('no contato “Joana Teste” (nº 7: nome diferente)'), aviso1.includes('Nada foi enviado'), aviso1.includes('Tentar de novo')], [true, true, true])
+const aviso2 = avisoDeContatoDiferente([{ id: 7, nome: 'Joana Teste', endereco: naOlist }, { id: 8, nome: 'Nina N.', endereco: {} }], cli, endereco)
+igual('aviso de 2 contatos', [aviso2.includes('nos contatos “Joana Teste” (nº 7: nome diferente) e “Nina N.” (nº 8: nome e endereço diferentes)'), aviso2.includes('um deles')], [true, true])
+igual('aviso nunca mostra CPF', /\d{3}\.?\d{3}\.?\d{3}-?\d{2}/.test(aviso1 + aviso2), false)
+igual('id do contato no 409 da Olist', idDoContatoExistente(JSON.stringify({ mensagem: 'x', detalhes: [{ campo: 'cpfCnpj', mensagem: 'já existe' }, { campo: 'idContatoExistente', mensagem: '123456' }] })), 123456)
+igual('409 sem id ou corpo estranho', [idDoContatoExistente('{}'), idDoContatoExistente('não é json'), idDoContatoExistente(null)], [null, null, null])
 igual('endereço completo', faltaNoEndereco(endereco), [])
 igual('endereço sem número, bairro e UF', faltaNoEndereco({ ...endereco, numero: ' ', bairro: null, uf: 'sp' }), ['número', 'bairro', 'UF'])
 igual('sem endereço', faltaNoEndereco(null), ['CEP', 'rua', 'número', 'bairro', 'cidade', 'UF'])

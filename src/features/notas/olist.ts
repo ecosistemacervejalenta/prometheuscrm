@@ -1,18 +1,20 @@
 import 'server-only'
 
 import {
-  acharContatoPorCpfOlist,
-  contatoAindaEhDoClienteOlist,
   acharFormaOlistEnvios,
   acharProdutoPorSkuOlist,
+  contatosComCpfOlist,
+  CpfJaCadastradoOlist,
   criarContatoOlist,
   criarPedidoOlist,
   criarProdutoVipOlist,
   ErroApiOlist,
   EscritaBloqueadaOlist,
   gerarNotaDoPedidoOlist,
+  lerContatoOlist,
   obterNotaDoPedidoOlist,
   obterProdutoDaNotaOlist,
+  type ContatoOlist,
   type NotaOlist,
 } from '@/features/olist/api'
 import { obterTokenOlist, OlistNaoConectado } from '@/features/olist/token'
@@ -21,10 +23,12 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import type { TablesUpdate } from '@/types/database.types'
 
 import {
+  avisoDeContatoDiferente,
   corpoContatoVip,
   corpoPedidoVip,
   corpoProdutoVip,
   cpfValido,
+  diferencasDoContato,
   ehProdutoVip,
   fiscalDoOriginal,
   skuVip,
@@ -183,13 +187,33 @@ export async function gerarNotaVipNaOlist(pedidoId: string): Promise<ResultadoNo
     if (!olistPedidoId) {
       let contatoId: number | null = linha.olist_contato_id
       try {
-        // O guardado (de uma tentativa anterior, ou do pedido cancelado) só vale se ainda for deste
-        // cliente na Olist: mesmo CPF e mesmo nome. A NF-e sai no nome e endereço do contato.
-        if (contatoId && !(await contatoAindaEhDoClienteOlist(token, contatoId, cliente.cpf as string, cliente.nome))) contatoId = null
+        // A NF-e sai no nome e endereço do CONTATO. Só serve contato com o mesmo CPF, nome e
+        // endereço do CRM. Se o CPF já está na Olist com nome ou endereço diferente, PARA e avisa:
+        // o CRM não altera contatos da Olist (decisão do dono da loja, 2026-12-17).
+        const cpf = cliente.cpf as string
+        const serve = (c: ContatoOlist) =>
+          c.situacao !== 'E' && (c.cpfCnpj ?? '').replace(/\D/g, '') === cpf.replace(/\D/g, '') && diferencasDoContato(c, cliente, endereco).length === 0
+        // O guardado (de uma tentativa anterior, ou do pedido cancelado) é conferido de novo.
+        if (contatoId) {
+          const guardado = await lerContatoOlist(token, contatoId)
+          if (!guardado || !serve(guardado)) contatoId = null
+        }
         if (!contatoId) {
-          contatoId =
-            (await acharContatoPorCpfOlist(token, cliente.cpf as string, cliente.nome)) ??
-            (await criarContatoOlist(token, corpoContatoVip({ nome: cliente.nome, cpf: cliente.cpf as string, whatsapp: cliente.whatsapp, email: cliente.email }, endereco)))
+          const doCpf = await contatosComCpfOlist(token, cpf)
+          const certo = doCpf.find(serve)
+          if (certo) contatoId = certo.id
+          else if (doCpf.length) return parar(avisoDeContatoDiferente(doCpf, cliente, endereco))
+          else {
+            try {
+              contatoId = await criarContatoOlist(token, corpoContatoVip({ nome: cliente.nome, cpf, whatsapp: cliente.whatsapp, email: cliente.email }, endereco))
+            } catch (erro) {
+              // A busca por CPF não achou, mas a Olist diz que o CPF já existe: mostra qual contato.
+              if (!(erro instanceof CpfJaCadastradoOlist)) throw erro
+              const existente = await lerContatoOlist(token, erro.contatoId).catch(() => null)
+              if (existente && serve(existente)) contatoId = existente.id
+              else return parar(avisoDeContatoDiferente([existente ?? { id: erro.contatoId, nome: null }], cliente, endereco))
+            }
+          }
           await gravar({ olist_contato_id: contatoId })
         }
         if (!contatoId) throw new ErroApiOlist('a Olist não devolveu o cliente.', 502)

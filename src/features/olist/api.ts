@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { GERAR_NOTA_DO_PEDIDO, mesmoNome, motivoDoBloqueioDaNota } from '@/features/notas/olist-corpo'
+import { GERAR_NOTA_DO_PEDIDO, idDoContatoExistente, motivoDoBloqueioDaNota } from '@/features/notas/olist-corpo'
 import { lerDinheiro } from '@/lib/format'
 
 /**
@@ -76,6 +76,8 @@ export class ErroApiOlist extends Error {
     readonly status: number,
     /** Segundos até a Olist liberar novas chamadas (limite por minuto). */
     readonly liberaEm: number | null = null,
+    /** Corpo da resposta de erro, como a Olist mandou (para ler campos como idContatoExistente). */
+    readonly corpo: string | null = null,
   ) {
     super(mensagem)
   }
@@ -185,7 +187,7 @@ async function requisicao(caminho: string, accessToken: string, opcoes: OpcoesRe
     if (resposta.status === 403) {
       throw new ErroApiOlist(mensagemDoAcessoNegado(caminho), 403)
     }
-    throw new ErroApiOlist(`Olist respondeu ${resposta.status} em ${caminho.split('?')[0]}: ${resumirErro(detalhe)}`, resposta.status)
+    throw new ErroApiOlist(`Olist respondeu ${resposta.status} em ${caminho.split('?')[0]}: ${resumirErro(detalhe)}`, resposta.status, null, detalhe)
   }
 }
 
@@ -718,44 +720,69 @@ const idDaResposta = (r: unknown): number | null => {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
 }
 
-type ContatoOlist = { id?: number; nome?: string | null; cpfCnpj?: string | null; situacao?: string | null }
+/** Contato da Olist como a lista e o detalhe de /contatos trazem (só o que a nota confere). */
+export type ContatoOlist = {
+  id: number
+  nome: string | null
+  cpfCnpj: string | null
+  situacao: string | null
+  endereco: { endereco?: string | null; numero?: string | null; cep?: string | null } | null
+}
 
-/** O contato é deste cliente: mesmo CPF, mesmo nome (ver mesmoNome) e não excluído. */
-const ehOCliente = (c: ContatoOlist | null, digitos: string, nome: string) =>
-  !!c && typeof c.id === 'number' && (c.cpfCnpj ?? '').replace(/\D/g, '') === digitos && c.situacao !== 'E' && mesmoNome(c.nome, nome)
+const paraContato = (c: Partial<ContatoOlist> | null | undefined, id?: number): ContatoOlist | null => {
+  const contatoId = id ?? c?.id
+  if (!c || typeof contatoId !== 'number') return null
+  return { id: contatoId, nome: c.nome ?? null, cpfCnpj: c.cpfCnpj ?? null, situacao: c.situacao ?? null, endereco: c.endereco ?? null }
+}
 
 /**
- * Cliente (contato) da Olist com este CPF E este nome, ou null. Na Olist o mesmo CPF pode estar em
- * mais de um contato, de outra pessoa (teste de 2026-12-17: a NF-e saiu no nome errado) — por isso
- * o nome também tem de bater; senão quem chama cria um contato novo. Excluídos ficam de fora.
+ * Contatos da Olist (não excluídos) com exatamente este CPF. Na Olist o mesmo CPF pode estar em
+ * mais de um contato, até de outra pessoa (teste de 2026-12-17) — quem chama confere nome e endereço.
  */
-export async function acharContatoPorCpfOlist(accessToken: string, cpf: string, nome: string): Promise<number | null> {
+export async function contatosComCpfOlist(accessToken: string, cpf: string): Promise<ContatoOlist[]> {
   const digitos = cpf.replace(/\D/g, '')
   const formatado = digitos.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+  const achados = new Map<number, ContatoOlist>()
   // O filtro da Olist compara com o texto do cadastro (na prática só acha com pontuação): tenta os dois.
   for (const valor of [formatado, digitos]) {
     const params = new URLSearchParams({ cpfCnpj: valor, limit: '100' })
-    const pagina = (await requisicao(`/contatos?${params}`, accessToken)) as { itens?: ContatoOlist[] } | null
-    const achado = (pagina?.itens ?? []).find((c) => ehOCliente(c, digitos, nome))
-    if (achado?.id) return achado.id
+    const pagina = (await requisicao(`/contatos?${params}`, accessToken)) as { itens?: Partial<ContatoOlist>[] } | null
+    for (const item of pagina?.itens ?? []) {
+      const c = paraContato(item)
+      if (c && c.situacao !== 'E' && (c.cpfCnpj ?? '').replace(/\D/g, '') === digitos) achados.set(c.id, c)
+    }
   }
-  return null
+  return [...achados.values()]
 }
 
-/** O contato guardado (de uma tentativa anterior) ainda é deste cliente? Confere na Olist. */
-export async function contatoAindaEhDoClienteOlist(accessToken: string, id: number, cpf: string, nome: string): Promise<boolean> {
+/** Lê um contato da Olist (null se não existe mais). */
+export async function lerContatoOlist(accessToken: string, id: number): Promise<ContatoOlist | null> {
   try {
-    const c = (await requisicao(`/contatos/${id}`, accessToken)) as ContatoOlist | null
-    return ehOCliente(c ? { ...c, id } : null, cpf.replace(/\D/g, ''), nome)
+    return paraContato((await requisicao(`/contatos/${id}`, accessToken)) as Partial<ContatoOlist> | null, id)
   } catch (erro) {
-    if (erro instanceof ErroApiOlist && erro.status === 404) return false
+    if (erro instanceof ErroApiOlist && erro.status === 404) return null
     throw erro
   }
 }
 
-/** Cria o cliente (pessoa física) na Olist. Devolve o id. */
+/** A Olist recusou criar o contato porque o CPF já está em outro (id dele em `contatoId`). */
+export class CpfJaCadastradoOlist extends Error {
+  constructor(readonly contatoId: number) {
+    super(`O CPF já está no contato ${contatoId} da Olist.`)
+  }
+}
+
+/** Cria o cliente (pessoa física) na Olist. Devolve o id. CPF já cadastrado: CpfJaCadastradoOlist. */
 export async function criarContatoOlist(accessToken: string, corpo: Record<string, unknown>): Promise<number> {
-  const id = idDaResposta(await requisicao('/contatos', accessToken, { metodo: 'POST', corpo }))
+  let resposta: unknown
+  try {
+    resposta = await requisicao('/contatos', accessToken, { metodo: 'POST', corpo })
+  } catch (erro) {
+    const existente = erro instanceof ErroApiOlist && erro.status === 409 ? idDoContatoExistente(erro.corpo) : null
+    if (existente) throw new CpfJaCadastradoOlist(existente)
+    throw erro
+  }
+  const id = idDaResposta(resposta)
   if (!id) throw new ErroApiOlist('A Olist não devolveu o id do cliente criado.', 502)
   return id
 }
