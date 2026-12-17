@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Plus, ShoppingBag } from 'lucide-react'
+import { ClipboardList, Plus, ShoppingBag } from 'lucide-react'
 
 import { ButtonLink } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,31 +12,20 @@ import { SeloNota } from '@/features/notas/components/selo-nota'
 import { notasDosPedidos } from '@/features/notas/queries'
 import { CanalBadge, PagamentoBadge, StatusPedidoBadge } from '@/features/pedidos/components/selos'
 import { TabelaPedidos } from '@/features/pedidos/components/tabela-pedidos'
-import { listarPedidos, PEDIDOS_POR_PAGINA, type FiltroNota, type FiltroPagamento } from '@/features/pedidos/queries'
+import { filtrosNaUrl, lerFiltrosPedidos } from '@/features/pedidos/filtros'
+import { listarPedidos, PEDIDOS_POR_PAGINA } from '@/features/pedidos/queries'
 import { formatarDataCurta, formatarHora, formatarMoeda, formatarNumero, numeroPedido } from '@/lib/format'
 import { CANAIS, STATUS_PEDIDO } from '@/lib/rotulos'
 import { param } from '@/lib/utils'
-import type { CanalVenda, StatusPedido } from '@/types'
 
 export const metadata: Metadata = { title: 'Pedidos' }
 
 export default async function PaginaPedidos({ searchParams }: PageProps<'/pedidos'>) {
   const busca = await searchParams
-  const q = param(busca.q)
-  const canal = param(busca.canal) as CanalVenda | undefined
-  const pagamento = param(busca.pagamento) as FiltroPagamento | undefined
-  const status = param(busca.status) as StatusPedido | undefined
-  const nota = param(busca.nota) as FiltroNota | undefined
+  const { q, canal, pagamento, status, nota } = lerFiltrosPedidos(busca)
   const pagina = Math.max(1, Number(param(busca.pagina) ?? 1) || 1)
 
-  const { pedidos, total } = await listarPedidos({
-    busca: q,
-    canal: canal && canal in CANAIS ? canal : undefined,
-    pagamento: pagamento && ['em_aberto', 'pendente', 'cobrado', 'pago', 'estornado'].includes(pagamento) ? pagamento : undefined,
-    status: status && status in STATUS_PEDIDO ? status : undefined,
-    nota: nota === 'liberados' || nota === 'sem_nota' ? nota : undefined,
-    pagina,
-  })
+  const { pedidos, total } = await listarPedidos({ busca: q, canal, pagamento, status, nota, pagina })
   const notas = await notasDosPedidos(pedidos)
 
   return (
@@ -45,9 +34,16 @@ export default async function PaginaPedidos({ searchParams }: PageProps<'/pedido
         titulo="Pedidos"
         contexto={`${formatarNumero(total)} pedido(s)`}
         acoes={
-          <ButtonLink href="/pedidos/novo" variante="primario">
-            <Plus /> Novo pedido
-          </ButtonLink>
+          <>
+            {total > 0 && (
+              <ButtonLink href={`/pedidos/separacao${filtrosNaUrl({ q, canal, pagamento, status, nota })}`} variante="secundario">
+                <ClipboardList /> Lista de separação
+              </ButtonLink>
+            )}
+            <ButtonLink href="/pedidos/novo" variante="primario">
+              <Plus /> Novo pedido
+            </ButtonLink>
+          </>
         }
       />
       <Card>

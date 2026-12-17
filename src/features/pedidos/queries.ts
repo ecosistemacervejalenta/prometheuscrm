@@ -2,9 +2,12 @@ import { TIPO_ACOMPANHAMENTO, statusDaAtividade } from '@/features/acompanhament
 import 'server-only'
 
 import { comprovantesMercadoPago } from '@/features/mercado-pago/comprovantes'
+import { lerKit } from '@/features/produtos/kit'
 import { exigirEquipe } from '@/lib/auth'
 import { termoBusca } from '@/lib/utils'
 import type { CanalVenda, SituacaoFrete, StatusPagamento, StatusPedido } from '@/types'
+
+import { linhasDeSeparacao, unidadesDaSeparacao, type LinhaDeSeparacao } from './separacao'
 
 export const PEDIDOS_POR_PAGINA = 30
 
@@ -25,6 +28,7 @@ export async function listarPedidos({
   status,
   nota,
   pagina = 1,
+  limite = PEDIDOS_POR_PAGINA,
 }: {
   busca?: string
   canal?: CanalVenda
@@ -32,15 +36,17 @@ export async function listarPedidos({
   status?: StatusPedido
   nota?: FiltroNota
   pagina?: number
+  /** Pedidos por página (a lista de separação pede mais de uma vez). */
+  limite?: number
 }) {
   const { supabase } = await exigirEquipe()
-  const inicio = (pagina - 1) * PEDIDOS_POR_PAGINA
+  const inicio = (pagina - 1) * limite
 
   let consulta = supabase
     .from('vw_pedidos')
     .select('*', { count: 'exact' })
     .order('criado_em', { ascending: false })
-    .range(inicio, inicio + PEDIDOS_POR_PAGINA - 1)
+    .range(inicio, inicio + limite - 1)
 
   if (canal) consulta = consulta.eq('canal', canal)
   if (status) consulta = consulta.eq('status', status)
@@ -183,3 +189,90 @@ export async function pedidosComItens(filtros: {
 }
 
 export type PedidoComItens = Awaited<ReturnType<typeof pedidosComItens>>[number]
+
+/** Até quantos pedidos a lista de separação mostra de uma vez (os mais recentes do filtro). */
+export const LIMITE_SEPARACAO = 100
+
+export type PedidoParaSeparar = {
+  id: string
+  numero: number
+  canal: CanalVenda
+  frete: SituacaoFrete | null
+  observacoes: string | null
+  cliente: string
+  cidade: string | null
+  uf: string | null
+  notaFiscal: string | null
+  linhas: LinhaDeSeparacao[]
+  unidades: number
+}
+
+/** O que embalar em cada pedido (lista de separação), em ordem de número. Cancelados ficam de fora. */
+export async function pedidosParaSeparar(ids: string[]): Promise<PedidoParaSeparar[]> {
+  if (!ids.length) return []
+  const { supabase } = await exigirEquipe()
+  const { data, error } = await supabase
+    .from('pedidos')
+    .select(
+      'id, numero, canal, frete, observacoes, endereco_entrega, clientes(nome), notas_vip_olist(situacao, olist_nota_numero), ' +
+        'pedido_itens(quantidade, descricao, produto_id, produtos(nome, imagem_url, fotos, volume_ml, cervejaria, cervejas_do_kit))',
+    )
+    .in('id', ids)
+    .neq('status', 'cancelado')
+    .order('numero')
+  if (error) throw error
+
+  return (data as unknown as LinhaSeparacaoDoBanco[]).map((p) => {
+    const linhas = linhasDeSeparacao(
+      p.pedido_itens.map((i) => ({
+        produto_id: i.produto_id,
+        nome: i.produtos?.nome ?? null,
+        descricao: i.descricao,
+        quantidade: Number(i.quantidade),
+        foto: i.produtos?.imagem_url || i.produtos?.fotos?.[0] || null,
+        cervejaria: i.produtos?.cervejaria ?? null,
+        volume_ml: i.produtos?.volume_ml ?? null,
+        kit: lerKit(i.produtos?.cervejas_do_kit).map((c) => ({ nome: c.nome, quantidade: c.quantidade })),
+      })),
+    )
+    const nota = Array.isArray(p.notas_vip_olist) ? p.notas_vip_olist[0] : p.notas_vip_olist
+    const endereco = (p.endereco_entrega ?? {}) as { cidade?: string | null; uf?: string | null }
+    return {
+      id: p.id,
+      numero: p.numero,
+      canal: p.canal,
+      frete: p.frete,
+      observacoes: p.observacoes?.trim() || null,
+      cliente: p.clientes?.nome ?? 'Cliente sem nome',
+      cidade: endereco.cidade?.trim() || null,
+      uf: endereco.uf?.trim() || null,
+      notaFiscal: nota?.situacao === 'nota_gerada' ? (nota.olist_nota_numero ?? 'emitida') : null,
+      linhas,
+      unidades: unidadesDaSeparacao(linhas),
+    }
+  })
+}
+
+type LinhaSeparacaoDoBanco = {
+  id: string
+  numero: number
+  canal: CanalVenda
+  frete: SituacaoFrete | null
+  observacoes: string | null
+  endereco_entrega: unknown
+  clientes: { nome: string } | null
+  notas_vip_olist: { situacao: string; olist_nota_numero: string | null } | { situacao: string; olist_nota_numero: string | null }[] | null
+  pedido_itens: {
+    quantidade: number
+    descricao: string | null
+    produto_id: string | null
+    produtos: {
+      nome: string
+      imagem_url: string | null
+      fotos: string[] | null
+      volume_ml: number | null
+      cervejaria: string | null
+      cervejas_do_kit: unknown
+    } | null
+  }[]
+}
