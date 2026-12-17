@@ -12,13 +12,15 @@ import { PageHeader } from '@/components/ui/page-header'
 import { PrintButton } from '@/components/ui/print-button'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { resumoCepsVip } from '@/features/frete/queries'
+import { FiltroEtapas } from '@/features/grupo-vip/components/filtro-etapas'
 import { FiltrosVendas } from '@/features/grupo-vip/components/filtros-vendas'
 import { IndicadoresVendas } from '@/features/grupo-vip/components/indicadores-vendas'
 import { QuantidadePorCerveja } from '@/features/grupo-vip/components/quantidade-por-cerveja'
 import { VisoesVendas } from '@/features/grupo-vip/components/visoes-vendas'
-import { filtrosVip, FRETES, linkVip, PAGAMENTOS } from '@/features/grupo-vip/filtros'
+import { etapaDoPedido, ETAPAS_DO_FILTRO, filtrosVip, FRETES, linkVip, PAGAMENTOS, type FiltroEtapa } from '@/features/grupo-vip/filtros'
 import { resumirPorCerveja, totaisDosPedidos } from '@/features/grupo-vip/resumo'
 import { basePagamentoPix, cartaoNoLink } from '@/features/mercado-pago/queries'
+import { notasDosPedidos } from '@/features/notas/queries'
 import { TabelaCobrancas } from '@/features/pedidos/components/tabela-cobrancas'
 import { pedidosComItens } from '@/features/pedidos/queries'
 import { opcoesPreVendas } from '@/features/pre-vendas/queries'
@@ -32,12 +34,12 @@ export const metadata: Metadata = { title: 'Grupo VIP' }
 
 export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo-vip'>) {
   const filtros = filtrosVip(await searchParams)
-  const { pre_venda: preVendaId, de, ate, pagamento, frete } = filtros
+  const { pre_venda: preVendaId, de, ate, pagamento, frete, etapa } = filtros
   const caixaAberta = !!filtros.caixa
   const filtrado = Object.values(filtros).some(Boolean)
 
   const { supabase, perfil } = await exigirEquipe()
-  const [config, preVendas, membros, pedidos, ceps, basePix, comCartao] = await Promise.all([
+  const [config, preVendas, membros, pedidosDoFiltro, ceps, basePix, comCartao] = await Promise.all([
     obterConfiguracoes(),
     opcoesPreVendas('grupo_vip'),
     supabase.from('clientes').select('id', { count: 'exact', head: true }).eq('vip', true),
@@ -55,23 +57,35 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
     cartaoNoLink(),
   ])
 
+  // A etapa do acompanhamento vem do histórico do pedido, então é filtrada aqui (as etiquetas
+  // do filtro mostram quantos pedidos há em cada etapa, com os outros filtros já aplicados).
+  const porEtapa = Object.fromEntries(Object.keys(ETAPAS_DO_FILTRO).map((e) => [e, 0])) as Record<FiltroEtapa, number>
+  for (const p of pedidosDoFiltro) {
+    const daEtapa = etapaDoPedido(p)
+    if (daEtapa) porEtapa[daEtapa]++
+  }
+  const pedidos = etapa ? pedidosDoFiltro.filter((p) => etapaDoPedido(p) === etapa) : pedidosDoFiltro
+
   // Com pré-venda escolhida, contam só as cervejas dela (uma Caixa VIP junta várias pré-vendas).
   const resumo = resumirPorCerveja(pedidos, preVendaId)
   const totais = totaisDosPedidos(pedidos, preVendaId)
   const aCotar = pedidos.filter((p) => p.frete === 'a_cotar').length
-  const ativas = await Promise.all(
-    preVendas
-      .filter((p) => p.status_efetivo === 'ativa' && p.slug)
-      .map(async (p) => {
-        const link = await linkPreVenda(p.slug ?? '')
-        const mensagem = mensagemPreVenda(
-          config,
-          { titulo: p.titulo ?? '', descricao: p.descricao, encerra_em: p.encerra_em, previsao_entrega: p.previsao_entrega },
-          link,
-        )
-        return { id: p.id ?? '', titulo: p.titulo ?? '', link, mensagem }
-      }),
-  )
+  const [notas, ativas] = await Promise.all([
+    notasDosPedidos(pedidos),
+    Promise.all(
+      preVendas
+        .filter((p) => p.status_efetivo === 'ativa' && p.slug)
+        .map(async (p) => {
+          const link = await linkPreVenda(p.slug ?? '')
+          const mensagem = mensagemPreVenda(
+            config,
+            { titulo: p.titulo ?? '', descricao: p.descricao, encerra_em: p.encerra_em, previsao_entrega: p.previsao_entrega },
+            link,
+          )
+          return { id: p.id ?? '', titulo: p.titulo ?? '', link, mensagem }
+        }),
+    ),
+  ])
   const pendenciasConfig = [
     !config.chave_pix && { texto: 'Cadastrar a chave PIX (aparece no fim do link)', href: '/configuracoes/pagamento' },
     !config.whatsapp_comprovante && { texto: 'Informar o WhatsApp que recebe os comprovantes', href: '/configuracoes/pagamento' },
@@ -83,6 +97,7 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
     de || ate ? `Período: ${de ? formatarData(de) : 'início'} a ${ate ? formatarData(ate) : 'hoje'}` : null,
     pagamento ? `Pagamento: ${PAGAMENTOS[pagamento]}` : null,
     frete ? `Frete: ${FRETES[frete]}` : null,
+    etapa ? `Etapa: ${ETAPAS_DO_FILTRO[etapa]}` : null,
     caixaAberta ? 'Só Caixas VIP abertas' : null,
   ]
     .filter(Boolean)
@@ -172,7 +187,7 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
 
       <IndicadoresVendas totais={totais} porPreVenda={!!preVendaId} />
 
-      {pedidos.length === 0 ? (
+      {pedidosDoFiltro.length === 0 ? (
         <Card>
           <EmptyState
             icone={Crown}
@@ -183,23 +198,24 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
         </Card>
       ) : (
         <VisoesVendas
+          etapas={<FiltroEtapas filtros={filtros} contagem={porEtapa} total={pedidosDoFiltro.length} />}
           atalhos={
-            <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <>
               {totais.caixasAbertas > 0 && !caixaAberta && (
                 <Link href={linkVip({ ...filtros, caixa: 'aberta' })} scroll={false}
-                  className="my-2 flex items-center gap-1.5 rounded-lg bg-vip-50 px-2.5 py-2 text-vip-700 hover:underline">
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-vip px-3 text-[13px] font-semibold whitespace-nowrap text-vip-700 hover:bg-vip-50 lg:h-9">
                   <PackageOpen className="size-4" aria-hidden />
                   {totais.caixasAbertas === 1 ? '1 caixa aberta' : `${totais.caixasAbertas} caixas abertas`}
                 </Link>
               )}
               {aCotar > 0 && frete !== 'a_cotar' && (
                 <Link href={linkVip({ ...filtros, frete: 'a_cotar' })} scroll={false}
-                  className="my-2 flex items-center gap-1.5 rounded-lg bg-alerta-50 px-2.5 py-2 text-ink hover:underline">
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-alerta px-3 text-[13px] font-semibold whitespace-nowrap text-ink hover:bg-alerta-50 lg:h-9">
                   <Truck className="size-4 text-alerta" aria-hidden />
                   {aCotar === 1 ? '1 frete a cotar' : `${aCotar} fretes a cotar`}
                 </Link>
               )}
-            </div>
+            </>
           }
           cervejas={<QuantidadePorCerveja resumo={resumo} totais={totais} />}
         >
@@ -208,7 +224,16 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
               titulo="Vendas e cobranças"
               className="hidden print:block"
             />
-            <TabelaCobrancas pedidos={pedidos} config={config} podeExcluir={perfil.papel === 'admin'} basePix={basePix} cartao={comCartao} />
+            {pedidos.length === 0 ? (
+              <EmptyState
+                icone={Crown}
+                titulo="Nenhum pedido nesta etapa"
+                descricao="Escolha outra etapa ou veja todos os pedidos."
+                acao={<ButtonLink href={linkVip({ ...filtros, etapa: undefined })} scroll={false}>Ver todas as etapas</ButtonLink>}
+              />
+            ) : (
+              <TabelaCobrancas pedidos={pedidos} config={config} notas={notas} podeExcluir={perfil.papel === 'admin'} basePix={basePix} cartao={comCartao} />
+            )}
           </Card>
         </VisoesVendas>
       )}

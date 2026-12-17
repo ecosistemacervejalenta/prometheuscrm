@@ -4,7 +4,7 @@ import { Check, MessageCircle, Undo2 } from 'lucide-react'
 import { useState, useTransition } from 'react'
 
 import { ActionButton } from '@/components/ui/action-button'
-import { Button, classesBotao, type TamanhoBotao } from '@/components/ui/button'
+import { Button, classesBotao, type TamanhoBotao, type VarianteBotao } from '@/components/ui/button'
 import { useAvisos } from '@/components/ui/toaster'
 import { FORMAS_PAGAMENTO, STATUS_PEDIDO } from '@/lib/rotulos'
 import { cn } from '@/lib/utils'
@@ -21,12 +21,14 @@ export function BotaoCobrar({
   href,
   tamanho = 'sm',
   rotulo = 'Cobrar',
+  variante = 'whatsapp',
   className,
 }: {
   pedidoId: string
   href: string | null
   tamanho?: TamanhoBotao
   rotulo?: string
+  variante?: VarianteBotao
   className?: string
 }) {
   const [, iniciar] = useTransition()
@@ -45,7 +47,7 @@ export function BotaoCobrar({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={classesBotao({ variante: 'whatsapp', tamanho, className })}
+      className={classesBotao({ variante, tamanho, className })}
       onClick={() =>
         iniciar(async () => {
           const r = await registrarCobranca(pedidoId)

@@ -15,6 +15,7 @@ import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { CanalBadge, StatusPreVendaBadge } from '@/features/pedidos/components/selos'
 import { basePagamentoPix, cartaoNoLink } from '@/features/mercado-pago/queries'
 import { totaisDosPedidos } from '@/features/grupo-vip/resumo'
+import { notasDosPedidos } from '@/features/notas/queries'
 import { TabelaCobrancas } from '@/features/pedidos/components/tabela-cobrancas'
 import { pedidosComItens } from '@/features/pedidos/queries'
 import { alterarStatusPreVenda, excluirPreVenda } from '@/features/pre-vendas/actions'
@@ -51,7 +52,7 @@ export default async function PaginaPreVenda({ params }: PageProps<'/pre-vendas/
   if (!pv?.id) notFound()
 
   const temOlist = itens.some((i) => i.olist_id)
-  const estoqueOlist = temOlist ? await estoqueOlistDaPreVenda(id) : null
+  const [estoqueOlist, notas] = await Promise.all([temOlist ? estoqueOlistDaPreVenda(id) : null, notasDosPedidos(pedidos)])
 
   const link = await linkPreVenda(pv.slug ?? '')
   const mensagem = mensagemPreVenda(
@@ -241,7 +242,7 @@ export default async function PaginaPreVenda({ params }: PageProps<'/pre-vendas/
             descricao="Dispare o link no WhatsApp. Os pedidos aparecem aqui assim que os clientes confirmarem."
           />
         ) : (
-          <TabelaCobrancas pedidos={pedidos} config={config} podeExcluir={admin} basePix={basePix} cartao={comCartao} />
+          <TabelaCobrancas pedidos={pedidos} config={config} notas={notas} podeExcluir={admin} basePix={basePix} cartao={comCartao} />
         )}
       </Card>
 

@@ -3,7 +3,7 @@
 import { Check } from 'lucide-react'
 import { useState, useTransition, type FormEvent } from 'react'
 
-import { Button } from '@/components/ui/button'
+import { Button, type VarianteBotao } from '@/components/ui/button'
 import { useAvisos } from '@/components/ui/toaster'
 import { valorParaInput } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -46,7 +46,12 @@ export function CotarFrete({ pedidoId, valor, className }: { pedidoId: string; v
 }
 
 /** Abre o WhatsApp do cliente com o frete cotado e o PIX. */
-export function BotaoEnviarFrete({ pedidoId, href, className }: { pedidoId: string; href: string | null; className?: string }) {
+export function BotaoEnviarFrete({ pedidoId, href, variante, className }: {
+  pedidoId: string
+  href: string | null
+  variante?: VarianteBotao
+  className?: string
+}) {
   if (!href) return null
-  return <BotaoCobrar pedidoId={pedidoId} href={href} rotulo="Enviar frete" className={className} />
+  return <BotaoCobrar pedidoId={pedidoId} href={href} rotulo="Enviar frete" variante={variante} className={className} />
 }
