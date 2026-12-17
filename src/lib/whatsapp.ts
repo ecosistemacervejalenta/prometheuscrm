@@ -39,11 +39,15 @@ export function mascararWhatsapp(valor: string): string {
 /**
  * Link "clique para conversar" do WhatsApp.
  * Sem número, abre o seletor de conversas (ideal para disparar no grupo VIP).
+ *
+ * Com texto, vai direto para api.whatsapp.com/send: o redirecionamento do wa.me troca os
+ * emojis (🍺, 💸, 🙌...) por "�" no caminho, e a mensagem chega estragada no WhatsApp.
  */
 export function linkWhatsapp(numero: string | null | undefined, texto?: string): string {
   const destino = normalizarWhatsapp(numero) ?? ''
-  const query = texto ? `?text=${encodeURIComponent(texto)}` : ''
-  return `https://wa.me/${destino}${query}`
+  if (!texto) return `https://wa.me/${destino}`
+  const telefone = destino ? `phone=${destino}&` : ''
+  return `https://api.whatsapp.com/send?${telefone}text=${encodeURIComponent(texto)}`
 }
 
 /** Substitui {chaves} do modelo pelos valores. Linhas que ficam vazias são removidas. */

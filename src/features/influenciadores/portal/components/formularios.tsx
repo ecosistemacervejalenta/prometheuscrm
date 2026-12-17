@@ -8,6 +8,7 @@ import { Field, Input, Select } from '@/components/form/fields'
 import { Button } from '@/components/ui/button'
 import { formatarWhatsapp } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { linkWhatsapp } from '@/lib/whatsapp'
 
 import { TIPOS_CHAVE_PIX } from '../../rotulos'
 import { definirSenhaDoPortal, entrarNoPortal, salvarContaDoPortal } from '../actions'
@@ -135,7 +136,7 @@ export function CartaoDoCupom({
     if (typeof navigator.share === 'function') {
       await navigator.share({ text: texto }).catch(() => undefined)
     } else {
-      window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener,noreferrer')
+      window.open(linkWhatsapp(null, texto), '_blank', 'noopener,noreferrer')
     }
   }
 
