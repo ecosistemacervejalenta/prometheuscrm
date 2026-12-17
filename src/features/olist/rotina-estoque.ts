@@ -4,6 +4,7 @@ import { after } from 'next/server'
 
 import type { ResultadoDaDevolucao } from '@/features/lotes/cancelamentos'
 import type { ResultadoDoBalanco } from '@/features/lotes/olist'
+import type { ResultadoNotaVip } from '@/features/notas/olist'
 import { envServidor } from '@/lib/env.server'
 import { urlDaRequisicao } from '@/lib/url'
 
@@ -31,6 +32,9 @@ export type PedidoRotinaEstoque =
   // Pedido cancelado: estorno do estoque do pedido na Olist, pelo id do caso em lotes_cancelamentos
   // que a equipe aprovou — nunca por um pedido avulso.
   | { acao: 'lote-cancelamento'; cancelamento: string }
+  // Nota fiscal do Grupo VIP: cliente, produtos #VIP, pedido e nota na Olist, pelo pedido do CRM
+  // cuja nota a equipe pediu (linha "pedida" em notas_vip_olist) — nunca por um pedido avulso.
+  | { acao: 'nota-vip'; pedido: string }
 
 export type RespostaRotinaEstoque =
   | ({ ok: true } & PaginaBuscaComEstoque)
@@ -41,6 +45,7 @@ export type RespostaRotinaEstoque =
   | { ok: true; produtosGtin: ProdutoAchadoOlist[] }
   | { ok: true; balanco: ResultadoDoBalanco }
   | { ok: true; cancelamento: ResultadoDaDevolucao }
+  | { ok: true; notaVip: ResultadoNotaVip }
   | { ok: boolean; mensagem: string }
 
 export async function pedirARotinaEstoque(pedido: PedidoRotinaEstoque, site?: string): Promise<RespostaRotinaEstoque> {

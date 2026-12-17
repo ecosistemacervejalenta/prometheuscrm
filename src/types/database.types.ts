@@ -4483,6 +4483,84 @@ export type Database = {
         }
         Relationships: []
       }
+      notas_vip_olist: {
+        Row: {
+          atualizado_em: string
+          concluida_em: string | null
+          criado_em: string
+          erro: string | null
+          erro_incerto: boolean
+          iniciada_em: string | null
+          olist_contato_id: number | null
+          olist_nota_id: number | null
+          olist_nota_numero: string | null
+          olist_nota_serie: string | null
+          olist_pedido_id: number | null
+          olist_pedido_numero: number | null
+          pedida_em: string
+          pedida_por: string | null
+          pedido_id: string
+          pedidos_cancelados: number[]
+          situacao: string
+          total_enviado: number | null
+        }
+        Insert: {
+          atualizado_em?: string
+          concluida_em?: string | null
+          criado_em?: string
+          erro?: string | null
+          erro_incerto?: boolean
+          iniciada_em?: string | null
+          olist_contato_id?: number | null
+          olist_nota_id?: number | null
+          olist_nota_numero?: string | null
+          olist_nota_serie?: string | null
+          olist_pedido_id?: number | null
+          olist_pedido_numero?: number | null
+          pedida_em?: string
+          pedida_por?: string | null
+          pedido_id: string
+          pedidos_cancelados?: number[]
+          situacao: string
+          total_enviado?: number | null
+        }
+        Update: {
+          atualizado_em?: string
+          concluida_em?: string | null
+          criado_em?: string
+          erro?: string | null
+          erro_incerto?: boolean
+          iniciada_em?: string | null
+          olist_contato_id?: number | null
+          olist_nota_id?: number | null
+          olist_nota_numero?: string | null
+          olist_nota_serie?: string | null
+          olist_pedido_id?: number | null
+          olist_pedido_numero?: number | null
+          pedida_em?: string
+          pedida_por?: string | null
+          pedido_id?: string
+          pedidos_cancelados?: number[]
+          situacao?: string
+          total_enviado?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notas_vip_olist_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: true
+            referencedRelation: "pedidos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notas_vip_olist_pedida_por_fkey"
+            columns: ["pedida_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notificacoes: {
         Row: {
           atendimento_id: string | null
@@ -5277,6 +5355,7 @@ export type Database = {
           volume_ml: number | null
           olist_id: number | null
           olist_kit: Json
+          olist_vip_id: number | null
         }
         Insert: {
           ativo?: boolean
@@ -5299,6 +5378,7 @@ export type Database = {
           volume_ml?: number | null
           olist_id?: number | null
           olist_kit?: Json
+          olist_vip_id?: number | null
         }
         Update: {
           ativo?: boolean
@@ -5321,6 +5401,7 @@ export type Database = {
           volume_ml?: number | null
           olist_id?: number | null
           olist_kit?: Json
+          olist_vip_id?: number | null
         }
         Relationships: [
           {
@@ -7389,6 +7470,11 @@ export type Database = {
         Returns: Database["public"]["Enums"]["status_comissao"]
       }
       vincular_acesso_influenciador: { Args: { p_influenciador_id: string; p_usuario_id: string }; Returns: undefined }
+      cpf_valido: { Args: { p_cpf: string }; Returns: boolean }
+      pedir_nota_vip_olist: {
+        Args: { p_confirmado?: boolean; p_pedido: string }
+        Returns: undefined
+      }
       vincular_produto_olist: {
         Args: { p_olist_id: number; p_olist_kit?: Json; p_produto_id: string }
         Returns: Json

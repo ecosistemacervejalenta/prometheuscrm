@@ -16,6 +16,9 @@ import { rastreioDaAtividade, TIPO_RASTREIO } from '@/features/acompanhamento/ra
 import { SeletorAcompanhamento } from '@/features/acompanhamento/components/seletor-acompanhamento'
 import { EtiquetaTesteInterno, temEtiquetaTesteInterno } from '@/features/clientes/components/etiqueta-teste-interno'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
+import { CartaoNotaFiscal } from '@/features/notas/components/cartao-nota-fiscal'
+import { faltaNoEndereco } from '@/features/notas/olist-corpo'
+import { notaVipDoPedido } from '@/features/notas/queries'
 import { CobrancasPix } from '@/features/mercado-pago/components/cobrancas-pix'
 import { basePagamentoPix, cartaoNoLink, cobrancasPixDoPedido } from '@/features/mercado-pago/queries'
 import { definirCaixa, excluirPedido } from '@/features/pedidos/actions'
@@ -39,7 +42,7 @@ export async function generateMetadata({ params }: PageProps<'/pedidos/[id]'>): 
 
 export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'>) {
   const { id } = await params
-  const [{ perfil }, pedido, atividades, config, basePix, cobrancasPix, shopify, comCartao] = await Promise.all([
+  const [{ perfil }, pedido, atividades, config, basePix, cobrancasPix, shopify, comCartao, notaVip] = await Promise.all([
     exigirEquipe(),
     obterPedido(id),
     atividadesDoPedido(id),
@@ -48,6 +51,7 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
     cobrancasPixDoPedido(id),
     statusShopify(),
     cartaoNoLink(),
+    notaVipDoPedido(id),
   ])
   if (!pedido) notFound()
 
@@ -123,6 +127,14 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
         },
       }
     : null
+  // Nota fiscal na Olist (Grupo VIP, para o Olist Envios): o que falta no pedido, fora o CPF.
+  const faltaEndereco = faltaNoEndereco(endereco)
+  const pendenciasDaNota = [
+    pedido.caixa === 'aberta' && 'Feche a Caixa VIP: o cliente ainda pode pôr cervejas nela.',
+    pedido.frete === 'a_cotar' && 'Informe o frete.',
+    faltaEndereco.length > 0 && `Endereço de entrega incompleto: falta ${faltaEndereco.join(', ')}.`,
+    pedido.pedido_itens.some((i) => i.quantidade > 0 && !i.produto_id) && 'Há item sem cerveja cadastrada no CRM.',
+  ].filter((p): p is string => Boolean(p))
   const linkFrete =
     pedido.frete === 'cotado' && pedido.status !== 'cancelado' && pedido.status_pagamento === 'pendente' && pedido.cobrancas_enviadas === 0
       ? linkDeFrete(config, {
@@ -290,6 +302,19 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
               <CobrancasPix cobrancas={cobrancasPix} linkPagamento={emAberto ? linkPix : null} comCartao={comCartao} />
             </CardContent>
           </Card>
+
+          {pedido.canal === 'grupo_vip' && pedido.status !== 'cancelado' && (
+            <CartaoNotaFiscal
+              pedidoId={pedido.id}
+              numeroCrm={pedido.numero}
+              clienteId={cliente?.id ?? null}
+              cpf={cliente?.cpf ?? null}
+              nota={notaVip}
+              pendencias={pendenciasDaNota}
+              totalAtual={Number(pedido.total)}
+              principal={!emAberto}
+            />
+          )}
         </div>
 
         <div className="space-y-6">

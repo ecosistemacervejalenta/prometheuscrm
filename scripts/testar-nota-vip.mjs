@@ -1,0 +1,139 @@
+// =============================================================================
+// Teste das regras da nota fiscal do Grupo VIP na Olist (Olist Envios), sem rede: CPF, produto
+// "#VIP" sem estoque, pedido "PRM-…", e o que a trava de escrita da Olist aceita para a nota.
+// Os dados fiscais de exemplo são de uma cerveja REAL da loja na Olist (GET /produtos, 2026-12-16).
+//   npm run test:nota
+// =============================================================================
+import {
+  corpoContatoVip,
+  corpoPedidoVip,
+  corpoProdutoVip,
+  cpfValido,
+  descricaoVip,
+  ehProdutoVip,
+  faltaNoEndereco,
+  fiscalDoOriginal,
+  FISCAL_PADRAO_CERVEJA,
+  motivoDoBloqueioDaNota,
+  skuVip,
+  telefoneDoWhatsapp,
+  totalDaNota,
+} from '../src/features/notas/olist-corpo.ts'
+
+let falhas = 0
+const igual = (rotulo, atual, esperado) => {
+  const a = JSON.stringify(atual)
+  const e = JSON.stringify(esperado)
+  if (a === e) console.log(`✓ ${rotulo}`)
+  else {
+    falhas++
+    console.log(`✗ ${rotulo}: esperado ${e}, veio ${a}`)
+  }
+}
+const libera = (rotulo, metodo, caminho, corpo) => igual(rotulo, motivoDoBloqueioDaNota(metodo, caminho, corpo), null)
+const barra = (rotulo, metodo, caminho, corpo) => {
+  const motivo = motivoDoBloqueioDaNota(metodo, caminho, corpo)
+  if (typeof motivo === 'string') console.log(`✓ ${rotulo}: ${motivo}`)
+  else {
+    falhas++
+    console.log(`✗ ${rotulo}: deveria barrar, veio ${JSON.stringify(motivo)}`)
+  }
+}
+
+// CPF ---------------------------------------------------------------------------------------------
+igual('CPF: dígitos verificadores', ['529.982.247-25', '52998224724', '111.111.111-11', '', null, '5299822472'].map(cpfValido), [true, false, false, false, false, false])
+
+// Nomes do produto #VIP --------------------------------------------------------------------------
+igual('descrição começa com "#VIP "', descricaoVip('  Cerveja Dogma   American IPA 473ml 6,5% '), '#VIP Cerveja Dogma American IPA 473ml 6,5%')
+igual('não repete o #VIP', descricaoVip('#vip Cerveja Dogma'), '#VIP Cerveja Dogma')
+igual('descrição cabe em 120 letras', descricaoVip('x'.repeat(200)).length, 120)
+igual('SKU: VIP- + SKU da cerveja', skuVip({ id: 'b3f1c2d4-0000-4000-8000-000000000000', sku: '598' }), 'VIP-598')
+igual('SKU: sem SKU, o começo do id', skuVip({ id: 'b3f1c2d4-0000-4000-8000-000000000000', sku: null }), 'VIP-B3F1C2D4')
+igual('SKU: caracteres estranhos viram hífen', skuVip({ id: 'x', sku: ' HH LAGER/350 ' }), 'VIP-HH-LAGER-350')
+igual('SKU novo depois de excluído na Olist', skuVip({ id: 'x', sku: '598' }, 'K2Q9'), 'VIP-598-K2Q9')
+igual('é #VIP só sem estoque e não excluído', [
+  ehProdutoVip({ descricao: '#VIP Cerveja', sku: 'VIP-598', controlaEstoque: false, situacao: 'A' }),
+  ehProdutoVip({ descricao: '#VIP Cerveja', sku: 'VIP-598', controlaEstoque: true, situacao: 'A' }),
+  ehProdutoVip({ descricao: 'Cerveja Dogma', sku: '598', controlaEstoque: false, situacao: 'A' }),
+  ehProdutoVip({ descricao: '#VIP Cerveja', sku: 'VIP-598', controlaEstoque: false, situacao: 'E' }),
+], [true, false, false, false])
+
+// Dados fiscais ----------------------------------------------------------------------------------
+const DOGMA = { ncm: '2203.00.00', origem: '0', unidade: 'UN', cest: null, dimensoes: { largura: 7, altura: 16, comprimento: 7, pesoBruto: 0.51 } }
+igual('copia os dados fiscais da cerveja original', fiscalDoOriginal(DOGMA), FISCAL_PADRAO_CERVEJA)
+igual('importada mantém a origem e o CEST', fiscalDoOriginal({ ...DOGMA, origem: '2', cest: '03.021.00' }), { ...FISCAL_PADRAO_CERVEJA, origem: 2, cest: '03.021.00' })
+igual('sem original (cadastrada à mão): padrão de cerveja', fiscalDoOriginal(null), FISCAL_PADRAO_CERVEJA)
+igual('NCM vazio no original: padrão', fiscalDoOriginal({ ...DOGMA, ncm: '' }).ncm, '2203.00.00')
+
+// Produto #VIP ------------------------------------------------------------------------------------
+const produto = corpoProdutoVip({ sku: 'VIP-598', nome: 'Cerveja Dogma American IPA 473ml 6,5%', preco: 27.5, unidades: 1, fiscal: fiscalDoOriginal(DOGMA) })
+igual('produto #VIP não controla estoque', produto.estoque, { controlar: false })
+igual('produto #VIP: 500 g por cerveja', produto.dimensoes, { largura: 7, altura: 16, comprimento: 7, pesoLiquido: 0.5, pesoBruto: 0.5 })
+igual('kit de 6: 3 kg', corpoProdutoVip({ sku: 'VIP-K', nome: 'Kit', preco: 150, unidades: 6, fiscal: FISCAL_PADRAO_CERVEJA }).dimensoes.pesoBruto, 3)
+libera('trava aceita o produto #VIP', 'POST', '/produtos', produto)
+barra('trava barra produto sem #VIP', 'POST', '/produtos', { ...produto, descricao: 'Cerveja Dogma American IPA' })
+barra('trava barra SKU original', 'POST', '/produtos', { ...produto, sku: '598' })
+barra('trava barra produto com estoque', 'POST', '/produtos', { ...produto, estoque: { controlar: true } })
+barra('trava barra estoque inicial', 'POST', '/produtos', { ...produto, estoque: { controlar: false, inicial: 10 } })
+barra('trava barra kit', 'POST', '/produtos', { ...produto, tipo: 'K' })
+barra('trava barra custo no produto', 'POST', '/produtos', { ...produto, precos: { preco: 27.5, precoCusto: 17.5 } })
+barra('trava barra campo fora da lista', 'POST', '/produtos', { ...produto, gtin: '736532207050' })
+
+// Cliente -----------------------------------------------------------------------------------------
+const endereco = { cep: '04567892', logradouro: 'Rua das Flores', numero: '12', complemento: '', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' }
+const contato = corpoContatoVip({ nome: ' Nina Nota ', cpf: '52998224725', whatsapp: '5511987654321', email: 'nina@x.com' }, endereco)
+igual('cliente pessoa física com CPF e celular formatados', [contato.tipoPessoa, contato.cpfCnpj, contato.celular, contato.nome], ['F', '529.982.247-25', '(11) 98765-4321', 'Nina Nota'])
+igual('endereço do cliente sem complemento vazio', contato.endereco, { endereco: 'Rua das Flores', numero: '12', bairro: 'Centro', municipio: 'São Paulo', cep: '04567-892', uf: 'SP' })
+libera('trava aceita o cliente', 'POST', '/contatos', contato)
+barra('trava barra CPF errado', 'POST', '/contatos', { ...contato, cpfCnpj: '529.982.247-24' })
+barra('trava barra pessoa jurídica', 'POST', '/contatos', { ...contato, tipoPessoa: 'J' })
+barra('trava barra vendedor no cliente', 'POST', '/contatos', { ...contato, vendedor: { id: 1 } })
+igual('telefone fixo e número estranho', [telefoneDoWhatsapp('551133334444'), telefoneDoWhatsapp('123')], ['(11) 3333-4444', null])
+
+// Endereço ----------------------------------------------------------------------------------------
+igual('endereço completo', faltaNoEndereco(endereco), [])
+igual('endereço sem número, bairro e UF', faltaNoEndereco({ ...endereco, numero: ' ', bairro: null, uf: 'sp' }), ['número', 'bairro', 'UF'])
+igual('sem endereço', faltaNoEndereco(null), ['CEP', 'rua', 'número', 'bairro', 'cidade', 'UF'])
+
+// Pedido ------------------------------------------------------------------------------------------
+const itens = [{ olistId: 900001, quantidade: 3, valorUnitario: 27.5 }, { olistId: 900002, quantidade: 1, valorUnitario: 36.9 }]
+igual('total: itens + frete − desconto, em centavos', totalDaNota(itens, 15, 5.4), 129)
+const pedido = corpoPedidoVip({
+  idContato: 77,
+  numeroCrm: 10020,
+  data: '2026-12-16',
+  cliente: { nome: 'Nina Nota', cpf: '52998224725', whatsapp: '5511987654321' },
+  endereco,
+  itens,
+  frete: 15,
+  desconto: 5.4,
+  formaEnvioId: 123,
+})
+igual('pedido com a ordem de compra do CRM', pedido.numeroOrdemCompra, 'PRM-10020')
+igual('itens só com o id do produto #VIP', pedido.itens[0], { produto: { id: 900001 }, quantidade: 3, valorUnitario: 27.5 })
+igual('entrega no endereço do pedido', [pedido.enderecoEntrega.enderecoNro, pedido.enderecoEntrega.cep, pedido.enderecoEntrega.cpfCnpj, pedido.enderecoEntrega.fone], ['12', '04567-892', '529.982.247-25', '(11) 98765-4321'])
+igual('Olist Envios com frete por conta do remetente', pedido.transportador, { fretePorConta: 'R', formaEnvio: { id: 123 } })
+igual('sem a forma de envio, vai sem transportador', 'transportador' in corpoPedidoVip({ ...{ idContato: 77, numeroCrm: 1, data: '2026-12-16', cliente: { nome: 'A', cpf: '52998224725', whatsapp: null }, endereco, itens, frete: 0, desconto: 0 }, formaEnvioId: null }), false)
+libera('trava aceita o pedido', 'POST', '/pedidos', pedido)
+barra('trava barra pedido sem ordem PRM-', 'POST', '/pedidos', { ...pedido, numeroOrdemCompra: '1129' })
+barra('trava barra situação no pedido', 'POST', '/pedidos', { ...pedido, situacao: 1 })
+barra('trava barra item sem produto', 'POST', '/pedidos', { ...pedido, itens: [{ quantidade: 1, valorUnitario: 10 }] })
+barra('trava barra quantidade quebrada', 'POST', '/pedidos', { ...pedido, itens: [{ produto: { id: 1 }, quantidade: 1.5, valorUnitario: 10 }] })
+barra('trava barra pedido sem itens', 'POST', '/pedidos', { ...pedido, itens: [] })
+
+// Nota e demais caminhos -------------------------------------------------------------------------
+libera('trava aceita gerar a NF-e do pedido', 'POST', '/pedidos/838094831/gerar-nota-fiscal', { modelo: 55 })
+barra('trava barra NFC-e', 'POST', '/pedidos/838094831/gerar-nota-fiscal', { modelo: 65 })
+igual('emitir a nota, mudar situação e alterar cadastro ficam com a trava geral (que barra)', [
+  motivoDoBloqueioDaNota('POST', '/notas/1/emitir', { enviarEmail: false }),
+  motivoDoBloqueioDaNota('PUT', '/pedidos/1/situacao', { situacao: 1 }),
+  motivoDoBloqueioDaNota('PUT', '/produtos/1', {}),
+  motivoDoBloqueioDaNota('POST', '/estoque/1', { tipo: 'S', quantidade: 1, precoUnitario: 0 }),
+  motivoDoBloqueioDaNota('POST', '/expedicao/etiquetas', { idsPedidos: [1] }),
+], [undefined, undefined, undefined, undefined, undefined])
+
+if (falhas > 0) {
+  console.error(`\n✗ ${falhas} verificação(ões) falharam`)
+  process.exit(1)
+}
+console.log('\n✓ Nota do Grupo VIP OK')

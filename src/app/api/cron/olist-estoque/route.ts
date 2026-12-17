@@ -11,6 +11,7 @@ import {
   enviarBalancoParaOlist,
 } from '@/features/lotes/olist'
 import { codigoDeBarras } from '@/features/lotes/schema'
+import { gerarNotaVipNaOlist } from '@/features/notas/olist'
 import { conferirVendasDasBaixas } from '@/features/lotes/vendas-das-baixas'
 import { buscarNaOlist, detalhesNaOlist, prepararProdutoOlist, processarFilaEstoqueOlist, rotinaEstoqueOlist } from '@/features/olist/estoque'
 import type { PedidoRotinaEstoque, RespostaRotinaEstoque } from '@/features/olist/rotina-estoque'
@@ -32,7 +33,9 @@ export const maxDuration = 300
  *          { acao: 'processar' } | { acao: 'lote-sku', sku } | { acao: 'lote-gtin', gtin } | { acao: 'lote-produto', id } |
  *          { acao: 'lote-balanco', balanco } (envia à Olist o balanço registrado em lotes_balancos) |
  *          { acao: 'lote-cancelamento', cancelamento } (estorna na Olist o estoque do pedido cancelado
- *          cuja devolução a equipe aprovou em lotes_cancelamentos).
+ *          cuja devolução a equipe aprovou em lotes_cancelamentos) |
+ *          { acao: 'nota-vip', pedido } (cria na Olist o pedido e a nota do pedido do Grupo VIP cuja
+ *          nota a equipe pediu em notas_vip_olist).
  */
 export async function GET(request: NextRequest) {
   const negado = verificarChave(request, envServidor.cronSecret, 'CRON_SECRET')
@@ -136,6 +139,14 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ ok: false, mensagem: 'Cancelamento inválido.' }, { status: 400 })
         }
         resposta = { ok: true, cancelamento: await devolverEstoqueDoCancelamento(id, await urlDoSite()) }
+        break
+      }
+      case 'nota-vip': {
+        const id = String(pedido.pedido ?? '')
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+          return NextResponse.json({ ok: false, mensagem: 'Pedido inválido.' }, { status: 400 })
+        }
+        resposta = { ok: true, notaVip: await gerarNotaVipNaOlist(id) }
         break
       }
       default:

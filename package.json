@@ -23,7 +23,8 @@
     "test:simulacao": "node --no-warnings scripts/testar-simulacao.mjs",
     "test:conferencia": "node --no-warnings scripts/testar-conferencia-ml.mjs",
     "test:rastreio": "node --no-warnings scripts/testar-rastreio.mjs",
-    "test:carrinhos": "node --no-warnings scripts/testar-carrinhos.mjs && node scripts/testar-carrinhos-banco.mjs"
+    "test:carrinhos": "node --no-warnings scripts/testar-carrinhos.mjs && node scripts/testar-carrinhos-banco.mjs",
+    "test:nota": "node --no-warnings scripts/testar-nota-vip.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

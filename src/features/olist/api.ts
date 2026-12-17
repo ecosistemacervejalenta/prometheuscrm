@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { GERAR_NOTA_DO_PEDIDO, motivoDoBloqueioDaNota } from '@/features/notas/olist-corpo'
 import { lerDinheiro } from '@/lib/format'
 
 /**
@@ -97,8 +98,14 @@ type OpcoesRequisicao = {
  *      o mesmo "estornar estoque" da tela do pedido na Olist), só depois que alguém da equipe
  *      aprovou em Lotes e validades › Cancelamentos (autorizado pelo dono da loja em 2026-12-04).
  *      Não muda a situação, os itens, os valores nem nada mais do pedido.
- * Nada de cadastro de produto (descrição, peso, EAN, preços, custo...), dados de pedido ou notas.
- * Qualquer outra escrita é barrada aqui, antes de sair do servidor. Não afrouxe esta trava.
+ * E, fora do estoque, a NOTA FISCAL DO GRUPO VIP (autorizada pelo dono da loja em 2026-12-16, só
+ * para usar o Olist Envios; regras em features/notas/olist-corpo.ts): CRIAR o cliente (pessoa
+ * física com CPF), o produto "#VIP …" (SKU "VIP-…", sem controle de estoque) e o pedido "PRM-…",
+ * e gerar a nota desse pedido. Nada que já existe na Olist é alterado; emitir a nota e comprar a
+ * etiqueta ficam na tela da Olist.
+ * Nada de cadastro de produto original (descrição, peso, EAN, preços, custo...), dados de pedido
+ * de outros canais ou notas. Qualquer outra escrita é barrada aqui, antes de sair do servidor.
+ * Não afrouxe esta trava.
  */
 const ESCRITA_PERMITIDA = /^\/estoque\/\d+$/
 const ESTORNO_DE_PEDIDO = /^\/pedidos\/\d+\/estornar-estoque$/
@@ -116,6 +123,10 @@ function conferirEscritaOlist(metodo: string, caminho: string, corpo: unknown) {
   const bloquear = (motivo: string) => {
     throw new EscritaBloqueadaOlist(`Bloqueado pela trava de escrita da Olist (${metodo} ${caminho.split('?')[0]}): ${motivo}`)
   }
+  // Nota fiscal do Grupo VIP: criar cliente, produto #VIP e pedido "PRM-…", e gerar a nota dele.
+  const daNota = motivoDoBloqueioDaNota(metodo, caminho, corpo)
+  if (daNota === null) return
+  if (typeof daNota === 'string') bloquear(daNota)
   if (metodo === 'POST' && ESTORNO_DE_PEDIDO.test(caminho)) {
     if (corpo !== undefined) bloquear('o estorno de estoque do pedido não leva dados.')
     return
@@ -172,15 +183,23 @@ async function requisicao(caminho: string, accessToken: string, opcoes: OpcoesRe
     const detalhe = await resposta.text().catch(() => '')
     if (resposta.status === 401) throw new ErroApiOlist('Olist recusou o token de acesso (401).', 401)
     if (resposta.status === 403) {
-      throw new ErroApiOlist(
-        ESTORNO_DE_PEDIDO.test(caminho)
-          ? 'A Olist negou o estorno (403): o aplicativo do CRM na Olist precisa de Leitura e Escrita em Pedidos. Libere lá e reconecte em Configurações › Olist ERP.'
-          : 'A Olist negou o acesso (403): libere Produtos e Estoque no aplicativo do CRM na Olist e reconecte em Configurações › Olist ERP.',
-        403,
-      )
+      throw new ErroApiOlist(mensagemDoAcessoNegado(caminho), 403)
     }
     throw new ErroApiOlist(`Olist respondeu ${resposta.status} em ${caminho.split('?')[0]}: ${resumirErro(detalhe)}`, resposta.status)
   }
+}
+
+/** O que liberar no aplicativo do CRM na Olist quando ela responde 403 (sem permissão). */
+function mensagemDoAcessoNegado(caminho: string): string {
+  const rota = caminho.split('?')[0]
+  const liberar = (modulo: string) =>
+    `A Olist negou o acesso (403): o aplicativo do CRM na Olist precisa de ${modulo}. Libere lá e reconecte em Configurações › Olist ERP.`
+  if (ESTORNO_DE_PEDIDO.test(rota)) return liberar('Leitura e Escrita em Pedidos')
+  if (rota.startsWith('/contatos')) return liberar('Leitura e Escrita em Contatos (clientes)')
+  if (GERAR_NOTA_DO_PEDIDO.test(rota)) return liberar('Leitura e Escrita em Pedidos e em Notas fiscais')
+  if (rota === '/pedidos') return liberar('Leitura e Escrita em Pedidos')
+  if (rota.startsWith('/formas-envio')) return liberar('Leitura em Logística (formas de envio)')
+  return 'A Olist negou o acesso (403): libere Produtos e Estoque no aplicativo do CRM na Olist e reconecte em Configurações › Olist ERP.'
 }
 
 /** Mensagem legível do corpo de erro da Olist (JSON com "mensagem"/"detalhes" ou texto). */
@@ -686,4 +705,158 @@ export async function obterComponentesDoKitOlist(accessToken: string, id: number
       ? [{ id: k.produto.id, sku: k.produto.sku?.trim() || null, nome: k.produto.descricao?.trim() || `Produto ${k.produto.id}`, quantidade: numeroOuZero(k.quantidade) }]
       : [],
   )
+}
+
+// -----------------------------------------------------------------------------
+// Nota fiscal do Grupo VIP (Olist Envios) — ver features/notas/olist.ts
+// Só CRIA cliente, produto #VIP e pedido "PRM-…" e gera a nota desse pedido (trava acima).
+// -----------------------------------------------------------------------------
+
+const idDaResposta = (r: unknown): number | null => {
+  const id = (r as { id?: unknown } | null)?.id
+  const n = typeof id === 'string' ? Number(id) : id
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/** Cliente (contato) da Olist com este CPF, ou null. Excluídos ficam de fora. */
+export async function acharContatoPorCpfOlist(accessToken: string, cpf: string): Promise<number | null> {
+  const digitos = cpf.replace(/\D/g, '')
+  const formatado = digitos.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+  // O filtro da Olist pode comparar com o texto do cadastro (com ou sem pontuação): tenta os dois.
+  for (const valor of [formatado, digitos]) {
+    const params = new URLSearchParams({ cpfCnpj: valor, limit: '20' })
+    const pagina = (await requisicao(`/contatos?${params}`, accessToken)) as {
+      itens?: Array<{ id?: number; cpfCnpj?: string | null; situacao?: string | null }>
+    } | null
+    const achado = (pagina?.itens ?? []).find((c) => typeof c.id === 'number' && (c.cpfCnpj ?? '').replace(/\D/g, '') === digitos && c.situacao !== 'E')
+    if (achado?.id) return achado.id
+  }
+  return null
+}
+
+/** Cria o cliente (pessoa física) na Olist. Devolve o id. */
+export async function criarContatoOlist(accessToken: string, corpo: Record<string, unknown>): Promise<number> {
+  const id = idDaResposta(await requisicao('/contatos', accessToken, { metodo: 'POST', corpo }))
+  if (!id) throw new ErroApiOlist('A Olist não devolveu o id do cliente criado.', 502)
+  return id
+}
+
+/** Produto da Olist com o que a nota precisa: se é #VIP e os dados fiscais (para copiar do original). */
+export type ProdutoDaNotaOlist = {
+  id: number
+  sku: string | null
+  descricao: string | null
+  tipo: string | null
+  situacao: string | null
+  controlaEstoque: boolean
+  ncm: string | null
+  origem: string | number | null
+  unidade: string | null
+  cest: string | null
+  dimensoes: { largura?: number | null; altura?: number | null; comprimento?: number | null } | null
+}
+
+/** Lê o produto (null se a Olist não o tiver mais). */
+export async function obterProdutoDaNotaOlist(accessToken: string, id: number): Promise<ProdutoDaNotaOlist | null> {
+  let p: (ProdutoDetalheOlist & {
+    ncm?: string | null
+    origem?: string | number | null
+    unidade?: string | null
+    codigoEspecificadorSubstituicaoTributaria?: string | null
+    dimensoes?: ProdutoDaNotaOlist['dimensoes']
+  }) | null
+  try {
+    p = (await requisicao(`/produtos/${id}`, accessToken)) as typeof p
+  } catch (erro) {
+    if (erro instanceof ErroApiOlist && erro.status === 404) return null
+    throw erro
+  }
+  if (!p) return null
+  return {
+    id: p.id ?? id,
+    sku: p.sku?.trim() || null,
+    descricao: p.descricao?.trim() || null,
+    tipo: p.tipo ?? null,
+    situacao: p.situacao ?? null,
+    controlaEstoque: p.estoque?.controlar !== false,
+    ncm: p.ncm?.trim() || null,
+    origem: p.origem ?? null,
+    unidade: p.unidade?.trim() || null,
+    cest: p.codigoEspecificadorSubstituicaoTributaria?.trim() || null,
+    dimensoes: p.dimensoes ?? null,
+  }
+}
+
+/** Cria o produto #VIP (sem controle de estoque) na Olist. Devolve o id. */
+export async function criarProdutoVipOlist(accessToken: string, corpo: Record<string, unknown>): Promise<number> {
+  const id = idDaResposta(await requisicao('/produtos', accessToken, { metodo: 'POST', corpo }))
+  if (!id) throw new ErroApiOlist('A Olist não devolveu o id do produto criado.', 502)
+  return id
+}
+
+/** Tipo 24 da Olist = "Olist Envios". */
+const TIPO_OLIST_ENVIOS = 24
+let formaOlistEnvios: { id: number | null; lidaEm: number } | null = null
+
+/**
+ * Forma de envio "Olist Envios" habilitada na conta, ou null (não achou ou o app do CRM não lê
+ * Logística — aí a equipe escolhe na Olist). Guardada por 10 min na memória da função.
+ */
+export async function acharFormaOlistEnvios(accessToken: string): Promise<number | null> {
+  if (formaOlistEnvios && Date.now() - formaOlistEnvios.lidaEm < 10 * 60_000) return formaOlistEnvios.id
+  let id: number | null = null
+  try {
+    const pagina = (await requisicao(`/formas-envio?limit=100`, accessToken)) as {
+      itens?: Array<{ id?: number; tipo?: number | string | null; situacao?: number | string | null }>
+    } | null
+    const achada = (pagina?.itens ?? []).find((f) => Number(f.tipo) === TIPO_OLIST_ENVIOS && Number(f.situacao) === 1 && typeof f.id === 'number')
+    id = achada?.id ?? null
+  } catch (erro) {
+    if (!(erro instanceof ErroApiOlist && (erro.status === 403 || erro.status === 404))) throw erro
+  }
+  formaOlistEnvios = { id, lidaEm: Date.now() }
+  return id
+}
+
+/** Cria o pedido de venda "PRM-…" na Olist. Devolve o id e o número do pedido lá. */
+export async function criarPedidoOlist(accessToken: string, corpo: Record<string, unknown>): Promise<{ id: number; numero: number | null }> {
+  const r = (await requisicao('/pedidos', accessToken, { metodo: 'POST', corpo })) as { numeroPedido?: number | string | null } | null
+  const id = idDaResposta(r)
+  if (!id) throw new ErroApiOlist('A Olist não devolveu o id do pedido criado.', 502)
+  const numero = Number(r?.numeroPedido)
+  return { id, numero: Number.isSafeInteger(numero) && numero > 0 ? numero : null }
+}
+
+export type NotaOlist = { id: number; numero: string | null; serie: string | null }
+
+/** Situação de um pedido e a nota dele, se já tiver (para não gerar duas). */
+export async function obterNotaDoPedidoOlist(accessToken: string, pedidoId: number): Promise<{ situacao: number | null; numero: number | null; nota: NotaOlist | null }> {
+  const p = (await requisicao(`/pedidos/${pedidoId}`, accessToken)) as {
+    situacao?: number | string | null
+    numeroPedido?: number | string | null
+    idNotaFiscal?: number | string | null
+    notaFiscal?: { id?: number | string | null; numero?: string | number | null; serie?: string | number | null } | null
+  } | null
+  const idNota = Number(p?.notaFiscal?.id ?? p?.idNotaFiscal)
+  const numero = Number(p?.numeroPedido)
+  return {
+    situacao: p?.situacao === null || p?.situacao === undefined ? null : Number(p.situacao),
+    numero: Number.isSafeInteger(numero) && numero > 0 ? numero : null,
+    nota:
+      Number.isSafeInteger(idNota) && idNota > 0
+        ? { id: idNota, numero: p?.notaFiscal?.numero ? String(p.notaFiscal.numero) : null, serie: p?.notaFiscal?.serie ? String(p.notaFiscal.serie) : null }
+        : null,
+  }
+}
+
+/** Gera a NF-e (modelo 55) do pedido. Ela fica pendente: a equipe emite na Olist. */
+export async function gerarNotaDoPedidoOlist(accessToken: string, pedidoId: number): Promise<NotaOlist> {
+  if (!Number.isSafeInteger(pedidoId) || pedidoId <= 0) throw new EscritaBloqueadaOlist('Bloqueado: pedido inválido para gerar a nota.')
+  const r = (await requisicao(`/pedidos/${pedidoId}/gerar-nota-fiscal`, accessToken, { metodo: 'POST', corpo: { modelo: 55 } })) as {
+    numero?: string | number | null
+    serie?: string | number | null
+  } | null
+  const id = idDaResposta(r)
+  if (!id) throw new ErroApiOlist('A Olist não devolveu o id da nota gerada.', 502)
+  return { id, numero: r?.numero ? String(r.numero) : null, serie: r?.serie ? String(r.serie) : null }
 }

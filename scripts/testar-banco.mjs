@@ -2778,6 +2778,71 @@ await db.exec(`reset role;`)
   expectEq('cancelar a caixa devolve tudo o que ela baixou', await saldoDe(`produto_id in ($1, $2)`, [lata.id, kit.id]), 0)
 }
 
+// -----------------------------------------------------------------------------
+// Nota fiscal do Grupo VIP na Olist: a equipe pede (CPF, endereço, caixa, frete), o servidor
+// gera; pedido VIP cancelado na Olist não abre caso nos Lotes e libera gerar de novo
+// -----------------------------------------------------------------------------
+{
+  const como = (id) => `reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false);`
+  const um = async (sql, params) => (await q(sql, params))[0]
+  await db.exec(`reset role; update perfis set ativo = true where id = '${uid}';`)
+
+  expectEq('CPF: dígitos verificadores',
+    (await um(`select cpf_valido('529.982.247-25') a, cpf_valido('52998224724') b, cpf_valido('111.111.111-11') c, cpf_valido(null) d, cpf_valido('5299822472') e`)),
+    { a: true, b: false, c: false, d: false, e: false })
+
+  const cerveja = await um(`insert into produtos (nome, preco) values ('Lata Nota', 25) returning id`)
+  await um(`insert into pre_vendas (titulo, slug, canal) values ('Drop Nota', 'drop-nota', 'grupo_vip') returning id`)
+  await q(`insert into pre_venda_itens (pre_venda_id, produto_id, preco) select id, $1, 25 from pre_vendas where slug = 'drop-nota'`, [cerveja.id])
+  await db.exec(`set role service_role;`)
+  const pedido = await um(`select * from registrar_pedido_pre_venda('drop-nota', $1::jsonb, $2::jsonb, true)`, [
+    JSON.stringify({ whatsapp: '11933218801', nome: 'Nina Nota', email: 'nina@x.com', cep: '04567-892', logradouro: 'Rua N', numero: '12', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' }),
+    JSON.stringify([{ produto_id: cerveja.id, quantidade: 2 }])])
+  await db.exec(`reset role;`)
+  const pedir = (confirmado = false) => q(`select pedir_nota_vip_olist($1, $2)`, [pedido.id, confirmado])
+  const nota = () => um(`select situacao, pedidos_cancelados::text, olist_pedido_id, (pedida_por is not null) por from notas_vip_olist where pedido_id = $1`, [pedido.id])
+
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);`)
+  await expectError('visitante não pede nota', `select pedir_nota_vip_olist($1)`, [pedido.id])
+
+  await db.exec(`reset role; update pedidos set caixa = 'aberta', frete = 'vip' where id = '${pedido.id}';` + como(uid))
+  await expectError('caixa aberta não gera nota', `select pedir_nota_vip_olist($1)`, [pedido.id])
+  await db.exec(`reset role; update pedidos set caixa = 'fechada' where id = '${pedido.id}';` + como(uid))
+  await expectError('sem CPF não gera nota', `select pedir_nota_vip_olist($1)`, [pedido.id])
+  await db.exec(`reset role; update clientes set cpf = '529.982.247-24' where id = '${pedido.cliente_id}';` + como(uid))
+  await expectError('CPF errado não gera nota', `select pedir_nota_vip_olist($1)`, [pedido.id])
+  await db.exec(`reset role; update clientes set cpf = '529.982.247-25' where id = '${pedido.cliente_id}'; update pedidos set endereco_entrega = endereco_entrega - 'numero' where id = '${pedido.id}';` + como(uid))
+  await expectError('endereço sem número não gera nota', `select pedir_nota_vip_olist($1)`, [pedido.id])
+  await db.exec(`reset role; update pedidos set endereco_entrega = endereco_entrega || '{"numero":"12"}' where id = '${pedido.id}';` + como(uid))
+  await pedir()
+  expectEq('pedido completo fica "pedida" para o servidor', await nota(), { situacao: 'pedida', pedidos_cancelados: '{}', olist_pedido_id: null, por: true })
+  await expectError('pedir de novo enquanto gera é recusado', `select pedir_nota_vip_olist($1)`, [pedido.id])
+
+  // O servidor parou sem resposta: só tenta de novo com a conferência da equipe.
+  await db.exec(`reset role; update notas_vip_olist set situacao = 'enviando', iniciada_em = now() - interval '10 minutes' where pedido_id = '${pedido.id}';` + como(uid))
+  await expectError('envio sem resposta pede conferência na Olist', `select pedir_nota_vip_olist($1)`, [pedido.id])
+  await pedir(true)
+  expectEq('com a conferência, pede de novo', (await nota()).situacao, 'pedida')
+
+  // Nota gerada: não gera outra; o pedido VIP cancelado na Olist não abre caso nos Lotes.
+  await db.exec(`reset role;`)
+  await q(`update notas_vip_olist set situacao = 'nota_gerada', olist_pedido_id = 777001, olist_pedido_numero = 2600, olist_nota_numero = '15' where pedido_id = $1`, [pedido.id])
+  await db.exec(como(uid))
+  await expectError('pedido com nota não gera outra', `select pedir_nota_vip_olist($1)`, [pedido.id])
+  await db.exec(`reset role;`)
+  await q(`insert into pedidos_erp (id, numero, canal, situacao, data_pedido, valor) values (777001, 2600, 'sem_ecommerce', 0, current_date, 65), (777002, 2601, 'shopee', 0, current_date, 30)`)
+  await q(`update pedidos_erp set situacao = 2 where id in (777001, 777002)`)
+  expectEq('pedido VIP cancelado na Olist não vira caso nos Lotes (o da Shopee vira)',
+    (await q(`select pedido_id::int from lotes_cancelamentos where pedido_id in (777001, 777002) order by pedido_id`)).map((r) => r.pedido_id), [777002])
+  await db.exec(como(uid))
+  await pedir()
+  expectEq('cancelado na Olist: gera de novo e guarda o pedido antigo', await nota(), { situacao: 'pedida', pedidos_cancelados: '{777001}', olist_pedido_id: null, por: true })
+  await db.exec(`reset role;`)
+  await q(`update pedidos_erp set situacao = 0 where id = 777001`)
+  await q(`update pedidos_erp set situacao = 2 where id = 777001`)
+  expectEq('pedido VIP antigo continua fora dos Lotes', Number((await um(`select count(*) n from lotes_cancelamentos where pedido_id = 777001`)).n), 0)
+}
+
 if (falhas > 0) {
   console.error(`\n✗ ${falhas} verificação(ões) falharam`)
   process.exit(1)
