@@ -33,8 +33,11 @@ export async function gerarNotaNaOlist(pedidoId: string, confirmado = false): Pr
   return resposta.notaVip.situacao === 'nota_gerada' ? sucesso(resposta.notaVip.mensagem) : falha(resposta.notaVip.mensagem)
 }
 
-/** CPF do cliente para a nota: fica no cadastro dele para sempre (o link da pré-venda não pede). */
-export async function salvarCpfDoCliente(pedidoId: string, clienteId: string, cpf: string): Promise<EstadoAcao> {
+/**
+ * CPF do cliente para a nota: fica no cadastro dele para sempre (o link da pré-venda não pede) e
+ * vale para todos os pedidos. Salvo do pedido, da página do cliente ou da conversa no Atendimento.
+ */
+export async function salvarCpfDoCliente(pedidoId: string | null, clienteId: string, cpf: string): Promise<EstadoAcao> {
   const { supabase } = await exigirEquipe()
   if (!UUID.test(clienteId)) return falha('Cliente inválido.')
   const digitos = cpf.replace(/\D/g, '')
@@ -42,6 +45,7 @@ export async function salvarCpfDoCliente(pedidoId: string, clienteId: string, cp
   const { error } = await supabase.from('clientes').update({ cpf: digitos }).eq('id', clienteId)
   if (error) return falha(traduzirErro(error))
   revalidatePath(`/clientes/${clienteId}`)
-  if (UUID.test(pedidoId)) revalidatePath(`/pedidos/${pedidoId}`)
+  revalidatePath('/atendimento')
+  if (pedidoId && UUID.test(pedidoId)) revalidatePath(`/pedidos/${pedidoId}`)
   return sucesso('CPF salvo no cadastro do cliente.')
 }

@@ -5,7 +5,7 @@ import { AddressFields } from '@/components/form/address-fields'
 import { Checkbox, Field, FormActions, FormSection, Input, Textarea } from '@/components/form/fields'
 import { ButtonLink } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { formatarWhatsapp } from '@/lib/format'
+import { formatarCpf, formatarWhatsapp } from '@/lib/format'
 import type { Cliente } from '@/types'
 
 export function FormularioCliente({
@@ -24,8 +24,8 @@ export function FormularioCliente({
           <Field label="Nome completo" name="nome" obrigatorio className="sm:col-span-6">
             <Input name="nome" defaultValue={cliente?.nome} autoComplete="name" autoFocus={!cliente} />
           </Field>
-          <Field label="CPF" name="cpf" className="sm:col-span-3">
-            <Input name="cpf" defaultValue={cliente?.cpf ?? ''} inputMode="numeric" placeholder="Somente números" />
+          <Field label="CPF" name="cpf" className="sm:col-span-3" dica="Fica no cadastro: as próximas notas fiscais usam este CPF.">
+            <Input name="cpf" defaultValue={cliente?.cpf ? formatarCpf(cliente.cpf) : ''} inputMode="numeric" placeholder="000.000.000-00" />
           </Field>
           <Field label="Data de nascimento" name="data_nascimento" className="sm:col-span-3">
             <Input name="data_nascimento" type="date" defaultValue={cliente?.data_nascimento ?? ''} />

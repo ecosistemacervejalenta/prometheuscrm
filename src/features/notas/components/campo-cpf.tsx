@@ -18,8 +18,8 @@ function mascara(texto: string) {
     .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4')
 }
 
-/** CPF do cliente para a nota: grava no cadastro (fica para as próximas). */
-export function CampoCpf({ pedidoId, clienteId, className }: { pedidoId: string; clienteId: string; className?: string }) {
+/** CPF do cliente para a nota: grava no cadastro (fica para as próximas). Sem pedido = da página do cliente ou do Atendimento. */
+export function CampoCpf({ pedidoId = null, clienteId, className }: { pedidoId?: string | null; clienteId: string; className?: string }) {
   const [texto, setTexto] = useState('')
   const [pendente, iniciar] = useTransition()
   const avisar = useAvisos()

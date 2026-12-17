@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Send } from 'lucide-react'
+import { IdCard, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Send } from 'lucide-react'
 
 import { LinhaDoTempo } from '@/components/dominio/linha-do-tempo'
 import { Avatar } from '@/components/ui/avatar'
@@ -15,10 +15,13 @@ import { atividadesDoCliente, historicoDoCliente, obterCliente } from '@/feature
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { CartaoCarrinhosCliente } from '@/features/carrinhos/components/cartao-carrinhos-cliente'
 import { CartaoEmailsCliente } from '@/features/email/components/cartao-emails-cliente'
+import { CampoCpf } from '@/features/notas/components/campo-cpf'
+import { cpfValido } from '@/features/notas/olist-corpo'
 import { ComprasNaLoja } from '@/features/estilos/components/compras-na-loja'
 import { comprasNaLoja } from '@/features/estilos/queries'
 import { listarPreVendasAtivas } from '@/features/pre-vendas/queries'
 import {
+  formatarCpf,
   formatarEndereco,
   formatarMesAno,
   formatarMoeda,
@@ -160,6 +163,18 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
             <CardContent className="space-y-3 text-sm">
               <p className="flex items-center gap-2.5"><Phone className="size-4 text-suave" aria-hidden /> {formatarWhatsapp(cliente.whatsapp)}</p>
               <p className="flex items-center gap-2.5"><Mail className="size-4 text-suave" aria-hidden /> {cliente.email ?? '—'}</p>
+              {cpfValido(cliente.cpf) ? (
+                <p className="flex items-center gap-2.5">
+                  <IdCard className="size-4 text-suave" aria-hidden /> <span className="tipo-dado">CPF {formatarCpf(cliente.cpf)}</span>
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  <p className="flex items-start gap-2.5 text-suave">
+                    <IdCard className="mt-0.5 size-4 shrink-0" aria-hidden /> {cliente.cpf ? 'CPF salvo está errado: digite de novo.' : 'Sem CPF. Salve uma vez e ele vale para as próximas notas.'}
+                  </p>
+                  <CampoCpf clienteId={cliente.id} className="pl-6.5" />
+                </div>
+              )}
               <p className="flex items-start gap-2.5"><MapPin className="mt-0.5 size-4 shrink-0 text-suave" aria-hidden /> {endereco || 'Sem endereço cadastrado'}</p>
               {cliente.referencia && <p className="pl-6.5 text-[13px] text-suave">Ref.: {cliente.referencia}</p>}
               {cliente.observacoes && <p className="rounded-xl bg-papel p-3 text-[13px] text-suave">{cliente.observacoes}</p>}

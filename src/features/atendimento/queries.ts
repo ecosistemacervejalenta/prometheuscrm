@@ -131,7 +131,7 @@ export async function obterConversa(id: string) {
     atendimento.whatsapp
       ? supabase
           .from('vw_clientes')
-          .select('id, nome, vip, pedidos, total_gasto, em_aberto, ultimo_pedido_em, cidade, uf, tags')
+          .select('id, nome, vip, cpf, pedidos, total_gasto, em_aberto, ultimo_pedido_em, cidade, uf, tags')
           .eq('whatsapp', atendimento.whatsapp)
           .maybeSingle()
       : null,

@@ -1,6 +1,6 @@
 'use client'
 
-import { BookUser, Crown, ExternalLink, RefreshCw, ShoppingBag, UserRound } from 'lucide-react'
+import { BookUser, Crown, ExternalLink, IdCard, RefreshCw, ShoppingBag, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useTransition, type ReactNode } from 'react'
 
@@ -11,7 +11,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useAvisos } from '@/components/ui/toaster'
-import { formatarData, formatarDataCurta, formatarMoeda, formatarWhatsapp, numeroPedido } from '@/lib/format'
+import { CampoCpf } from '@/features/notas/components/campo-cpf'
+import { cpfValido } from '@/features/notas/olist-corpo'
+import { formatarCpf, formatarData, formatarDataCurta, formatarMoeda, formatarWhatsapp, numeroPedido } from '@/lib/format'
 import { STATUS_ATENDIMENTO, STATUS_PAGAMENTO } from '@/lib/rotulos'
 import { cn } from '@/lib/utils'
 import type { StatusAtendimento } from '@/types'
@@ -191,6 +193,18 @@ export function PainelContato({
                 <dd className="tipo-dado font-semibold">{formatarMoeda(cliente.total_gasto)}</dd>
               </div>
             </dl>
+            {cpfValido(cliente.cpf) ? (
+              <p className="flex items-center gap-2 text-[13px]">
+                <IdCard className="size-4 text-sutil" aria-hidden />
+                <span className="tipo-dado">CPF {formatarCpf(cliente.cpf)}</span>
+                <CopyButton texto={cliente.cpf!.replace(/\D/g, '')} rotulo="Copiar" variante="fantasma" />
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-[13px] text-suave">{cliente.cpf ? 'O CPF salvo está errado: digite de novo.' : 'Sem CPF no cadastro. Salve uma vez e vale para as próximas notas.'}</p>
+                {cliente.id && <CampoCpf clienteId={cliente.id} />}
+              </div>
+            )}
             {cliente.tags && cliente.tags.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {cliente.tags.map((t) => (
