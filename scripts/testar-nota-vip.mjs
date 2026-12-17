@@ -20,6 +20,9 @@ import {
   fiscalDoOriginal,
   FISCAL_PADRAO_CERVEJA,
   motivoDoBloqueioDaNota,
+  notaNaLista,
+  podeEmitirEmLote,
+  ESPERA_DA_NOTA_MS,
   skuVip,
   telefoneDoWhatsapp,
   totalDaNota,
@@ -161,6 +164,43 @@ igual('emitir a nota, mudar situação e alterar cadastro ficam com a trava gera
   motivoDoBloqueioDaNota('POST', '/estoque/1', { tipo: 'S', quantidade: 1, precoUnitario: 0 }),
   motivoDoBloqueioDaNota('POST', '/expedicao/etiquetas', { idsPedidos: [1] }),
 ], [undefined, undefined, undefined, undefined, undefined])
+
+// Nota na lista de Pedidos (emissão em lote) --------------------------------------------------------
+{
+  // CPF fictício válido (gerador), endereço fictício completo.
+  const base = {
+    canal: 'grupo_vip', status: 'novo', status_pagamento: 'pago', caixa: 'fechada', frete: 'cotado', cpf: '52998224725',
+    endereco_entrega: { cep: '01001-000', logradouro: 'Rua Exemplo', numero: '10', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },
+  }
+  const agora = Date.parse('2026-12-17T15:00:00Z')
+  const nota = (extra) => ({
+    situacao: 'falhou', olist_nota_numero: null, olist_pedido_id: null, erro: null, erro_incerto: false,
+    pedida_em: '2026-12-17T14:00:00Z', iniciada_em: null, canceladoNaOlist: false, ...extra,
+  })
+  igual('lista: VIP pago sem nota fica pronto', notaNaLista(base, null, agora), { tipo: 'pronto' })
+  igual('lista: pronto entra no lote', podeEmitirEmLote(notaNaLista(base, null, agora)), true)
+  igual('lista: outro canal não entra', notaNaLista({ ...base, canal: 'shopify' }, null, agora), null)
+  igual('lista: cancelado não entra', notaNaLista({ ...base, status: 'cancelado' }, null, agora), null)
+  igual('lista: não pago não entra', notaNaLista({ ...base, status_pagamento: 'pendente' }, null, agora), null)
+  igual('lista: sem CPF bloqueia', notaNaLista({ ...base, cpf: null }, null, agora), { tipo: 'bloqueado', motivo: 'Sem CPF' })
+  igual('lista: CPF errado bloqueia', notaNaLista({ ...base, cpf: '12345678900' }, null, agora), { tipo: 'bloqueado', motivo: 'Sem CPF' })
+  igual('lista: bloqueado não entra no lote', podeEmitirEmLote(notaNaLista({ ...base, cpf: null }, null, agora)), false)
+  igual('lista: caixa aberta bloqueia', notaNaLista({ ...base, caixa: 'aberta' }, null, agora), { tipo: 'bloqueado', motivo: 'Caixa aberta' })
+  igual('lista: frete a cotar bloqueia', notaNaLista({ ...base, frete: 'a_cotar' }, null, agora), { tipo: 'bloqueado', motivo: 'Frete a cotar' })
+  igual('lista: endereço sem bairro bloqueia', notaNaLista({ ...base, endereco_entrega: { ...base.endereco_entrega, bairro: '' } }, null, agora), { tipo: 'bloqueado', motivo: 'Endereço incompleto' })
+  igual('lista: nota emitida = liberado para envio', notaNaLista(base, nota({ situacao: 'nota_gerada', olist_nota_numero: '2238', olist_pedido_id: 1 }), agora), { tipo: 'liberado', numero: '2238' })
+  igual('lista: liberado não entra no lote', podeEmitirEmLote(notaNaLista(base, nota({ situacao: 'nota_gerada', olist_pedido_id: 1 }), agora)), false)
+  igual('lista: nota cancelada na Olist volta a pronto', notaNaLista(base, nota({ situacao: 'nota_gerada', olist_pedido_id: 1, canceladoNaOlist: true }), agora), { tipo: 'pronto' })
+  const recente = new Date(agora - 60_000).toISOString()
+  igual('lista: pedida há 1 min = gerando', notaNaLista(base, nota({ situacao: 'pedida', pedida_em: recente }), agora), { tipo: 'gerando' })
+  igual('lista: gerando não entra no lote', podeEmitirEmLote(notaNaLista(base, nota({ situacao: 'enviando', pedida_em: recente, iniciada_em: recente }), agora)), false)
+  const antiga = new Date(agora - ESPERA_DA_NOTA_MS - 1000).toISOString()
+  igual('lista: pedida e esquecida pode tentar de novo', podeEmitirEmLote(notaNaLista(base, nota({ situacao: 'pedida', pedida_em: antiga }), agora)), true)
+  igual('lista: enviando parado sem pedido na Olist exige conferência', notaNaLista(base, nota({ situacao: 'enviando', pedida_em: antiga, iniciada_em: antiga }), agora).emLote, false)
+  igual('lista: erro incerto não entra no lote', podeEmitirEmLote(notaNaLista(base, nota({ erro: 'sem resposta', erro_incerto: true }), agora)), false)
+  igual('lista: erro certo mostra o motivo e entra no lote', notaNaLista(base, nota({ erro: 'CPF já está em outro contato da Olist' }), agora), { tipo: 'erro', erro: 'CPF já está em outro contato da Olist', emLote: true })
+  igual('lista: pedido criado sem nota tenta de novo', podeEmitirEmLote(notaNaLista(base, nota({ situacao: 'pedido_criado', olist_pedido_id: 1, erro: 'nota não gerada' }), agora)), true)
+}
 
 if (falhas > 0) {
   console.error(`\n✗ ${falhas} verificação(ões) falharam`)

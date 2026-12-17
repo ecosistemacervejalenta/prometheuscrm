@@ -314,7 +314,7 @@ export async function gerarNotaVipNaOlist(pedidoId: string): Promise<ResultadoNo
       pedido_id: pedidoId,
       cliente_id: pedido.cliente_id,
       tipo: 'nota_fiscal_olist',
-      descricao: `Nota fiscal ${numeroNota} gerada na Olist (pedido nº ${olistPedidoNumero ?? olistPedidoId}). Falta gerar a etiqueta do Olist Envios na Olist.`,
+      descricao: `Nota fiscal ${numeroNota} emitida na Olist (pedido nº ${olistPedidoNumero ?? olistPedidoId}). Liberado para envio: falta a etiqueta do Olist Envios na Olist.`,
       dados: { olist_pedido_id: olistPedidoId, olist_nota_id: notaGerada.id, numero: notaGerada.numero, serie: notaGerada.serie },
       autor_id: linha.pedida_por,
     })
@@ -322,7 +322,7 @@ export async function gerarNotaVipNaOlist(pedidoId: string): Promise<ResultadoNo
 
     return {
       situacao: 'nota_gerada',
-      mensagem: `Nota ${numeroNota} gerada na Olist (pedido nº ${olistPedidoNumero ?? olistPedidoId}). Agora, na Olist: emita a nota e gere a etiqueta do Olist Envios.`,
+      mensagem: `Nota ${numeroNota} emitida na Olist (pedido nº ${olistPedidoNumero ?? olistPedidoId}). Liberado para envio: falta a etiqueta do Olist Envios na Olist.`,
     }
   }
 }

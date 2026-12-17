@@ -10,6 +10,8 @@ export const PEDIDOS_POR_PAGINA = 30
 
 export type FiltroFrete = SituacaoFrete | 'fixo_15' | 'outros'
 export type FiltroPagamento = 'em_aberto' | StatusPagamento
+/** Nota do Grupo VIP: liberados (nota emitida) ou VIP pagos ainda sem nota. */
+export type FiltroNota = 'liberados' | 'sem_nota'
 
 function statusDoFiltro(filtro?: FiltroPagamento): StatusPagamento[] | null {
   if (!filtro) return null
@@ -21,12 +23,14 @@ export async function listarPedidos({
   canal,
   pagamento,
   status,
+  nota,
   pagina = 1,
 }: {
   busca?: string
   canal?: CanalVenda
   pagamento?: FiltroPagamento
   status?: StatusPedido
+  nota?: FiltroNota
   pagina?: number
 }) {
   const { supabase } = await exigirEquipe()
@@ -40,6 +44,16 @@ export async function listarPedidos({
 
   if (canal) consulta = consulta.eq('canal', canal)
   if (status) consulta = consulta.eq('status', status)
+  if (nota) {
+    const { data: comNota, error } = await supabase.from('notas_vip_olist').select('pedido_id').eq('situacao', 'nota_gerada')
+    if (error) throw error
+    const ids = comNota.map((n) => n.pedido_id)
+    if (nota === 'liberados') consulta = consulta.in('id', ids)
+    else {
+      consulta = consulta.eq('canal', 'grupo_vip').eq('status_pagamento', 'pago').neq('status', 'cancelado')
+      if (ids.length) consulta = consulta.not('id', 'in', `(${ids.join(',')})`)
+    }
+  }
   const statusPagamento = statusDoFiltro(pagamento)
   if (statusPagamento) consulta = consulta.in('status_pagamento', statusPagamento).neq('status', 'cancelado')
   if (busca) {

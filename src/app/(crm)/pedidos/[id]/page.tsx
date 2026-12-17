@@ -17,6 +17,7 @@ import { SeletorAcompanhamento } from '@/features/acompanhamento/components/sele
 import { EtiquetaTesteInterno, temEtiquetaTesteInterno } from '@/features/clientes/components/etiqueta-teste-interno'
 import { obterConfiguracoes } from '@/features/configuracoes/queries'
 import { CartaoNotaFiscal } from '@/features/notas/components/cartao-nota-fiscal'
+import { SeloNota } from '@/features/notas/components/selo-nota'
 import { faltaNoEndereco } from '@/features/notas/olist-corpo'
 import { notaVipDoPedido } from '@/features/notas/queries'
 import { CobrancasPix } from '@/features/mercado-pago/components/cobrancas-pix'
@@ -158,6 +159,9 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
             <PagamentoBadge status={pedido.status_pagamento} />
             <CaixaBadge caixa={pedido.caixa} />
             <FreteBadge frete={pedido.frete} />
+            {notaVip?.situacao === 'nota_gerada' && !notaVip.canceladoNaOlist && (
+              <SeloNota nota={{ tipo: 'liberado', numero: notaVip.olist_nota_numero }} completo />
+            )}
             {pedido.pre_vendas && (
               <Link href={`/pre-vendas/${pedido.pre_vendas.id}`} className="text-[13px] font-medium text-suave underline-offset-2 hover:underline">
                 {pedido.pre_vendas.titulo}

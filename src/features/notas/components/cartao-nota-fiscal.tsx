@@ -57,7 +57,7 @@ export function CartaoNotaFiscal({
   const totalMudou = comNota && nota.total_enviado !== null && Math.abs(Number(nota.total_enviado) - totalAtual) > 0.009
 
   const descricao = comNota
-    ? `Nota${nota.olist_nota_numero ? ` nº ${nota.olist_nota_numero}` : ''}${nota.olist_nota_serie ? ` (série ${nota.olist_nota_serie})` : ''} gerada na Olist${nota.olist_pedido_numero ? ` · pedido nº ${nota.olist_pedido_numero}` : ''}${nota.concluida_em ? ` · ${formatarDataHora(nota.concluida_em)}` : ''}.`
+    ? `Nota${nota.olist_nota_numero ? ` nº ${nota.olist_nota_numero}` : ''}${nota.olist_nota_serie ? ` (série ${nota.olist_nota_serie})` : ''} emitida na Olist${nota.olist_pedido_numero ? ` · pedido nº ${nota.olist_pedido_numero}` : ''}${nota.concluida_em ? ` · ${formatarDataHora(nota.concluida_em)}` : ''}.`
     : 'Para enviar pelo Olist Envios. As cervejas vão como produtos “#VIP”, sem mexer no estoque da Olist.'
 
   const botao = (rotulo: string, icone = <FileText />) => (
@@ -83,7 +83,7 @@ export function CartaoNotaFiscal({
 
         {comNota ? (
           <>
-            <p className="text-[13px] text-suave">A Olist autoriza a nota na hora. Falta gerar a etiqueta do Olist Envios na Olist.</p>
+            <p className="text-[13px] text-suave">Liberado para envio: a Olist autoriza a nota na hora. Falta gerar a etiqueta do Olist Envios na Olist.</p>
             {totalMudou && (
               <p role="alert" className="rounded-xl bg-alerta-50 px-3.5 py-2.5 text-[13px] font-medium text-alerta">
                 O total do pedido mudou depois da nota (era {formatarMoeda(nota.total_enviado)}). Para refazer, cancele a nota e o pedido nº {nota.olist_pedido_numero}

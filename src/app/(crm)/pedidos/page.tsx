@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { Plus, ShoppingBag } from 'lucide-react'
 
 import { ButtonLink } from '@/components/ui/button'
@@ -9,9 +8,11 @@ import { FilterBar, FilterSelect, SearchField } from '@/components/ui/filter-bar
 import { ItemMobile, ListaMobile } from '@/components/ui/lista-mobile'
 import { PageHeader } from '@/components/ui/page-header'
 import { Pagination } from '@/components/ui/pagination'
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
+import { SeloNota } from '@/features/notas/components/selo-nota'
+import { notasDosPedidos } from '@/features/notas/queries'
 import { CanalBadge, PagamentoBadge, StatusPedidoBadge } from '@/features/pedidos/components/selos'
-import { listarPedidos, PEDIDOS_POR_PAGINA, type FiltroPagamento } from '@/features/pedidos/queries'
+import { TabelaPedidos } from '@/features/pedidos/components/tabela-pedidos'
+import { listarPedidos, PEDIDOS_POR_PAGINA, type FiltroNota, type FiltroPagamento } from '@/features/pedidos/queries'
 import { formatarDataCurta, formatarHora, formatarMoeda, formatarNumero, numeroPedido } from '@/lib/format'
 import { CANAIS, STATUS_PEDIDO } from '@/lib/rotulos'
 import { param } from '@/lib/utils'
@@ -25,6 +26,7 @@ export default async function PaginaPedidos({ searchParams }: PageProps<'/pedido
   const canal = param(busca.canal) as CanalVenda | undefined
   const pagamento = param(busca.pagamento) as FiltroPagamento | undefined
   const status = param(busca.status) as StatusPedido | undefined
+  const nota = param(busca.nota) as FiltroNota | undefined
   const pagina = Math.max(1, Number(param(busca.pagina) ?? 1) || 1)
 
   const { pedidos, total } = await listarPedidos({
@@ -32,8 +34,10 @@ export default async function PaginaPedidos({ searchParams }: PageProps<'/pedido
     canal: canal && canal in CANAIS ? canal : undefined,
     pagamento: pagamento && ['em_aberto', 'pendente', 'cobrado', 'pago', 'estornado'].includes(pagamento) ? pagamento : undefined,
     status: status && status in STATUS_PEDIDO ? status : undefined,
+    nota: nota === 'liberados' || nota === 'sem_nota' ? nota : undefined,
     pagina,
   })
+  const notas = await notasDosPedidos(pedidos)
 
   return (
     <>
@@ -74,6 +78,15 @@ export default async function PaginaPedidos({ searchParams }: PageProps<'/pedido
               rotulo="Qualquer status"
               opcoes={Object.entries(STATUS_PEDIDO).map(([valor, { rotulo }]) => ({ valor, rotulo }))}
             />
+            <FilterSelect
+              name="nota"
+              valor={nota}
+              rotulo="Qualquer nota"
+              opcoes={[
+                { valor: 'liberados', rotulo: 'Liberados p/ envio (nota emitida)' },
+                { valor: 'sem_nota', rotulo: 'Grupo VIP pago sem nota' },
+              ]}
+            />
           </FilterBar>
         </div>
 
@@ -100,6 +113,7 @@ export default async function PaginaPedidos({ searchParams }: PageProps<'/pedido
                     <div className="flex flex-wrap gap-1">
                       <CanalBadge canal={p.canal} />
                       <StatusPedidoBadge status={p.status} />
+                      {p.id && notas[p.id] && notas[p.id].tipo !== 'pronto' && notas[p.id].tipo !== 'bloqueado' && <SeloNota nota={notas[p.id]} />}
                     </div>
                   }
                   fim={
@@ -111,50 +125,13 @@ export default async function PaginaPedidos({ searchParams }: PageProps<'/pedido
                 />
               ))}
             </ListaMobile>
-            <Table somenteDesktop>
-              <THead>
-                <TR>
-                  <TH>Pedido</TH>
-                  <TH>Cliente</TH>
-                  <TH>Canal</TH>
-                  <TH className="text-right">Unid.</TH>
-                  <TH className="text-right">Total</TH>
-                  <TH>Pagamento</TH>
-                  <TH>Status</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {pedidos.map((p) => (
-                  <TR key={p.id} className="hover:bg-papel/60">
-                    <TD>
-                      <Link href={`/pedidos/${p.id}`} className="tipo-dado font-semibold hover:text-volt-700">
-                        {numeroPedido(p.numero)}
-                      </Link>
-                      <p className="tipo-dado text-[11px] text-suave">
-                        {formatarDataCurta(p.criado_em)} · {formatarHora(p.criado_em)}
-                      </p>
-                    </TD>
-                    <TD>
-                      <Link href={`/clientes/${p.cliente_id}`} className="font-medium hover:text-volt-700">
-                        {p.cliente_nome}
-                      </Link>
-                      {p.pre_venda_titulo && <p className="text-[12px] text-suave">{p.pre_venda_titulo}</p>}
-                    </TD>
-                    <TD><CanalBadge canal={p.canal} /></TD>
-                    <TD className="tipo-dado text-right">{p.unidades}</TD>
-                    <TD className="tipo-dado text-right whitespace-nowrap">{formatarMoeda(p.total)}</TD>
-                    <TD><PagamentoBadge status={p.status_pagamento} /></TD>
-                    <TD><StatusPedidoBadge status={p.status} /></TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+            <TabelaPedidos pedidos={pedidos} notas={notas} />
             <Pagination
               pagina={pagina}
               porPagina={PEDIDOS_POR_PAGINA}
               total={total}
               caminho="/pedidos"
-              parametros={{ q, canal, pagamento, status }}
+              parametros={{ q, canal, pagamento, status, nota }}
             />
           </>
         )}

@@ -25,6 +25,7 @@ export async function gerarNotaNaOlist(pedidoId: string, confirmado = false): Pr
 
   const resposta = await pedirARotinaEstoque({ acao: 'nota-vip', pedido: pedidoId })
   revalidatePath(`/pedidos/${pedidoId}`)
+  revalidatePath('/pedidos')
   if (!('notaVip' in resposta)) {
     // O servidor não respondeu: não dá para saber até onde chegou na Olist.
     const motivo = 'mensagem' in resposta ? resposta.mensagem : 'sem resposta do servidor'

@@ -403,3 +403,80 @@ export function motivoDoBloqueioDaNota(metodo: string, caminho: string, corpo: u
 
   return undefined
 }
+
+// Nota na lista de Pedidos (emissão em lote) -------------------------------------------------------
+
+/**
+ * Como o pedido aparece na lista de Pedidos quanto à nota do Grupo VIP:
+ * liberado (nota emitida: pode enviar) · gerando · erro (a última tentativa falhou) ·
+ * pronto (dá para emitir) · bloqueado (falta algo no pedido; o motivo vai no selo).
+ */
+export type NotaNaLista =
+  | { tipo: 'liberado'; numero: string | null }
+  | { tipo: 'gerando' }
+  | { tipo: 'erro'; erro: string; emLote: boolean }
+  | { tipo: 'pronto' }
+  | { tipo: 'bloqueado'; motivo: string }
+
+export type PedidoParaNota = {
+  canal: string | null
+  status: string | null
+  status_pagamento: string | null
+  caixa: string | null
+  frete: string | null
+  cpf: string | null
+  endereco_entrega: EnderecoDoPedido | null
+}
+
+export type NotaParaLista = {
+  situacao: string
+  olist_nota_numero: string | null
+  olist_pedido_id: number | null
+  erro: string | null
+  erro_incerto: boolean
+  pedida_em: string
+  iniciada_em: string | null
+  /** O pedido da Olist desta nota foi cancelado lá: vale como sem nota. */
+  canceladoNaOlist: boolean
+}
+
+/** Quanto tempo um pedido de nota "pedida/enviando" conta como em andamento (o mesmo do banco). */
+export const ESPERA_DA_NOTA_MS = 5 * 60_000
+
+/**
+ * null = o pedido não entra na nota (não é do Grupo VIP, foi cancelado ou não está pago).
+ * As mesmas conferências de pedir_nota_vip_olist, para a lista não oferecer o que o banco recusa.
+ */
+export function notaNaLista(p: PedidoParaNota, nota: NotaParaLista | null, agora = Date.now()): NotaNaLista | null {
+  if (p.canal !== 'grupo_vip' || p.status === 'cancelado') return null
+  const valida = nota && !nota.canceladoNaOlist ? nota : null
+  if (valida?.situacao === 'nota_gerada') return { tipo: 'liberado', numero: valida.olist_nota_numero }
+  const emAndamento = valida && (valida.situacao === 'pedida' || valida.situacao === 'enviando')
+  if (emAndamento && agora - Date.parse(valida.iniciada_em ?? valida.pedida_em) < ESPERA_DA_NOTA_MS) return { tipo: 'gerando' }
+  if (p.status_pagamento !== 'pago') return null
+
+  const motivo = !cpfValido(p.cpf)
+    ? 'Sem CPF'
+    : p.caixa === 'aberta'
+      ? 'Caixa aberta'
+      : p.frete === 'a_cotar'
+        ? 'Frete a cotar'
+        : faltaNoEndereco(p.endereco_entrega).length
+          ? 'Endereço incompleto'
+          : null
+  if (motivo) return { tipo: 'bloqueado', motivo }
+
+  // Envio que parou sem resposta da Olist (pode ter criado o pedido lá): só pelo pedido, com a conferência.
+  const semResposta = Boolean(valida && (valida.erro_incerto || (valida.situacao === 'enviando' && !valida.olist_pedido_id)))
+  if (semResposta) {
+    return { tipo: 'erro', erro: 'O envio anterior ficou sem resposta da Olist. Abra o pedido e confira na Olist antes de tentar de novo.', emLote: false }
+  }
+  if (valida?.erro) return { tipo: 'erro', erro: valida.erro, emLote: true }
+  if (emAndamento) return { tipo: 'erro', erro: 'O envio anterior parou. Tente de novo.', emLote: true }
+  return { tipo: 'pronto' }
+}
+
+/** Entra na emissão em lote: pronto para emitir, ou tentar de novo o que falhou com certeza. */
+export function podeEmitirEmLote(nota: NotaNaLista | null | undefined): boolean {
+  return nota?.tipo === 'pronto' || (nota?.tipo === 'erro' && nota.emLote)
+}
