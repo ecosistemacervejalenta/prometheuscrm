@@ -11,6 +11,7 @@ import {
   cpfValido,
   descricaoVip,
   ehProdutoVip,
+  mesmoNome,
   faltaNoEndereco,
   fiscalDoOriginal,
   FISCAL_PADRAO_CERVEJA,
@@ -91,6 +92,10 @@ barra('trava barra vendedor no cliente', 'POST', '/contatos', { ...contato, vend
 igual('telefone fixo e número estranho', [telefoneDoWhatsapp('551133334444'), telefoneDoWhatsapp('123')], ['(11) 3333-4444', null])
 
 // Endereço ----------------------------------------------------------------------------------------
+igual('mesmo nome: ignora maiúsculas, acentos e espaços', mesmoNome('Nina Nota Dos Testes', '  nina  nota dos testes '), true)
+igual('mesmo nome: acento', mesmoNome('Joana Teste', 'Joána TESTE'), true)
+igual('outro nome com o mesmo CPF não serve', [mesmoNome('Joana Teste da Silva', 'Nina Nota Dos Testes'), mesmoNome('Nina Nota', 'Nina Nota Dos Testes')], [false, false])
+igual('nome vazio nunca bate', [mesmoNome('', ''), mesmoNome(null, null), mesmoNome('  ', ' ')], [false, false, false])
 igual('endereço completo', faltaNoEndereco(endereco), [])
 igual('endereço sem número, bairro e UF', faltaNoEndereco({ ...endereco, numero: ' ', bairro: null, uf: 'sp' }), ['número', 'bairro', 'UF'])
 igual('sem endereço', faltaNoEndereco(null), ['CEP', 'rua', 'número', 'bairro', 'cidade', 'UF'])

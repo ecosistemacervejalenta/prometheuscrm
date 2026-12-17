@@ -65,6 +65,19 @@ export function cpfValido(cpf: string | null | undefined): boolean {
 
 /** 52998224725 → 529.982.247-25 */
 export const cpfFormatado = (cpf: string) => somenteDigitos(cpf).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+/**
+ * O contato da Olist é o mesmo cliente do CRM? Na Olist um CPF pode estar em mais de um contato
+ * (ex.: alguém da família comprou na loja com o CPF do cliente) e a NF-e sai no nome, endereço e
+ * e-mail do CONTATO. Por isso só reaproveita contato com o MESMO nome do cadastro do CRM
+ * (ignorando maiúsculas, acentos e espaços); senão o CRM cria um contato novo (decisão de 2026-12-17).
+ */
+export function mesmoNome(a: string | null | undefined, b: string | null | undefined): boolean {
+  const normal = (nome: string | null | undefined) =>
+    (nome ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  const x = normal(a)
+  return x !== '' && x === normal(b)
+}
+
 /** 04567892 → 04567-892 */
 const cepFormatado = (cep: string | null | undefined) => somenteDigitos(cep).replace(/^(\d{5})(\d{3})$/, '$1-$2')
 

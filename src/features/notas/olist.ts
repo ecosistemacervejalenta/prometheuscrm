@@ -2,6 +2,7 @@ import 'server-only'
 
 import {
   acharContatoPorCpfOlist,
+  contatoAindaEhDoClienteOlist,
   acharFormaOlistEnvios,
   acharProdutoPorSkuOlist,
   criarContatoOlist,
@@ -39,7 +40,8 @@ import {
  *   2. o produto "#VIP" de cada cerveja (sem controle de estoque): reaproveitado ou criado, com os
  *      dados fiscais do produto original quando a cerveja é vinculada;
  *   3. o pedido de venda "PRM-<número do CRM>", com o frete e a forma de envio Olist Envios;
- *   4. a nota fiscal desse pedido (fica pendente: a equipe emite e compra a etiqueta na Olist).
+ *   4. a nota fiscal desse pedido. Nesta conta a Olist AUTORIZA a NF-e na SEFAZ na hora (teste de
+ *      2026-12-17); a equipe só gera a etiqueta do Olist Envios na Olist.
  * Cada passo grava o que já existe na Olist: tentar de novo continua de onde parou. Se a Olist não
  * responder ao criar o pedido, a linha fica com erro_incerto (a equipe confere antes de repetir).
  */
@@ -181,9 +183,12 @@ export async function gerarNotaVipNaOlist(pedidoId: string): Promise<ResultadoNo
     if (!olistPedidoId) {
       let contatoId: number | null = linha.olist_contato_id
       try {
+        // O guardado (de uma tentativa anterior, ou do pedido cancelado) só vale se ainda for deste
+        // cliente na Olist: mesmo CPF e mesmo nome. A NF-e sai no nome e endereço do contato.
+        if (contatoId && !(await contatoAindaEhDoClienteOlist(token, contatoId, cliente.cpf as string, cliente.nome))) contatoId = null
         if (!contatoId) {
           contatoId =
-            (await acharContatoPorCpfOlist(token, cliente.cpf as string)) ??
+            (await acharContatoPorCpfOlist(token, cliente.cpf as string, cliente.nome)) ??
             (await criarContatoOlist(token, corpoContatoVip({ nome: cliente.nome, cpf: cliente.cpf as string, whatsapp: cliente.whatsapp, email: cliente.email }, endereco)))
           await gravar({ olist_contato_id: contatoId })
         }
@@ -285,7 +290,7 @@ export async function gerarNotaVipNaOlist(pedidoId: string): Promise<ResultadoNo
       pedido_id: pedidoId,
       cliente_id: pedido.cliente_id,
       tipo: 'nota_fiscal_olist',
-      descricao: `Nota fiscal ${numeroNota} gerada na Olist (pedido nº ${olistPedidoNumero ?? olistPedidoId}). Falta emitir e gerar a etiqueta do Olist Envios na Olist.`,
+      descricao: `Nota fiscal ${numeroNota} gerada na Olist (pedido nº ${olistPedidoNumero ?? olistPedidoId}). Falta gerar a etiqueta do Olist Envios na Olist.`,
       dados: { olist_pedido_id: olistPedidoId, olist_nota_id: notaGerada.id, numero: notaGerada.numero, serie: notaGerada.serie },
       autor_id: linha.pedida_por,
     })

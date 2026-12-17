@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { GERAR_NOTA_DO_PEDIDO, motivoDoBloqueioDaNota } from '@/features/notas/olist-corpo'
+import { GERAR_NOTA_DO_PEDIDO, mesmoNome, motivoDoBloqueioDaNota } from '@/features/notas/olist-corpo'
 import { lerDinheiro } from '@/lib/format'
 
 /**
@@ -196,9 +196,9 @@ function mensagemDoAcessoNegado(caminho: string): string {
     `A Olist negou o acesso (403): o aplicativo do CRM na Olist precisa de ${modulo}. Libere lá e reconecte em Configurações › Olist ERP.`
   if (ESTORNO_DE_PEDIDO.test(rota)) return liberar('Leitura e Escrita em Pedidos')
   if (rota.startsWith('/contatos')) return liberar('Leitura e Escrita em Contatos (clientes)')
-  if (GERAR_NOTA_DO_PEDIDO.test(rota)) return liberar('Leitura e Escrita em Pedidos e em Notas fiscais')
+  if (GERAR_NOTA_DO_PEDIDO.test(rota)) return liberar('Leitura e Incluir e editar em Pedidos e em Notas Fiscais')
   if (rota === '/pedidos') return liberar('Leitura e Escrita em Pedidos')
-  if (rota.startsWith('/formas-envio')) return liberar('Leitura em Logística (formas de envio)')
+  if (rota.startsWith('/formas-envio')) return liberar('Leitura em Forma de Envio')
   return 'A Olist negou o acesso (403): libere Produtos e Estoque no aplicativo do CRM na Olist e reconecte em Configurações › Olist ERP.'
 }
 
@@ -718,20 +718,39 @@ const idDaResposta = (r: unknown): number | null => {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
 }
 
-/** Cliente (contato) da Olist com este CPF, ou null. Excluídos ficam de fora. */
-export async function acharContatoPorCpfOlist(accessToken: string, cpf: string): Promise<number | null> {
+type ContatoOlist = { id?: number; nome?: string | null; cpfCnpj?: string | null; situacao?: string | null }
+
+/** O contato é deste cliente: mesmo CPF, mesmo nome (ver mesmoNome) e não excluído. */
+const ehOCliente = (c: ContatoOlist | null, digitos: string, nome: string) =>
+  !!c && typeof c.id === 'number' && (c.cpfCnpj ?? '').replace(/\D/g, '') === digitos && c.situacao !== 'E' && mesmoNome(c.nome, nome)
+
+/**
+ * Cliente (contato) da Olist com este CPF E este nome, ou null. Na Olist o mesmo CPF pode estar em
+ * mais de um contato, de outra pessoa (teste de 2026-12-17: a NF-e saiu no nome errado) — por isso
+ * o nome também tem de bater; senão quem chama cria um contato novo. Excluídos ficam de fora.
+ */
+export async function acharContatoPorCpfOlist(accessToken: string, cpf: string, nome: string): Promise<number | null> {
   const digitos = cpf.replace(/\D/g, '')
   const formatado = digitos.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
-  // O filtro da Olist pode comparar com o texto do cadastro (com ou sem pontuação): tenta os dois.
+  // O filtro da Olist compara com o texto do cadastro (na prática só acha com pontuação): tenta os dois.
   for (const valor of [formatado, digitos]) {
-    const params = new URLSearchParams({ cpfCnpj: valor, limit: '20' })
-    const pagina = (await requisicao(`/contatos?${params}`, accessToken)) as {
-      itens?: Array<{ id?: number; cpfCnpj?: string | null; situacao?: string | null }>
-    } | null
-    const achado = (pagina?.itens ?? []).find((c) => typeof c.id === 'number' && (c.cpfCnpj ?? '').replace(/\D/g, '') === digitos && c.situacao !== 'E')
+    const params = new URLSearchParams({ cpfCnpj: valor, limit: '100' })
+    const pagina = (await requisicao(`/contatos?${params}`, accessToken)) as { itens?: ContatoOlist[] } | null
+    const achado = (pagina?.itens ?? []).find((c) => ehOCliente(c, digitos, nome))
     if (achado?.id) return achado.id
   }
   return null
+}
+
+/** O contato guardado (de uma tentativa anterior) ainda é deste cliente? Confere na Olist. */
+export async function contatoAindaEhDoClienteOlist(accessToken: string, id: number, cpf: string, nome: string): Promise<boolean> {
+  try {
+    const c = (await requisicao(`/contatos/${id}`, accessToken)) as ContatoOlist | null
+    return ehOCliente(c ? { ...c, id } : null, cpf.replace(/\D/g, ''), nome)
+  } catch (erro) {
+    if (erro instanceof ErroApiOlist && erro.status === 404) return false
+    throw erro
+  }
 }
 
 /** Cria o cliente (pessoa física) na Olist. Devolve o id. */
@@ -800,7 +819,7 @@ let formaOlistEnvios: { id: number | null; lidaEm: number } | null = null
 
 /**
  * Forma de envio "Olist Envios" habilitada na conta, ou null (não achou ou o app do CRM não lê
- * Logística — aí a equipe escolhe na Olist). Guardada por 10 min na memória da função.
+ * Forma de Envio — aí a equipe escolhe na Olist). Guardada por 10 min na memória da função.
  */
 export async function acharFormaOlistEnvios(accessToken: string): Promise<number | null> {
   if (formaOlistEnvios && Date.now() - formaOlistEnvios.lidaEm < 10 * 60_000) return formaOlistEnvios.id

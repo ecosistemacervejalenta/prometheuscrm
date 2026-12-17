@@ -22,7 +22,8 @@ function envioParado(nota: NotaVipDoPedido): boolean {
 
 /**
  * Nota fiscal do pedido do Grupo VIP na Olist, para usar o Olist Envios. O CRM cria o pedido e
- * gera a nota (produtos "#VIP", sem mexer no estoque); emitir e gerar a etiqueta ficam na Olist.
+ * gera a nota (produtos "#VIP", sem mexer no estoque). Nesta conta a Olist AUTORIZA a NF-e na SEFAZ
+ * na hora (teste de 2026-12-17); a etiqueta do Olist Envios fica na Olist.
  */
 export function CartaoNotaFiscal({
   pedidoId,
@@ -67,7 +68,7 @@ export function CartaoNotaFiscal({
       confirmar={
         conferirAntes
           ? `O envio anterior ficou sem resposta da Olist. Você conferiu na Olist que NÃO existe um pedido com a ordem de compra ${ordem}? Se existir, cancele-o lá antes.`
-          : `Criar na Olist o pedido ${ordem} e gerar a nota fiscal? A nota fica pendente: você emite e gera a etiqueta na Olist.`
+          : `Criar na Olist o pedido ${ordem} e emitir a nota fiscal${temCpf ? ` no CPF ${formatarCpf(cpf)}` : ''}? A Olist autoriza a nota na SEFAZ na hora, com o nome e o endereço do cadastro do cliente: confira antes. Para desfazer, só cancelando a nota na Olist.`
       }
     >
       {icone} {rotulo}
@@ -82,11 +83,11 @@ export function CartaoNotaFiscal({
 
         {comNota ? (
           <>
-            <p className="text-[13px] text-suave">Na Olist: emita a nota e gere a etiqueta do Olist Envios.</p>
+            <p className="text-[13px] text-suave">A Olist autoriza a nota na hora. Falta gerar a etiqueta do Olist Envios na Olist.</p>
             {totalMudou && (
               <p role="alert" className="rounded-xl bg-alerta-50 px-3.5 py-2.5 text-[13px] font-medium text-alerta">
-                O total do pedido mudou depois da nota (era {formatarMoeda(nota.total_enviado)}). Para refazer, cancele o pedido nº {nota.olist_pedido_numero} na
-                Olist: quando ele aparecer como cancelado aqui, gere de novo.
+                O total do pedido mudou depois da nota (era {formatarMoeda(nota.total_enviado)}). Para refazer, cancele a nota e o pedido nº {nota.olist_pedido_numero}
+                na Olist (em “cancelar NFe”, marque “Cancelar venda”): quando o pedido aparecer como cancelado aqui, gere de novo.
               </p>
             )}
           </>
