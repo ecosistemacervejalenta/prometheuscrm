@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { checkbox, textoOpcional } from '@/lib/validacao'
+import { normalizarWhatsapp, whatsappCanonico } from '@/lib/whatsapp'
 
 const limite = (max: number) => (v: string | null) => v === null || v.length <= max
 
@@ -9,6 +10,25 @@ export const esquemaMensagem = z
   .trim()
   .min(1, 'Escreva a mensagem.')
   .max(4000, 'Mensagem longa demais (máximo de 4.000 caracteres).')
+
+/** "Nova conversa": número digitado pela equipe (com DDD) e, se quiser, o nome para a lista. */
+export const esquemaNovaConversa = z.object({
+  whatsapp: z
+    .string({ error: 'Digite o número do WhatsApp.' })
+    .transform((v) => whatsappCanonico(normalizarWhatsapp(v)) ?? '')
+    .pipe(
+      z
+        .string()
+        .min(1, 'Digite o número do WhatsApp.')
+        .regex(/^\d{12,15}$/, 'Número inválido. Digite com DDD, por exemplo (11) 98765-4321.'),
+    ),
+  nome: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\s+/g, ' '))
+    .pipe(z.string().max(80, 'Use no máximo 80 caracteres no nome.'))
+    .nullable(),
+})
 
 export const esquemaNota = z
   .string({ error: 'Escreva a nota.' })

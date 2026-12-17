@@ -18,6 +18,7 @@ import {
   esquemaMidia,
   esquemaNomeAssinatura,
   esquemaNota,
+  esquemaNovaConversa,
   esquemaStatus,
   LISTAS_CONFIG_ATENDIMENTO,
   type CorEtiqueta,
@@ -31,6 +32,7 @@ import {
   enviarTexto,
   ErroUazapi,
   marcarChatLido,
+  uazapiConfigurada,
   type MensagemUazapi,
   type TipoMidiaUazapi,
 } from './uazapi'
@@ -215,6 +217,57 @@ export async function conversarComResposta(
 
   if (texto === null) return { ...sucesso(), atendimentoId }
   return { ...(await enviarMensagem(atendimentoId, texto)), atendimentoId }
+}
+
+/**
+ * "Nova conversa": chama pelo WhatsApp da loja um número digitado pela equipe, mesmo que
+ * nunca tenha escrito. Número que já conversa com a loja usa a mesma conversa (e o atendimento
+ * aberto, se houver); número novo é conferido na uazapi. A conversa fica com quem chamou,
+ * a não ser que outra pessoa já esteja atendendo o cliente.
+ * texto nulo = só abre a conversa, sem enviar nada.
+ */
+export async function iniciarConversa(entrada: {
+  whatsapp: string
+  nome: string | null
+  texto: string | null
+}): Promise<EstadoAcao & { atendimentoId?: string; registrada?: boolean; comOutro?: boolean; responsavel?: string | null }> {
+  const { supabase, perfil } = await exigirEquipe()
+  const dados = esquemaNovaConversa.safeParse({ whatsapp: entrada.whatsapp, nome: entrada.nome || null })
+  if (!dados.success) return falha(dados.error.issues[0]?.message ?? 'Número inválido.')
+  if (entrada.texto !== null) {
+    const texto = esquemaMensagem.safeParse(entrada.texto)
+    if (!texto.success) return falha(texto.error.issues[0]?.message ?? 'Mensagem inválida.')
+  }
+  if (!uazapiConfigurada()) return falha('O WhatsApp da loja não está configurado (Configurações › WhatsApp da loja).')
+  const { whatsapp, nome } = dados.data
+
+  const { data: contato } = await supabase.from('whatsapp_contatos').select('id').eq('whatsapp', whatsapp).limit(1).maybeSingle()
+  let chatid: string | null = null
+  if (!contato) {
+    try {
+      chatid = await conversaDoNumero(whatsapp)
+    } catch (e) {
+      return falha(e instanceof Error ? e.message : 'Não foi possível falar com o WhatsApp da loja.')
+    }
+    if (!chatid) return falha('Este número não tem WhatsApp (ou o WhatsApp não o encontrou). Confira o DDD e o número.')
+  }
+
+  const { data, error } = await supabase.rpc('abrir_conversa_whatsapp', {
+    p_whatsapp: whatsapp,
+    ...(chatid ? { p_chatid: chatid } : {}),
+    ...(nome ? { p_nome: nome } : {}),
+  })
+  if (error) return falha(traduzirErro(error))
+  const { atendimento_id: atendimentoId, responsavel_id: responsavel } = data as { atendimento_id: string; responsavel_id: string | null }
+  const comOutro = Boolean(responsavel && responsavel !== perfil.id)
+  const nomeResponsavel = comOutro
+    ? ((await supabase.from('perfis').select('nome').eq('id', responsavel!).maybeSingle()).data?.nome ?? null)
+    : null
+  atualizarTelas()
+
+  const extras = { atendimentoId, comOutro, responsavel: nomeResponsavel }
+  if (entrada.texto === null) return { ...sucesso(), ...extras }
+  return { ...(await enviarMensagem(atendimentoId, entrada.texto)), ...extras }
 }
 
 /** Nota interna: aparece na conversa para a equipe, o cliente não vê. */

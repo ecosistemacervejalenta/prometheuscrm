@@ -7129,6 +7129,10 @@ export type Database = {
         Args: { p_chatid?: string; p_envio_id: number }
         Returns: Json
       }
+      abrir_conversa_whatsapp: {
+        Args: { p_chatid?: string; p_nome?: string; p_whatsapp: string }
+        Returns: Json
+      }
       adicionar_contatos_campanha: {
         Args: { p_campanha_id: string; p_contatos: Json }
         Returns: number

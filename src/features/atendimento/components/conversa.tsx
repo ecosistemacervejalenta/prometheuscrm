@@ -269,7 +269,7 @@ function Evento({ e, nomes, numeros }: { e: EventoConversa; nomes: Map<string, s
     return (
       <div className="flex items-center gap-3 py-1 text-[11px] font-semibold text-suave">
         <span className="h-px flex-1 bg-linha" />
-        Atendimento #{numeros.get(e.atendimento_id) ?? '—'} aberto · {formatarHora(e.criado_em)}
+        Atendimento #{numeros.get(e.atendimento_id) ?? '—'} aberto{autor ? ` por ${autor}` : ''} · {formatarHora(e.criado_em)}
         <span className="h-px flex-1 bg-linha" />
       </div>
     )

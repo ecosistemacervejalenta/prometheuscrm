@@ -8,6 +8,7 @@ import { ButtonLink } from '@/components/ui/button'
 import { AtualizacaoAoVivo } from '@/features/atendimento/components/ao-vivo'
 import { Conversa } from '@/features/atendimento/components/conversa'
 import { hrefConversa, ListaConversas } from '@/features/atendimento/components/lista-conversas'
+import { NovaConversa } from '@/features/atendimento/components/nova-conversa'
 import { TemaAtendimento } from '@/features/atendimento/components/tema-atendimento'
 import {
   ABAS_ATENDIMENTO,
@@ -92,11 +93,14 @@ export default async function PaginaAtendimento({ searchParams }: PageProps<'/at
             <p className="mt-1 max-w-sm text-sm text-suave">
               Mensagens novas entram na <strong className="text-ink">Fila</strong>. Responder ou clicar em Assumir coloca o atendimento com você.
             </p>
-            {perfil.papel === 'admin' && (
-              <ButtonLink href="/configuracoes/whatsapp" tamanho="sm" className="mt-5">
-                <Settings /> Configurar WhatsApp
-              </ButtonLink>
-            )}
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <NovaConversa comoBotao />
+              {perfil.papel === 'admin' && (
+                <ButtonLink href="/configuracoes/whatsapp" tamanho="sm" variante="fantasma">
+                  <Settings /> Configurar WhatsApp
+                </ButtonLink>
+              )}
+            </div>
           </div>
         )}
       </div>

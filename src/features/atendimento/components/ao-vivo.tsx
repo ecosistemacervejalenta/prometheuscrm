@@ -97,7 +97,7 @@ export function AtualizacaoAoVivo({ pendentes }: { pendentes: number }) {
 
   if (permissao !== 'default') {
     return permissao === 'denied' ? (
-      <span className="inline-flex items-center gap-1 text-[12px] text-sutil" title="Notificações bloqueadas no navegador">
+      <span className="inline-flex items-center gap-1 text-[12px] whitespace-nowrap text-sutil" title="Notificações bloqueadas no navegador">
         <BellOff className="size-3.5" aria-hidden /> Avisos bloqueados
       </span>
     ) : null
@@ -106,7 +106,7 @@ export function AtualizacaoAoVivo({ pendentes }: { pendentes: number }) {
     <button
       type="button"
       onClick={() => void Notification.requestPermission().then(setRespondida)}
-      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-volt-700 hover:bg-volt-50"
+      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold whitespace-nowrap text-volt-700 hover:bg-volt-50"
     >
       <Bell className="size-3.5" aria-hidden /> Ativar avisos
     </button>

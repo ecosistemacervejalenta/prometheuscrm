@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import type { AbaAtendimento, ItemCaixaEntrada } from '../queries'
 import { EtiquetaChip } from './etiqueta'
 import { FotoContato } from './foto-contato'
+import { NovaConversa } from './nova-conversa'
 import { BotaoTema } from './tema-atendimento'
 
 const ROTULOS_ABAS: Record<AbaAtendimento, string> = {
@@ -73,6 +74,7 @@ export function ListaConversas({
           <h1 className="tipo-h3">Atendimento</h1>
           <div className="flex items-center gap-1">
             {avisos}
+            <NovaConversa />
             <BotaoTema />
           </div>
         </div>
