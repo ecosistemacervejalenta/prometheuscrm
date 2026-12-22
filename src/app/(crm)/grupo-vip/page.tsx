@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronDown, Crown, Link2, PackageOpen, Plus, Printer, Send, Truck, Users } from 'lucide-react'
+import { ChevronDown, Crown, Link2, PackageOpen, Plus, Printer, Send, Tag, Truck, Users } from 'lucide-react'
 
 import { Logo } from '@/components/marca/marca'
 import { Alert } from '@/components/ui/alert'
@@ -17,7 +17,7 @@ import { FiltrosVendas } from '@/features/grupo-vip/components/filtros-vendas'
 import { IndicadoresVendas } from '@/features/grupo-vip/components/indicadores-vendas'
 import { QuantidadePorCerveja } from '@/features/grupo-vip/components/quantidade-por-cerveja'
 import { VisoesVendas } from '@/features/grupo-vip/components/visoes-vendas'
-import { etapaDoPedido, ETAPAS_DO_FILTRO, filtrosVip, FRETES, linkVip, PAGAMENTOS, type FiltroEtapa } from '@/features/grupo-vip/filtros'
+import { etapaDoPedido, ETAPAS_DO_FILTRO, filtrosVip, FRETES, linkEtiquetas, linkVip, PAGAMENTOS, type FiltroEtapa } from '@/features/grupo-vip/filtros'
 import { resumirPorCerveja, totaisDosPedidos } from '@/features/grupo-vip/resumo'
 import { basePagamentoPix, cartaoNoLink } from '@/features/mercado-pago/queries'
 import { notasDosPedidos } from '@/features/notas/queries'
@@ -127,6 +127,11 @@ export default async function PaginaGrupoVip({ searchParams }: PageProps<'/grupo
               <PrintButton>
                 <Printer /> Imprimir
               </PrintButton>
+              {pedidos.length > 0 && (
+                <ButtonLink href={linkEtiquetas(filtros)} title="Etiquetas de envio dos pedidos deste filtro">
+                  <Tag /> Etiquetas de envio
+                </ButtonLink>
+              )}
               <ButtonLink href="/pre-vendas/nova" variante="primario">
                 <Plus /> Nova pré-venda
               </ButtonLink>

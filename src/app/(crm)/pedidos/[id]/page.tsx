@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { MapPin, MessageCircle, PackageCheck, PackageOpen, Phone, Printer, Trash2 } from 'lucide-react'
+import { MapPin, MessageCircle, PackageCheck, PackageOpen, Phone, Printer, Tag, Trash2 } from 'lucide-react'
 
 import { LinhaDoTempo } from '@/components/dominio/linha-do-tempo'
 import { ActionButton } from '@/components/ui/action-button'
 import { PrintButton } from '@/components/ui/print-button'
-import { ButtonExternal } from '@/components/ui/button'
+import { ButtonExternal, ButtonLink } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ListaMobile } from '@/components/ui/lista-mobile'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
@@ -173,6 +173,9 @@ export default async function PaginaPedido({ params }: PageProps<'/pedidos/[id]'
           <SeletorStatus pedidoId={pedido.id} status={pedido.status} podeCancelar={!pedido.caixa || perfil.papel === 'admin'} />
           <SeletorAcompanhamento id={pedido.id} status={statusDaAtividade(atividades.find((a) => a.tipo === TIPO_ACOMPANHAMENTO)?.dados)} />
           <PrintButton><Printer /> Imprimir</PrintButton>
+          {pedido.canal === 'grupo_vip' && pedido.status !== 'cancelado' && (
+            <ButtonLink href={`/grupo-vip/etiquetas?pedido=${pedido.id}`}><Tag /> Etiqueta de envio</ButtonLink>
+          )}
           {emAberto && <BotaoCobrar pedidoId={pedido.id} href={linkCobranca} tamanho="md" rotulo="Cobrar no WhatsApp" />}
         </div>
       </header>

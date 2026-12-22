@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown, Crown, MapPin, Trash2, Truck } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Crown, MapPin, Tag, Trash2, Truck } from 'lucide-react'
 import Link from 'next/link'
 
 import { ActionButton } from '@/components/ui/action-button'
@@ -27,6 +27,8 @@ import { CaixaBadge, FreteBadge, PagamentoBadge } from './selos'
 const cepDo = (p: PedidoComItens) => formatarCep((p.endereco_entrega as Endereco | null)?.cep)
 const unidadesDo = (p: PedidoComItens) => p.pedido_itens.reduce((total, item) => total + item.quantidade, 0)
 const emAberto = (p: PedidoComItens) => p.status_pagamento === 'pendente' || p.status_pagamento === 'cobrado'
+/** Etiqueta de envio ("Sua caixa chegou!") de uma venda do Grupo VIP. */
+const linkEtiqueta = (p: PedidoComItens) => (p.canal === 'grupo_vip' ? `/grupo-vip/etiquetas?pedido=${p.id}` : null)
 
 /** Caixa VIP com cervejas de mais de uma pré-venda: cada item mostra de onde veio. */
 const variasPreVendas = (p: PedidoComItens) => new Set(p.pedido_itens.map((i) => i.pre_venda_id)).size > 1
@@ -186,6 +188,11 @@ function DetalhesDaVenda({ pedido, podeExcluir }: { pedido: PedidoComItens; pode
             <MapPin /> Rastreio da entrega
           </ButtonLink>
         )}
+        {linkEtiqueta(pedido) && (
+          <ButtonLink href={linkEtiqueta(pedido) ?? ''} tamanho="sm">
+            <Tag /> Etiqueta de envio
+          </ButtonLink>
+        )}
         {podeExcluir && <BotaoExcluirVenda pedido={pedido} className="ml-auto" />}
       </div>
     </>
@@ -244,7 +251,9 @@ export function TabelaCobrancas({
           const temFrete = Boolean(p.frete) || p.taxa_entrega > 0
           // Etapa na linha só quando já há o que acompanhar; antes disso ela fica nos detalhes.
           const acompanha = temAcompanhamento(p)
-          const temAcao = acompanha || aberto
+          // Venda paga do Grupo VIP: a etiqueta de envio fica à mão na linha.
+          const etiqueta = p.status_pagamento === 'pago' ? linkEtiqueta(p) : null
+          const temAcao = acompanha || aberto || Boolean(etiqueta)
           const etapa = visualDaEtapa(p.status_acompanhamento)
           return (
             <li key={p.id} className="relative">
@@ -312,13 +321,25 @@ export function TabelaCobrancas({
                       </div>
                     )}
                     {freteParaEnviar(p) && <BotaoEnviarFrete pedidoId={p.id} href={linkDoFrete(p)} variante="secundario" className="w-full max-lg:h-11 [&_svg]:text-whatsapp-700" />}
-                    {!aberto && acompanha && (
-                      <Link
-                        href={`/pedidos/${p.id}#rastreio`}
-                        className="inline-flex items-center gap-1 self-start text-[12px] leading-4 font-semibold text-volt-700 underline-offset-2 hover:underline"
-                      >
-                        <MapPin className="size-3.5" aria-hidden /> Rastreio da entrega
-                      </Link>
+                    {((!aberto && acompanha) || etiqueta) && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {!aberto && acompanha && (
+                          <Link
+                            href={`/pedidos/${p.id}#rastreio`}
+                            className="inline-flex items-center gap-1 text-[12px] leading-4 font-semibold text-volt-700 underline-offset-2 hover:underline"
+                          >
+                            <MapPin className="size-3.5" aria-hidden /> Rastreio da entrega
+                          </Link>
+                        )}
+                        {etiqueta && (
+                          <Link
+                            href={etiqueta}
+                            className="inline-flex items-center gap-1 text-[12px] leading-4 font-semibold text-volt-700 underline-offset-2 hover:underline"
+                          >
+                            <Tag className="size-3.5" aria-hidden /> Etiqueta
+                          </Link>
+                        )}
+                      </div>
                     )}
                   </div>
 

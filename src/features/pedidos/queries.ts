@@ -4,6 +4,7 @@ import 'server-only'
 import { comprovantesMercadoPago } from '@/features/mercado-pago/comprovantes'
 import { lerKit } from '@/features/produtos/kit'
 import { exigirEquipe } from '@/lib/auth'
+import type { Endereco } from '@/lib/format'
 import { termoBusca } from '@/lib/utils'
 import type { CanalVenda, SituacaoFrete, StatusPagamento, StatusPedido } from '@/types'
 
@@ -275,4 +276,45 @@ type LinhaSeparacaoDoBanco = {
       cervejas_do_kit: unknown
     } | null
   }[]
+}
+
+/** Até quantas etiquetas de envio saem de uma vez (os pedidos mais antigos do filtro primeiro). */
+export const LIMITE_ETIQUETAS = 100
+
+export type PedidoParaEtiqueta = {
+  id: string
+  numero: number
+  cliente: string
+  whatsapp: string | null
+  endereco: Endereco | null
+  unidades: number
+  notaFiscal: string | null
+  caixaAberta: boolean
+}
+
+/** Dados da etiqueta de envio (cliente, endereço completo, unidades), em ordem de número. Cancelados ficam de fora. */
+export async function pedidosParaEtiqueta(ids: string[]): Promise<PedidoParaEtiqueta[]> {
+  if (!ids.length) return []
+  const { supabase } = await exigirEquipe()
+  const { data, error } = await supabase
+    .from('pedidos')
+    .select('id, numero, caixa, endereco_entrega, clientes(nome, whatsapp), notas_vip_olist(situacao, olist_nota_numero), pedido_itens(quantidade)')
+    .in('id', ids.slice(0, LIMITE_ETIQUETAS))
+    .neq('status', 'cancelado')
+    .order('numero')
+  if (error) throw error
+
+  return data.map((p) => {
+    const nota = Array.isArray(p.notas_vip_olist) ? p.notas_vip_olist[0] : p.notas_vip_olist
+    return {
+      id: p.id,
+      numero: p.numero,
+      cliente: p.clientes?.nome?.trim() || 'Cliente sem nome',
+      whatsapp: p.clientes?.whatsapp ?? null,
+      endereco: (p.endereco_entrega ?? null) as Endereco | null,
+      unidades: p.pedido_itens.reduce((s, i) => s + Number(i.quantidade), 0),
+      notaFiscal: nota?.situacao === 'nota_gerada' ? (nota.olist_nota_numero ?? 'emitida') : null,
+      caixaAberta: p.caixa === 'aberta',
+    }
+  })
 }

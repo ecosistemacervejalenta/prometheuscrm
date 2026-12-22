@@ -57,3 +57,12 @@ export function linkVip(filtros: Partial<FiltrosVip>) {
   }
   return busca.size ? `/grupo-vip?${busca}` : '/grupo-vip'
 }
+
+/** Etiquetas de envio: de um pedido (`pedido`) ou de todos os pedidos do filtro do Grupo VIP. */
+export function linkEtiquetas(filtros: Partial<FiltrosVip> & { pedido?: string; formato?: string }) {
+  const busca = new URLSearchParams()
+  for (const [chave, valor] of Object.entries(filtros)) {
+    if (valor) busca.set(chave, valor)
+  }
+  return busca.size ? `/grupo-vip/etiquetas?${busca}` : '/grupo-vip/etiquetas'
+}
